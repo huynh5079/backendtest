@@ -13,6 +13,8 @@ public partial class ClassRequest : BaseEntity
 
     public string? SubjectId { get; set; }
 
+    public string? EducationLevelId { get; set; }
+
     public string? Schedule { get; set; }
 
     public decimal? Budget { get; set; }
@@ -22,6 +24,8 @@ public partial class ClassRequest : BaseEntity
     public virtual StudentProfile? Student { get; set; }
 
     public virtual Subject? Subject { get; set; }
+
+    public virtual EducationLevel? EducationLevel { get; set; }
 
     public virtual TutorProfile? Tutor { get; set; }
 }
