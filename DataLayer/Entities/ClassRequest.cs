@@ -1,0 +1,27 @@
+﻿using System;
+using System.Collections.Generic;
+
+namespace DataLayer.Entities;
+
+public partial class ClassRequest : BaseEntity
+{
+    // public string RequestId { get; set; }
+
+    public string? StudentId { get; set; }
+
+    public string? TutorId { get; set; }
+
+    public string? SubjectId { get; set; }
+
+    public string? Schedule { get; set; }
+
+    public decimal? Budget { get; set; }
+
+    public string? Status { get; set; }
+
+    public virtual StudentProfile? Student { get; set; }
+
+    public virtual Subject? Subject { get; set; }
+
+    public virtual TutorProfile? Tutor { get; set; }
+}
