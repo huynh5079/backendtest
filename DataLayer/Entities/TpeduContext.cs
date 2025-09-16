@@ -102,6 +102,8 @@ public partial class TpeduContext : DbContext
             entity.HasOne(d => d.Tutor).WithMany(p => p.ClassRequests)
                 .HasForeignKey(d => d.TutorId)
                 .HasConstraintName("FK__ClassRequ__Tutor__0B91BA14");
+            entity.HasOne(d => d.EducationLevel).WithMany(p => p.ClassRequests)
+                .HasForeignKey(d => d.EducationLevelId);
         });
 
         modelBuilder.Entity<ClassSchedule>(entity =>

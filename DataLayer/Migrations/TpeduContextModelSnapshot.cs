@@ -85,6 +85,9 @@ namespace DataLayer.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("EducationLevelId")
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("Schedule")
                         .HasColumnType("text");
 
@@ -106,6 +109,8 @@ namespace DataLayer.Migrations
 
                     b.HasKey("Id")
                         .HasName("PK__ClassReq__33A8517A858CC078");
+
+                    b.HasIndex("EducationLevelId");
 
                     b.HasIndex("StudentId");
 
@@ -795,6 +800,10 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.ClassRequest", b =>
                 {
+                    b.HasOne("DataLayer.Entities.EducationLevel", "EducationLevel")
+                        .WithMany("ClassRequests")
+                        .HasForeignKey("EducationLevelId");
+
                     b.HasOne("DataLayer.Entities.StudentProfile", "Student")
                         .WithMany("ClassRequests")
                         .HasForeignKey("StudentId")
@@ -809,6 +818,8 @@ namespace DataLayer.Migrations
                         .WithMany("ClassRequests")
                         .HasForeignKey("TutorId")
                         .HasConstraintName("FK__ClassRequ__Tutor__0B91BA14");
+
+                    b.Navigation("EducationLevel");
 
                     b.Navigation("Student");
 
@@ -1036,6 +1047,8 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.EducationLevel", b =>
                 {
+                    b.Navigation("ClassRequests");
+
                     b.Navigation("Classes");
 
                     b.Navigation("StudentProfiles");
