@@ -1,4 +1,4 @@
-**Luồng Công Việc Chính**
+# Luồng Công Việc Chính
 Sơ đồ luồng công việc cơ bản:
 
 **Nhận Task**: Một issue được tạo và gán cho bạn trên GitLab.
@@ -25,37 +25,44 @@ Khi bạn được gán một task (issue) trên GitLab, cách tốt nhất là 
 Nhánh của bạn giờ đã được tạo trên remote repository của GitLab.
 
 **Bước 2: Lấy Branch Về Local và Bắt Đầu Làm Việc**
+
 Sau khi tạo branch trên GitLab, bạn cần lấy nó về máy tính local để bắt đầu code.
 
 1. Lấy thông tin mới nhất từ remote
 Mở terminal trong thư mục dự án của bạn và chạy lệnh git fetch. Lệnh này sẽ tải về tất cả các tham chiếu mới (nhánh, tag) từ remote repository mà không tự động sáp nhập vào code hiện tại của bạn.
 
-# git fetch origin
+        git fetch
 
 2. Chuyển sang nhánh mới
+
 Sử dụng lệnh checkout để chuyển sang nhánh bạn vừa tạo.
 
-# Cú pháp: git checkout <ten-branch>
-# Ví dụ:
-git checkout origin/1-ten-issue-cuc-ngan-gon
+        git checkout <ten-branch>
+**Ví dụ:**
+
+        git checkout origin/1-ten-issue-cuc-ngan-gon
+
 Lợi ích của việc tracking: Khi nhánh local của bạn theo dõi nhánh remote, các lệnh như git pull và git push sẽ tự động biết cần tương tác với nhánh nào trên remote mà không cần bạn chỉ định thêm.
 
 3. Làm việc và Commit
+
 Bây giờ bạn đã ở trên nhánh mới. Hãy bắt đầu viết code!
 
 - Sau khi thay đổi, hãy thêm file và commit như bình thường.
 - Luôn viết commit message rõ ràng, ngắn gọn.
 
 
-git add .
-git commit -m "feat: Thêm chức năng đăng nhập cho người dùng"
+        git add . 
+        git commit -m "feat: Thêm chức năng đăng nhập cho người dùng"
 
 4. Đẩy code lên Remote
+
 Sau khi đã có một hoặc nhiều commit, hãy đẩy code của bạn lên GitLab. Vì bạn đã thiết lập tracking ở bước 2, bạn chỉ cần chạy:
 
-# git push
+    git push
 
 **Bước 3: Tạo Merge Request (MR)**
+
 Khi bạn đã hoàn thành tính năng hoặc muốn code của mình được review, hãy tạo một Merge Request.
 
 1. Sau khi git push lần đầu tiên, Git thường sẽ cung cấp một đường link trực tiếp trong terminal để bạn tạo MR. Chỉ cần copy và dán vào trình duyệt.
@@ -83,8 +90,10 @@ Nhấn "**Create merge request**".
 Sau khi MR đã được merge, bạn nên quay về nhánh chính và cập nhật nó.
 
 
-# Chuyển về nhánh develop
-git checkout develop
+**Chuyển về nhánh develop**
 
-# Kéo phiên bản mới nhất của nhánh develop từ remote (bao gồm cả code của bạn vừa được merge)
-git pull origin develop
+    git checkout develop
+
+Kéo phiên bản mới nhất của nhánh develop từ remote (bao gồm cả code của bạn vừa được merge)
+
+    git pull origin develop
