@@ -16,8 +16,10 @@ public partial class User : BaseEntity
 
     public string? Phone { get; set; }
 
-    public string? RoleId { get; set; }
-    
+    public string RoleId { get; set; }
+
+    public string RoleName { get; set; }
+
     // Thêm để hỗ trợ Google
     public string? GoogleId { get; set; }     // sub từ Google (Unique, nullable)
     public string? AvatarUrl { get; set; }

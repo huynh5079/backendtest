@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace DataLayer.Migrations
 {
     [DbContext(typeof(TpeduContext))]
-    [Migration("20250916135158_AddPropertiesForEntitiesUser")]
-    partial class AddPropertiesForEntitiesUser
+    [Migration("20250917044025_UpdateDataTypeOfRoleNameAndUserTable")]
+    partial class UpdateDataTypeOfRoleNameAndUserTable
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -88,6 +88,9 @@ namespace DataLayer.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("EducationLevelId")
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("Schedule")
                         .HasColumnType("text");
 
@@ -109,6 +112,8 @@ namespace DataLayer.Migrations
 
                     b.HasKey("Id")
                         .HasName("PK__ClassReq__33A8517A858CC078");
+
+                    b.HasIndex("EducationLevelId");
 
                     b.HasIndex("StudentId");
 
@@ -710,10 +715,6 @@ namespace DataLayer.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
-                    b.Property<string>("FullName")
-                        .HasMaxLength(255)
-                        .HasColumnType("nvarchar(255)");
-
                     b.Property<int?>("Gender")
                         .HasColumnType("int");
 
@@ -729,7 +730,12 @@ namespace DataLayer.Migrations
                         .HasColumnType("nvarchar(255)");
 
                     b.Property<string>("RoleId")
+                        .IsRequired()
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("RoleName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Status")
                         .HasMaxLength(255)
@@ -737,6 +743,10 @@ namespace DataLayer.Migrations
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("UserName")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
 
                     b.HasKey("Id")
                         .HasName("PK__User__1788CC4C79B935BF");
@@ -804,6 +814,10 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.ClassRequest", b =>
                 {
+                    b.HasOne("DataLayer.Entities.EducationLevel", "EducationLevel")
+                        .WithMany("ClassRequests")
+                        .HasForeignKey("EducationLevelId");
+
                     b.HasOne("DataLayer.Entities.StudentProfile", "Student")
                         .WithMany("ClassRequests")
                         .HasForeignKey("StudentId")
@@ -818,6 +832,8 @@ namespace DataLayer.Migrations
                         .WithMany("ClassRequests")
                         .HasForeignKey("TutorId")
                         .HasConstraintName("FK__ClassRequ__Tutor__0B91BA14");
+
+                    b.Navigation("EducationLevel");
 
                     b.Navigation("Student");
 
@@ -1017,6 +1033,8 @@ namespace DataLayer.Migrations
                     b.HasOne("DataLayer.Entities.Role", "Role")
                         .WithMany("Users")
                         .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
                         .HasConstraintName("FK__User__RoleId__02084FDA");
 
                     b.Navigation("Role");
@@ -1045,6 +1063,8 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.EducationLevel", b =>
                 {
+                    b.Navigation("ClassRequests");
+
                     b.Navigation("Classes");
 
                     b.Navigation("StudentProfiles");
