@@ -10,7 +10,7 @@ namespace DataLayer.Enum
     {
         Admin,
         Tutor,
-        Studen,
+        Student,
         Parent, 
         System
 

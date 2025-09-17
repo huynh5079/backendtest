@@ -8,9 +8,9 @@ namespace BusinessLayer.DTOs.API
 {
     public class ApiResponse<T>
     {
-        public string Status { get; set; }
-        public string Message { get; set; }
-        public T Data { get; set; }
+        public string Status { get; set; } = "Success";
+        public string Message { get; set; } = "";
+        public T? Data { get; set; }
 
         // Dùng các static method để tạo response nhanh hơn trong controller
         public static ApiResponse<T> Ok(T data, string message = "")
