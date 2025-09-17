@@ -18,107 +18,42 @@ namespace DataLayer.Repositories.GenericType
         public GenericRepository(TpeduContext context)
         {
             _context = context;
-            this._dbSet = _context.Set<T>();
+            _dbSet = _context.Set<T>();
         }
 
-        public async Task<IEnumerable<T>> GetAllAsync(Expression<Func<T, bool>>? filter = null, Func<IQueryable<T>, IQueryable<T>>? includes = null)
+        public async Task<IEnumerable<T>> GetAllAsync(Expression<Func<T, bool>>? filter = null,
+            Func<IQueryable<T>, IQueryable<T>>? includes = null)
         {
-            try
-            {
-                IQueryable<T> query = _dbSet;
-
-                if (filter != null)
-                {
-                    query = query.Where(filter);
-                }
-
-                if (includes != null)
-                {
-                    query = includes(query);
-                }
-                return await query.ToListAsync();
-            }
-            catch (Exception ex)
-            {
-                throw new Exception($"Error fetching data: {ex.Message}", ex);
-            }
+            IQueryable<T> query = _dbSet;
+            if (filter != null) query = query.Where(filter);
+            if (includes != null) query = includes(query);
+            return await query.ToListAsync();
         }
 
-        public async Task<T> GetAsync(Expression<Func<T, bool>> filter, Func<IQueryable<T>, IQueryable<T>>? includes = null)
+        public async Task<T?> GetAsync(Expression<Func<T, bool>> filter,
+            Func<IQueryable<T>, IQueryable<T>>? includes = null)
         {
-            try
-            {
-                IQueryable<T> query = _dbSet;
-                query = query.Where(filter);
-
-                if (includes != null)
-                {
-                    query = includes(query);
-                }
-
-                return await query.FirstOrDefaultAsync();
-            }
-            catch (Exception ex)
-            {
-                throw new Exception($"Error fetching data: {ex.Message}", ex);
-            }
+            IQueryable<T> query = _dbSet.Where(filter);
+            if (includes != null) query = includes(query);
+            return await query.FirstOrDefaultAsync();
         }
-        public async Task<T> GetByIdAsync(int id)
-        {
-            return await _dbSet.FindAsync(id);
-        }
+
+        public async Task<T?> GetByIdAsync(string id) => await _dbSet.FindAsync(id);
 
         public async Task CreateAsync(T entity)
         {
-            try
-            {
-                await _dbSet.AddAsync(entity);
-                await SaveAsync();
-            }
-            catch (Exception ex)
-            {
-                throw new Exception($"Error creating entity: {ex.Message}", ex);
-            }
-        }
-
-        public async Task RemoveAsync(T entity)
-        {
-            try
-            {
-                _dbSet.Remove(entity);
-                await SaveAsync();
-            }
-            catch (Exception ex)
-            {
-                throw new Exception($"Error removing entity: {ex.Message}", ex);
-            }
+            await _dbSet.AddAsync(entity);
         }
 
         public async Task UpdateAsync(T entity)
         {
-            try
-            {
-                // entity.DeletedAt = DateTime.Now;
-                _dbSet.Attach(entity);
-                _context.Entry(entity).State = EntityState.Modified;
-                await _context.SaveChangesAsync();
-            }
-            catch (Exception ex)
-            {
-                throw new Exception($"Error updating entity: {ex.Message}", ex);
-            }
+            _dbSet.Attach(entity);
+            _context.Entry(entity).State = EntityState.Modified;
         }
 
-        public async Task SaveAsync()
+        public async Task RemoveAsync(T entity)
         {
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (Exception ex)
-            {
-                throw new Exception($"Error saving changes: {ex.Message}", ex);
-            }
+            _dbSet.Remove(entity);
         }
     }
 }
