@@ -8,15 +8,19 @@ public partial class User : BaseEntity
 {
     // public string UserId { get; set; }
 
-    public string? FullName { get; set; }
+    public string? UserName { get; set; }
 
-    public string? Email { get; set; }
+    public string? Email { get; set; } = default!;
 
-    public string? PasswordHash { get; set; }
+    public string? PasswordHash { get; set; } = default!;
 
     public string? Phone { get; set; }
 
     public string? RoleId { get; set; }
+    
+    // Thêm để hỗ trợ Google
+    public string? GoogleId { get; set; }     // sub từ Google (Unique, nullable)
+    public string? AvatarUrl { get; set; }
 
     public string? Status { get; set; }
 
@@ -40,7 +44,7 @@ public partial class User : BaseEntity
 
     public virtual ICollection<Report> ReportTargetUsers { get; set; } = new List<Report>();
 
-    public virtual Role? Role { get; set; }
+    public virtual Role Role { get; set; }
 
     public virtual ICollection<StudentProfile> StudentProfiles { get; set; } = new List<StudentProfile>();
 
