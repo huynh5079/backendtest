@@ -1,4 +1,62 @@
-# Luồng Công Việc Chính
+# Hướng dẫn convention trong viết commit
+**Luồng 1: Khi làm việc với Issue/Merge Request từ GitLab**
+
+Áp dụng khi bạn bắt đầu công việc từ một Issue đã có trên GitLab và sử dụng tính năng tạo nhánh tự động.
+
+**1. Tên Nhánh (Branch)**
+
+**Giữ nguyên** tên nhánh do GitLab tự động tạo ra.
+
+**Ví dụ:** 5-feat-implement-login-with-email-password
+
+**2. Commit Message**
+
+Sử dụng toàn bộ tên nhánh làm nội dung commit message. Điều này giúp liên kết trực tiếp và tuyệt đối giữa commit và công việc trên GitLab.
+
+**Ví dụ:**
+
+        git commit -m "5-feat-implement-login-with-email-password"
+
+**Luồng 2: Khi thực hiện các thay đổi nhỏ (không có Issue)**
+
+Áp dụng cho các công việc nhỏ, tự phát sinh mà không có Issue trên GitLab. Ví dụ: sửa một lỗi vặt, dọn dẹp code, cập nhật tài liệu, v.v.
+
+**1. Tên Nhánh (Branch)**
+
+Tự tạo nhánh theo cấu trúc đơn giản: type/short-description
+
+**Ví dụ:**
+
+        fix/hotfix-login-button
+
+        chore/update-readme
+
+**2. Commit Message**
+
+Sử dụng chuẩn **Conventional Commits** với cấu trúc type: subject.
+
+**feat:** Cho tính năng mới (feature).
+
+        feat: Add remember me checkbox to login form
+
+**fix:** Cho việc sửa lỗi.
+
+        fix: Correct button color on login page
+
+**refactor:** Cho việc tái cấu trúc code mà không thay đổi tính năng.
+
+        refactor: Simplify logic in user service
+
+**docs:** Cho việc cập nhật tài liệu.
+
+        docs: Update project workflow guide
+
+**chore:** Cho các công việc lặt vặt không liên quan đến code.
+
+        chore: Add editorconfig file        
+
+
+# Hướng dẫn quá trình tạo branch và push code
 Sơ đồ luồng công việc cơ bản:
 
 **Nhận Task**: Một issue được tạo và gán cho bạn trên GitLab.
@@ -52,7 +110,7 @@ Bây giờ bạn đã ở trên nhánh mới. Hãy bắt đầu viết code!
 - Luôn viết commit message rõ ràng, ngắn gọn.
 
 
-        git add . 
+        git add .
         git commit -m "feat: Thêm chức năng đăng nhập cho người dùng"
 
 4. Đẩy code lên Remote
