@@ -346,31 +346,48 @@ namespace DataLayer.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("Context")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("FileUrl")
+                    b.Property<string>("FileName")
+                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
+
+                    b.Property<long>("FileSize")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FileUrl")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
 
                     b.Property<string>("LessonId")
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("MediaType")
+                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
-                    b.Property<double?>("QualityScore")
-                        .HasColumnType("float");
+                    b.Property<string>("OwnerUserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
 
-                    b.Property<string>("Summary")
-                        .HasColumnType("text");
+                    b.Property<string>("ProviderPublicId")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
 
-                    b.Property<string>("Transcript")
-                        .HasColumnType("text");
+                    b.Property<string>("TutorProfileId")
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -379,6 +396,10 @@ namespace DataLayer.Migrations
                         .HasName("PK__Media__B2C2B5CF88789472");
 
                     b.HasIndex("LessonId");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.HasIndex("TutorProfileId");
 
                     b.ToTable("Media");
                 });
@@ -543,9 +564,10 @@ namespace DataLayer.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<int>("RoleName")
+                    b.Property<string>("RoleName")
+                        .IsRequired()
                         .HasMaxLength(255)
-                        .HasColumnType("int");
+                        .HasColumnType("nvarchar(255)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -661,20 +683,38 @@ namespace DataLayer.Migrations
                     b.Property<string>("Bio")
                         .HasColumnType("text");
 
-                    b.Property<string>("Certificates")
-                        .HasColumnType("text");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("Experience")
+                    b.Property<string>("EducationLevel")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ExperienceDetails")
                         .HasColumnType("text");
+
+                    b.Property<string>("Major")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<double?>("Rating")
                         .HasColumnType("float");
+
+                    b.Property<string>("SpecialSkills")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("TeachingExperienceYears")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TeachingLevel")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TeachingSubjects")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("University")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -917,7 +957,20 @@ namespace DataLayer.Migrations
                         .HasForeignKey("LessonId")
                         .HasConstraintName("FK__Media__LessonId__114A936A");
 
+                    b.HasOne("DataLayer.Entities.User", "OwnerUser")
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .IsRequired();
+
+                    b.HasOne("DataLayer.Entities.TutorProfile", "TutorProfile")
+                        .WithMany("Certificates")
+                        .HasForeignKey("TutorProfileId");
+
                     b.Navigation("Lesson");
+
+                    b.Navigation("OwnerUser");
+
+                    b.Navigation("TutorProfile");
                 });
 
             modelBuilder.Entity("DataLayer.Entities.Message", b =>
@@ -1099,6 +1152,8 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.TutorProfile", b =>
                 {
+                    b.Navigation("Certificates");
+
                     b.Navigation("ClassRequests");
 
                     b.Navigation("Classes");

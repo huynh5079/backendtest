@@ -205,14 +205,28 @@ public partial class TpeduContext : DbContext
         {
             entity.HasKey(e => e.Id).HasName("PK__Media__B2C2B5CF88789472");
 
-            entity.Property(e => e.FileUrl).HasMaxLength(255);
+            entity.Property(e => e.FileUrl).HasMaxLength(1024);
+            entity.Property(e => e.FileName).IsRequired().HasMaxLength(255);
             entity.Property(e => e.MediaType).HasMaxLength(255);
-            entity.Property(e => e.Summary).HasColumnType("text");
-            entity.Property(e => e.Transcript).HasColumnType("text");
+            entity.Property(e => e.Context).HasConversion<string>().HasMaxLength(50);
+            entity.Property(x => x.ProviderPublicId).HasMaxLength(255);
+
+            // Cấu hình mối quan hệ: Một User có thể sở hữu nhiều Media
+            entity.HasOne(d => d.OwnerUser)
+                .WithMany() // Giả sử User không cần list Media trực tiếp
+                .HasForeignKey(d => d.OwnerUserId)
+                .OnDelete(DeleteBehavior.ClientSetNull); // Hoặc .Restrict tùy logic của bạn
 
             entity.HasOne(d => d.Lesson).WithMany(p => p.Media)
                 .HasForeignKey(d => d.LessonId)
+                .IsRequired(false) // Quan trọng: Cho phép LessonId là null
                 .HasConstraintName("FK__Media__LessonId__114A936A");
+
+            // Cấu hình mối quan hệ tùy chọn với TutorProfile (cho chứng chỉ)
+            entity.HasOne(d => d.TutorProfile)
+                .WithMany(p => p.Certificates) // TutorProfile có ICollection<Media> Certificates
+                .HasForeignKey(d => d.TutorProfileId)
+                .IsRequired(false); // Quan trọng: Cho phép TutorProfileId là null
         });
 
         modelBuilder.Entity<Message>(entity =>
@@ -294,7 +308,7 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("Role");
 
-            entity.Property(e => e.RoleName).HasMaxLength(255);
+            entity.Property(e => e.RoleName).HasConversion<string>().HasMaxLength(255);
         });
 
         modelBuilder.Entity<StudentProfile>(entity =>
@@ -345,12 +359,12 @@ public partial class TpeduContext : DbContext
             entity.ToTable("TutorProfile");
 
             entity.Property(e => e.Bio).HasColumnType("text");
-            entity.Property(e => e.Certificates).HasColumnType("text");
-            entity.Property(e => e.Experience).HasColumnType("text");
+            entity.Property(e => e.ExperienceDetails).HasColumnType("text");
 
             entity.HasOne(d => d.User).WithMany(p => p.TutorProfiles)
                 .HasForeignKey(d => d.UserId)
                 .HasConstraintName("FK__TutorProf__UserI__06CD04F7");
+
         });
 
         modelBuilder.Entity<User>(entity =>
