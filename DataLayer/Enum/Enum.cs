@@ -11,4 +11,22 @@ namespace DataLayer.Enum
         Male,
         Female
     }
+
+    public enum UploadContext
+    {
+        Avatar,
+        Certificate,        // Chứng chỉ gia sư
+        IdentityDocument,   // CCCD/CMND
+        Material,           // Tài liệu học tập
+        LessonVideo         // Video bài học
+    }
+
+    public enum StatusAccount
+    {
+        Active,
+        Blocked,
+        Pending,
+
+
+    }
 }

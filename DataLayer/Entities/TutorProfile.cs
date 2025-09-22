@@ -1,27 +1,33 @@
 ﻿using System;
 using System.Collections.Generic;
 
-namespace DataLayer.Entities;
+namespace DataLayer.Entities; 
 
-public partial class TutorProfile : BaseEntity
-{
-    // public string TutorId { get; set; }
+public partial class TutorProfile : BaseEntity 
+{ 
+    public string? UserId { get; set; } 
 
-    public string? UserId { get; set; }
+    // Thông tin cá nhân & giới thiệu
+    public string? Bio { get; set; } // Dùng cho SelfDescription
+    public double? Rating { get; set; } 
+    public bool? ApprovedByAdmin { get; set; } 
 
-    public string? Bio { get; set; }
-
-    public string? Certificates { get; set; }
-
-    public string? Experience { get; set; }
-
-    public double? Rating { get; set; }
-
-    public bool? ApprovedByAdmin { get; set; }
-
-    public virtual ICollection<ClassRequest> ClassRequests { get; set; } = new List<ClassRequest>();
-
-    public virtual ICollection<Class> Classes { get; set; } = new List<Class>();
-
-    public virtual User? User { get; set; }
-}
+    // Thông tin học vấn
+    public string? EducationLevel { get; set; } 
+    public string? University { get; set; } 
+    public string? Major { get; set; } 
+    
+    // Thông tin giảng dạy và kinh nghiệm
+    public int? TeachingExperienceYears { get; set; } 
+    public string? ExperienceDetails { get; set; } // Chi tiết kinh nghiệm làm việc
+    
+    // Lưu dưới dạng chuỗi được phân tách (ví dụ: "Math,Physics")
+    public string? TeachingSubjects { get; set; } 
+    public string? TeachingLevel { get; set; } 
+    public string? SpecialSkills { get; set; } 
+    
+    // Navigation properties
+    public virtual User? User { get; set; } 
+    public virtual ICollection<ClassRequest> ClassRequests { get; set; } = new List<ClassRequest>(); 
+    public virtual ICollection<Class> Classes { get; set; } = new List<Class>(); 
+    public virtual ICollection<Media> Certificates { get; set; } = new List<Media>(); }

@@ -1,5 +1,8 @@
 using BusinessLayer.DTOs.API;
 using BusinessLayer.DTOs.Authentication.Login;
+using BusinessLayer.DTOs.Authentication.Register;
+using BusinessLayer.DTOs.Email;
+using BusinessLayer.DTOs.Otp;
 using BusinessLayer.Service.Interface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,15 +13,19 @@ namespace TPEdu_API.Controllers;
 [Route("tpedu/v1/auth")]
 public class AuthController : ControllerBase
 {
-    private readonly IAuthService _authService;
+    private readonly IAuthService _auth;
+    private readonly IOtpService _otp;
 
-    public AuthController(IAuthService authService) => _authService = authService;
+    public AuthController(IAuthService auth, IOtpService otp)
+    {
+        _auth = auth; _otp = otp;
+    }
 
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<IActionResult> Login([FromBody] LoginRequestDto dto)
     {
-        var res = await _authService.LoginAsync(dto);
+        var res = await _auth.LoginAsync(dto);
         if (res == null)
             return Ok(ApiResponse<object>.Fail("thông tin không chính xác"));
 
@@ -26,5 +33,93 @@ public class AuthController : ControllerBase
             new { token = res.Token, user = res.User },
             "đăng nhập thành công"
         ));
+    }
+
+    // POST /tpedu/v1/auth/verify_email { email }
+    [HttpPost("verify_email")]
+    [AllowAnonymous]
+    public async Task<IActionResult> VerifyEmail([FromBody] EmailRequest body)
+    {
+        try
+        {
+            string email = body.Email.Trim();
+            // bảo đảm chưa tồn tại
+            if (!await _auth.IsEmailAvailableAsync(email))
+                return Ok(ApiResponse<object>.Fail("email đã tồn tại"));
+
+            await _otp.SendOtpAsync(email);
+            return Ok(ApiResponse<object>.Ok(new { }, "gửi mã otp thành công"));
+        }
+        catch (Exception ex)
+        {
+            return Ok(ApiResponse<object>.Fail(ex.Message));
+        }
+    }
+
+    // POST /tpedu/v1/auth/verify_otp { email, code }
+    [HttpPost("verify_otp")]
+    [AllowAnonymous]
+    public async Task<IActionResult> VerifyOtp([FromBody] VerifyOtpRequest req)
+    {
+        try
+        {
+            if(!ModelState.IsValid)
+                return Ok(ApiResponse<object>.Fail("thiếu email hoặc mã otp"));
+            var email = req.Email.Trim();
+            var code = req.Code.Trim();
+            var ok = await _otp.VerifyOtpAsync(email, code);
+            if (!ok) return Ok(ApiResponse<object>.Fail("mã otp không đúng hoặc đã hết hạn"));
+            return Ok(ApiResponse<object>.Ok(new { }, "xác thực mã otp thành công"));
+        }
+        catch (Exception ex)
+        {
+            return Ok(ApiResponse<object>.Fail(ex.Message));
+        }
+    }
+
+    [HttpPost("register/student")]
+    [AllowAnonymous]
+    public async Task<IActionResult> RegisterStudent([FromBody] RegisterStudentRequest req)
+    {
+        try 
+        { 
+            await _auth.RegisterStudentAsync(req); 
+            return Ok(ApiResponse<object>.Ok(new { }, "đăng ký thành công")); 
+        }
+        catch (Exception ex) 
+        { 
+            return Ok(ApiResponse<object>.Fail(ex.Message)); 
+        }
+    }
+
+    [HttpPost("register/parent")]
+    [AllowAnonymous]
+    public async Task<IActionResult> RegisterParent([FromBody] RegisterParentRequest req)
+    {
+        try 
+        { 
+            await _auth.RegisterParentAsync(req); 
+            return Ok(ApiResponse<object>.Ok(new { }, "đăng ký thành công")); 
+        }
+        catch (Exception ex) 
+        { 
+            return Ok(ApiResponse<object>.Fail(ex.Message)); 
+        }
+    }
+
+    [HttpPost("register/tutor")]
+    [AllowAnonymous, Consumes("multipart/form-data")]
+    [RequestSizeLimit(200_000_000)]
+    public async Task<IActionResult> RegisterTutor([FromForm] RegisterTutorRequest req)
+    {
+        try 
+        { 
+            await _auth.RegisterTutorAsync(req); 
+            return Ok(ApiResponse<object>.Ok(new { }, "đăng ký thành công")); 
+        }
+        catch (Exception ex) 
+        { 
+            return Ok(ApiResponse<object>.Fail(ex.Message)); 
+        }
     }
 }

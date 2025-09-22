@@ -1,0 +1,25 @@
+﻿using DataLayer.Entities;
+using DataLayer.Repositories.GenericType.Abstraction;
+using Microsoft.EntityFrameworkCore.Storage;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace DataLayer.Repositories.Abstraction
+{
+    public interface IUnitOfWork
+    {
+        IUserRepository Users { get; }
+        IRoleRepository Roles { get; }
+        IGenericRepository<StudentProfile> StudentProfiles { get; }
+        IGenericRepository<ParentProfile> ParentProfiles { get; }
+        IGenericRepository<TutorProfile> TutorProfiles { get; }
+        IGenericRepository<Media> Media { get; }
+
+        Task<int> SaveChangesAsync();
+        Task<IDbContextTransaction> BeginTransactionAsync();
+    }
+
+}

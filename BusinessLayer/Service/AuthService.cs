@@ -1,8 +1,13 @@
 using BusinessLayer.DTOs.Authentication.Login;
+using BusinessLayer.DTOs.Authentication.Register;
 using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
+using BusinessLayer.Storage;
 using DataLayer.Entities;
+using DataLayer.Enum;
+using DataLayer.Repositories.Abstraction;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Identity.Client.Extensions.Msal;
 
 namespace BusinessLayer.Service;
 
@@ -10,11 +15,19 @@ public class AuthService : IAuthService
 {
     private readonly TpeduContext _db;
     private readonly ITokenService _token;
+    private readonly IUnitOfWork _uow;
+    private readonly IOtpService _otp;
+    private readonly IFileStorageService _storage;
+    private readonly IMediaService _media;
 
-    public AuthService(TpeduContext db, ITokenService token)
+    public AuthService(TpeduContext db, ITokenService token, IUnitOfWork uow, IOtpService otp, IFileStorageService storage, IMediaService media)
     {
         _db = db; 
-        _token = token;
+        _token = token; 
+        _uow = uow; 
+        _otp = otp; 
+        _storage = storage; 
+        _media = media;
     }
 
     public async Task<LoginResponseDto?> LoginAsync(LoginRequestDto dto)
@@ -25,7 +38,7 @@ public class AuthService : IAuthService
         var email = dto.Email.Trim();
 
         var user = await _db.Users
-            .Include(u => u.Role)   // Role.RoleName là enum RoleEnum
+            .Include(u => u.Role)
             .FirstOrDefaultAsync(u => u.Email == email);
 
         if (user == null || string.IsNullOrEmpty(user.PasswordHash))
@@ -42,9 +55,173 @@ public class AuthService : IAuthService
             User = new LoggedInUserDto
             {
                 Id = user.Id,        
-                Username = user.UserName ?? user.Email,
-                AvatarUrl = user.AvatarUrl
+                Username = user.UserName ?? user.Email!,
+                AvatarUrl = user.AvatarUrl,
+                Role = user.RoleName
             }
         };
+    }
+
+    public async Task RegisterStudentAsync(RegisterStudentRequest dto)
+    {
+        var email = dto.Email.Trim().ToLowerInvariant();
+        if (!await _otp.IsEmailVerifiedAsync(email))
+            throw new InvalidOperationException("Vui lòng xác thực email trước khi đăng ký.");
+        await EnsureEmailAvailable(email);
+
+        var role = await RequireRole(RoleEnum.Student);
+
+        await using var tx = await _uow.BeginTransactionAsync();
+        try
+        {
+            var user = new User
+            {
+                UserName = dto.Username,
+                Email = email,
+                PasswordHash = HashPasswordHelper.HashPassword(dto.Password),
+                RoleId = role.Id,
+                RoleName = role.RoleName.ToString(),
+                Status = "Đang hoạt động",
+                AvatarUrl = AvatarHelper.ForStudent(),
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now
+            };
+            await _uow.Users.CreateAsync(user);
+            await _uow.SaveChangesAsync();
+
+            var profile = new StudentProfile { UserId = user.Id };
+            await _uow.StudentProfiles.CreateAsync(profile);
+            await _uow.SaveChangesAsync();
+
+            await tx.CommitAsync();  
+            await _otp.ConsumeVerifiedFlagAsync(email);
+        }
+        catch
+        {
+            // có thể thêm await tx.RollbackAsync(); (EF sẽ tự rollback khi dispose nếu chưa commit)
+            throw;
+        }
+    }
+
+    public async Task RegisterParentAsync(RegisterParentRequest dto)
+    {
+        var email = dto.Email.Trim().ToLowerInvariant();
+        if (!await _otp.IsEmailVerifiedAsync(email))
+            throw new InvalidOperationException("Vui lòng xác thực email trước khi đăng ký.");
+        await EnsureEmailAvailable(email);
+
+        var role = await RequireRole(RoleEnum.Parent);
+
+        await using var tx = await _uow.BeginTransactionAsync();
+        try
+        {
+            var user = new User
+            {
+                UserName = dto.Username,
+                Email = email,
+                PasswordHash = HashPasswordHelper.HashPassword(dto.Password),
+                RoleId = role.Id,
+                RoleName = role.RoleName.ToString(),
+                Status = "Đang hoạt động",
+                AvatarUrl = AvatarHelper.ForParent(),
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now
+            };
+            await _uow.Users.CreateAsync(user);
+            await _uow.SaveChangesAsync();
+
+            var profile = new ParentProfile { UserId = user.Id };
+            await _uow.ParentProfiles.CreateAsync(profile);
+            await _uow.SaveChangesAsync();
+
+            await tx.CommitAsync();  
+            await _otp.ConsumeVerifiedFlagAsync(email);
+        }
+        catch { throw; }
+    }
+
+    public async Task RegisterTutorAsync(RegisterTutorRequest req)
+    {
+        var email = req.Email.Trim().ToLowerInvariant();
+        if (!await _otp.IsEmailVerifiedAsync(email))
+            throw new InvalidOperationException("Vui lòng xác thực email trước khi đăng ký.");
+        await EnsureEmailAvailable(email);
+
+        var role = await RequireRole(RoleEnum.Tutor);
+
+        await using var tx = await _uow.BeginTransactionAsync();
+        try
+        {
+            var user = new User
+            {
+                UserName = req.Username,
+                Email = email,
+                Gender = req.Gender,
+                Phone = req.PhoneNumber,
+                Address = req.Address,
+                PasswordHash = HashPasswordHelper.HashPassword(req.Password),
+                RoleId = role.Id,
+                RoleName = role.RoleName.ToString(),
+                Status = "Đợi Admin xét duyệt",
+                AvatarUrl = AvatarHelper.ForTutor(req.Gender),
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now
+            };
+            await _uow.Users.CreateAsync(user);
+            await _uow.SaveChangesAsync();
+
+            var tutor = new TutorProfile
+            {
+                UserId = user.Id,
+                Bio = req.SelfDescription,
+                ExperienceDetails = req.ExperienceDetails,
+                Rating = null,
+                ApprovedByAdmin = false,
+                EducationLevel = req.EducationLevel,
+                University = req.University,
+                Major = req.Major,
+                TeachingExperienceYears = req.TeachingExperienceYears,
+                TeachingSubjects = req.TeachingSubjects != null ? string.Join(",", req.TeachingSubjects) : null,
+                TeachingLevel = req.TeachingLevel != null ? string.Join(",", req.TeachingLevel) : null,
+                SpecialSkills = req.SpecialSkills != null ? string.Join(",", req.SpecialSkills) : null
+            };
+            await _uow.TutorProfiles.CreateAsync(tutor);
+            await _uow.SaveChangesAsync();
+
+            if (req.IdentityDocuments is { Count: > 0 })
+            {
+                var ups = await _storage.UploadManyAsync(req.IdentityDocuments, UploadContext.IdentityDocument, user.Id);
+                await _media.SaveTutorIdentityDocsAsync(user.Id, ups);
+            }
+            if (req.CertificateFiles is { Count: > 0 })
+            {
+                var ups = await _storage.UploadManyAsync(req.CertificateFiles, UploadContext.Certificate, user.Id);
+                await _media.SaveTutorCertificatesAsync(user.Id, tutor.Id, ups);
+            }
+
+            await _uow.SaveChangesAsync();       
+            await tx.CommitAsync();        
+            await _otp.ConsumeVerifiedFlagAsync(email);
+        }
+        catch { throw; }
+    }
+
+    // ==== helpers ====
+    private async Task EnsureEmailAvailable(string email)
+    {
+        if (await _uow.Users.ExistsByEmailAsync(email))
+            throw new InvalidOperationException("Email đã tồn tại");
+    }
+
+    private async Task<Role> RequireRole(RoleEnum roleEnum)
+    {
+        var role = await _uow.Roles.GetByEnumAsync(roleEnum);
+        if (role == null) throw new InvalidOperationException($"Role '{roleEnum}' chưa được seed.");
+        return role;
+    }
+
+    public async Task<bool> IsEmailAvailableAsync(string email)
+    {
+        return !await _db.Users.AnyAsync(u => u.Email == email);
     }
 }
