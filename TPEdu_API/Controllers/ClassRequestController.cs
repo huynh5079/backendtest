@@ -1,0 +1,147 @@
+using BusinessLayer.DTOs.API;
+using BusinessLayer.DTOs.ClassRequest;
+using BusinessLayer.Service.Interface;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace TPEdu_API.Controllers;
+
+[ApiController]
+[Route("tpedu/v1/class-requests")]
+[AllowAnonymous]
+public class ClassRequestController : ControllerBase
+{
+    private readonly IClassRequestService _classRequestService;
+
+    public ClassRequestController(IClassRequestService classRequestService)
+    {
+        _classRequestService = classRequestService;
+    }
+
+    /// <summary>
+    /// Tạo mới class request
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> CreateClassRequest([FromBody] CreateClassRequestDto dto)
+    {
+        if (!ModelState.IsValid)
+        {
+            return BadRequest(ApiResponse<object>.Fail("Dữ liệu không hợp lệ"));
+        }
+
+        var result = await _classRequestService.CreateClassRequestAsync(dto);
+        if (result == null)
+        {
+            return BadRequest(ApiResponse<object>.Fail("Không thể tạo class request"));
+        }
+
+        return Ok(ApiResponse<ClassRequestResponseDto>.Ok(result, "Tạo class request thành công"));
+    }
+
+    /// <summary>
+    /// Lấy tất cả class requests
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> GetAllClassRequests()
+    {
+        var result = await _classRequestService.GetAllClassRequestsAsync();
+        return Ok(ApiResponse<IEnumerable<ClassRequestResponseDto>>.Ok(result, "Lấy danh sách class requests thành công"));
+    }
+
+    /// <summary>
+    /// Lấy class request theo ID
+    /// </summary>
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetClassRequestById(string id)
+    {
+        var result = await _classRequestService.GetClassRequestByIdAsync(id);
+        if (result == null)
+        {
+            return NotFound(ApiResponse<object>.Fail("Không tìm thấy class request"));
+        }
+
+        return Ok(ApiResponse<ClassRequestResponseDto>.Ok(result, "Lấy class request thành công"));
+    }
+
+    /// <summary>
+    /// Lấy class requests theo Student ID
+    /// </summary>
+    [HttpGet("student/{studentId}")]
+    public async Task<IActionResult> GetClassRequestsByStudentId(string studentId)
+    {
+        var result = await _classRequestService.GetClassRequestsByStudentIdAsync(studentId);
+        return Ok(ApiResponse<IEnumerable<ClassRequestResponseDto>>.Ok(result, "Lấy danh sách class requests của student thành công"));
+    }
+
+    /// <summary>
+    /// Lấy class requests theo Tutor ID
+    /// </summary>
+    [HttpGet("tutor/{tutorId}")]
+    public async Task<IActionResult> GetClassRequestsByTutorId(string tutorId)
+    {
+        var result = await _classRequestService.GetClassRequestsByTutorIdAsync(tutorId);
+        return Ok(ApiResponse<IEnumerable<ClassRequestResponseDto>>.Ok(result, "Lấy danh sách class requests của tutor thành công"));
+    }
+
+    /// <summary>
+    /// Cập nhật class request
+    /// </summary>
+    [HttpPut("{id}")]
+    public async Task<IActionResult> UpdateClassRequest(string id, [FromBody] UpdateClassRequestDto dto)
+    {
+        if (!ModelState.IsValid)
+        {
+            return BadRequest(ApiResponse<object>.Fail("Dữ liệu không hợp lệ"));
+        }
+
+        dto.Id = id; // Set ID từ URL
+        var result = await _classRequestService.UpdateClassRequestAsync(dto);
+        if (result == null)
+        {
+            return NotFound(ApiResponse<object>.Fail("Không tìm thấy class request để cập nhật"));
+        }
+
+        return Ok(ApiResponse<ClassRequestResponseDto>.Ok(result, "Cập nhật class request thành công"));
+    }
+
+    /// <summary>
+    /// Cập nhật trạng thái class request
+    /// </summary>
+    [HttpPatch("{id}/status")]
+    public async Task<IActionResult> UpdateClassRequestStatus(string id, [FromBody] UpdateStatusDto dto)
+    {
+        if (string.IsNullOrEmpty(dto.Status))
+        {
+            return BadRequest(ApiResponse<object>.Fail("Status không được để trống"));
+        }
+
+        var result = await _classRequestService.UpdateClassRequestStatusAsync(id, dto.Status);
+        if (!result)
+        {
+            return NotFound(ApiResponse<object>.Fail("Không tìm thấy class request để cập nhật"));
+        }
+
+        return Ok(ApiResponse<object>.Ok(default, "Cập nhật trạng thái thành công"));
+    }
+
+    /// <summary>
+    /// Xóa class request (soft delete)
+    /// </summary>
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeleteClassRequest(string id)
+    {
+        var result = await _classRequestService.DeleteClassRequestAsync(id);
+        if (!result)
+        {
+            return NotFound(ApiResponse<object>.Fail("Không tìm thấy class request để xóa"));
+        }
+
+        return Ok(ApiResponse<object>.Ok(default, "Xóa class request thành công"));
+    }
+
+}
+
+public class UpdateStatusDto
+{
+    public string Status { get; set; } = string.Empty;
+}
