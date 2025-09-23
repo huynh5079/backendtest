@@ -228,6 +228,33 @@ public class ClassRequestService : IClassRequestService
         }
     }
 
+    public async Task<bool> CancelClassRequestAsync(string id)
+    {
+        try
+        {
+            var classRequest = await _classRequestRepository.GetByIdAsync(id);
+            if (classRequest == null || classRequest.DeletedAt != null) return false;
+
+            // Chỉ cho phép hủy nếu status là Pending hoặc Approved
+            if (classRequest.Status != "Pending" && classRequest.Status != "Approved")
+            {
+                return false;
+            }
+
+            classRequest.Status = "Cancelled";
+            classRequest.UpdatedAt = DateTime.Now;
+
+            await _classRequestRepository.UpdateAsync(classRequest);
+
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+
 
 
     private static ClassRequestResponseDto MapToResponseDto(ClassRequest classRequest)

@@ -4,3 +4,59 @@ GET {{TPEdu_API_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+# Test Class Request APIs
+
+# Get all class requests
+GET {{TPEdu_API_HostAddress}}/tpedu/v1/class-requests
+Accept: application/json
+
+###
+
+# Create a new class request
+POST {{TPEdu_API_HostAddress}}/tpedu/v1/class-requests
+Content-Type: application/json
+
+{
+  "studentId": "your-student-id",
+  "tutorId": "your-tutor-id", 
+  "subjectId": "your-subject-id",
+  "educationLevelId": "your-education-level-id",
+  "schedule": "Thứ 2, 4, 6 từ 19:00-21:00",
+  "budget": 500000,
+  "status": "Pending"
+}
+
+###
+
+# Update class request (PUT method test)
+PUT {{TPEdu_API_HostAddress}}/tpedu/v1/class-requests/REPLACE_WITH_ACTUAL_ID
+Content-Type: application/json
+
+{
+  "studentId": "your-student-id",
+  "tutorId": "your-tutor-id",
+  "subjectId": "your-subject-id", 
+  "educationLevelId": "your-education-level-id",
+  "schedule": "Thứ 3, 5, 7 từ 18:00-20:00",
+  "budget": 600000,
+  "status": "Approved"
+}
+
+###
+
+# Update class request status (PATCH method test)
+PATCH {{TPEdu_API_HostAddress}}/tpedu/v1/class-requests/REPLACE_WITH_ACTUAL_ID/status
+Content-Type: application/json
+
+{
+  "status": "Rejected"
+}
+
+###
+
+# Cancel class request (PATCH method test)
+PATCH {{TPEdu_API_HostAddress}}/tpedu/v1/class-requests/REPLACE_WITH_ACTUAL_ID/cancel
+Content-Type: application/json
+
+###
