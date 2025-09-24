@@ -254,9 +254,6 @@ public class ClassRequestService : IClassRequestService
         }
     }
 
-
-
-
     private static ClassRequestResponseDto MapToResponseDto(ClassRequest classRequest)
     {
         return new ClassRequestResponseDto

@@ -139,22 +139,6 @@ public class ClassRequestController : ControllerBase
         return Ok(ApiResponse<object>.Ok(default, "Xóa class request thành công"));
     }
 
-    /// <summary>
-    /// Hủy class request
-    /// </summary>
-    [HttpPatch("{id}/cancel")]
-    public async Task<IActionResult> CancelClassRequest(string id)
-    {
-        var result = await _classRequestService.CancelClassRequestAsync(id);
-        if (!result)
-        {
-            return BadRequest(ApiResponse<object>.Fail("Không thể hủy class request. Có thể class request không tồn tại hoặc đã được hủy trước đó"));
-        }
-
-        return Ok(ApiResponse<object>.Ok(default, "Hủy class request thành công"));
-    }
-
-
 }
 
 public class UpdateStatusDto
