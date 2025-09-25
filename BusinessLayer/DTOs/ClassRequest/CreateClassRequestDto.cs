@@ -24,4 +24,6 @@ public class CreateClassRequestDto
     public decimal Budget { get; set; }
 
     public string? Status { get; set; } = "Pending";
+
+    public string? Mode { get; set; }
 }

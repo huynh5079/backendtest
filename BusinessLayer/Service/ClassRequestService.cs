@@ -75,7 +75,8 @@ public class ClassRequestService : IClassRequestService
                 EducationLevelId = dto.EducationLevelId,
                 Schedule = dto.Schedule,
                 Budget = dto.Budget,
-                Status = dto.Status ?? "Pending"
+                Status = dto.Status ?? "Pending",
+                Mode = dto.Mode
             };
 
             await _classRequestRepository.CreateAsync(classRequest);
@@ -211,6 +212,8 @@ public class ClassRequestService : IClassRequestService
                 classRequest.Budget = dto.Budget.Value;
             if (!string.IsNullOrEmpty(dto.Status))
                 classRequest.Status = dto.Status;
+            if (!string.IsNullOrEmpty(dto.Mode))
+                classRequest.Mode = dto.Mode;
 
             classRequest.UpdatedAt = DateTime.Now;
 
@@ -310,6 +313,7 @@ public class ClassRequestService : IClassRequestService
             Schedule = classRequest.Schedule ?? string.Empty,
             Budget = classRequest.Budget ?? 0,
             Status = classRequest.Status ?? string.Empty,
+            Mode = classRequest.Mode ?? string.Empty,
             CreatedAt = classRequest.CreatedAt,
             UpdatedAt = classRequest.UpdatedAt,
             StudentName = classRequest.Student?.User?.UserName ?? "N/A",

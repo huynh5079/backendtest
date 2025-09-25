@@ -88,6 +88,9 @@ namespace DataLayer.Migrations
                     b.Property<string>("EducationLevelId")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("Mode")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Schedule")
                         .HasColumnType("text");
 
