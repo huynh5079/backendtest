@@ -84,6 +84,36 @@ public class ClassRequestController : ControllerBase
     }
 
     /// <summary>
+    /// Lấy danh sách class requests với pagination và filtering
+    /// </summary>
+    [HttpGet("list")]
+    public async Task<IActionResult> GetClassRequestsList(
+        [FromQuery] int page = 1, 
+        [FromQuery] int pageSize = 10, 
+        [FromQuery] string? status = null, 
+        [FromQuery] string? studentId = null, 
+        [FromQuery] string? tutorId = null)
+    {
+        if (page < 1) page = 1;
+        if (pageSize < 1 || pageSize > 100) pageSize = 10;
+
+        var result = await _classRequestService.GetClassRequestsWithPaginationAsync(page, pageSize, status, studentId, tutorId);
+        
+        var response = new
+        {
+            Data = result.Data,
+            TotalCount = result.TotalCount,
+            Page = page,
+            PageSize = pageSize,
+            TotalPages = (int)Math.Ceiling((double)result.TotalCount / pageSize),
+            HasNextPage = page < (int)Math.Ceiling((double)result.TotalCount / pageSize),
+            HasPreviousPage = page > 1
+        };
+
+        return Ok(ApiResponse<object>.Ok(response, "Lấy danh sách class requests thành công"));
+    }
+
+    /// <summary>
     /// Cập nhật class request
     /// </summary>
     [HttpPut("{id}")]
@@ -145,6 +175,13 @@ public class ClassRequestController : ControllerBase
     [HttpPatch("{id}/cancel")]
     public async Task<IActionResult> CancelClassRequest(string id)
     {
+        // Validate cancel permission
+        var validationResult = await _classRequestService.ValidateCancelPermissionAsync(id);
+        if (!validationResult.Success)
+        {
+            return BadRequest(ApiResponse<object>.Fail(validationResult.Message));
+        }
+
         var result = await _classRequestService.CancelClassRequestAsync(id);
         if (!result)
         {

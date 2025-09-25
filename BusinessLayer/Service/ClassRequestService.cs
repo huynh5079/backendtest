@@ -2,6 +2,7 @@ using BusinessLayer.DTOs.ClassRequest;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Repositories.GenericType.Abstraction;
+using DataLayer.Repositories.GenericType;
 using System;
 using Microsoft.EntityFrameworkCore;
 using System.Linq.Expressions;
@@ -190,12 +191,71 @@ public class ClassRequestService : IClassRequestService
         }
     }
 
+    public async Task<(IEnumerable<ClassRequestResponseDto> Data, int TotalCount)> GetClassRequestsWithPaginationAsync(int page, int pageSize, string? status = null, string? studentId = null, string? tutorId = null)
+    {
+        try
+        {
+            // Build filter expression
+            Expression<Func<ClassRequest, bool>> filter = cr => cr.DeletedAt == null;
+
+            if (!string.IsNullOrEmpty(status))
+            {
+                var originalFilter = filter;
+                filter = cr => originalFilter.Compile()(cr) && cr.Status == status;
+            }
+
+            if (!string.IsNullOrEmpty(studentId))
+            {
+                var originalFilter = filter;
+                filter = cr => originalFilter.Compile()(cr) && cr.StudentId == studentId;
+            }
+
+            if (!string.IsNullOrEmpty(tutorId))
+            {
+                var originalFilter = filter;
+                filter = cr => originalFilter.Compile()(cr) && cr.TutorId == tutorId;
+            }
+
+            // Use PaginationRepository
+            var paginationRepository = new PaginationRepository<ClassRequest>(_context);
+            var result = await paginationRepository.GetPaginatedAsync(
+                pageNumber: page,
+                pageSize: pageSize,
+                filter: filter,
+                includes: query => query
+                    .Include(cr => cr.Student)
+                        .ThenInclude(s => s.User)
+                    .Include(cr => cr.Tutor)
+                        .ThenInclude(t => t.User)
+                    .Include(cr => cr.Subject)
+                    .Include(cr => cr.EducationLevel)
+                    .OrderByDescending(cr => cr.CreatedAt)
+            );
+
+            var data = result.Data.Select(MapToResponseDto);
+
+            return (data, result.TotalCount);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error getting class requests with pagination: {ex.Message}");
+            return (new List<ClassRequestResponseDto>(), 0);
+        }
+    }
+
     public async Task<ClassRequestResponseDto?> UpdateClassRequestAsync(UpdateClassRequestDto dto)
     {
         try
         {
             var classRequest = await _classRequestRepository.GetByIdAsync(dto.Id);
             if (classRequest == null || classRequest.DeletedAt != null) return null;
+
+            // Chỉ cho phép edit khi status là Pending
+            if (classRequest.Status != "Pending")
+            {
+                Console.WriteLine($"Cannot edit ClassRequest with status: {classRequest.Status}. Only Pending requests can be edited.");
+                return null;
+            }
 
             // Update only provided fields
             if (!string.IsNullOrEmpty(dto.StudentId))
@@ -304,6 +364,55 @@ public class ClassRequestService : IClassRequestService
             return false;
         }
     }
+
+    public async Task<(bool Success, string Message)> ValidateEditPermissionAsync(string id)
+    {
+        try
+        {
+            var classRequest = await _classRequestRepository.GetByIdAsync(id);
+            if (classRequest == null || classRequest.DeletedAt != null)
+            {
+                return (false, "Không tìm thấy class request");
+            }
+
+            if (classRequest.Status != "Pending")
+            {
+                return (false, $"Không thể chỉnh sửa class request với trạng thái '{classRequest.Status}'. Chỉ có thể chỉnh sửa khi trạng thái là 'Pending'.");
+            }
+
+            return (true, string.Empty);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error validating edit permission: {ex.Message}");
+            return (false, "Lỗi hệ thống khi kiểm tra quyền chỉnh sửa");
+        }
+    }
+
+    public async Task<(bool Success, string Message)> ValidateCancelPermissionAsync(string id)
+    {
+        try
+        {
+            var classRequest = await _classRequestRepository.GetByIdAsync(id);
+            if (classRequest == null || classRequest.DeletedAt != null)
+            {
+                return (false, "Không tìm thấy class request");
+            }
+
+            if (classRequest.Status != "Pending" && classRequest.Status != "Approved")
+            {
+                return (false, $"Không thể hủy class request với trạng thái '{classRequest.Status}'. Chỉ có thể hủy khi trạng thái là 'Pending' hoặc 'Approved'.");
+            }
+
+            return (true, string.Empty);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error validating cancel permission: {ex.Message}");
+            return (false, "Lỗi hệ thống khi kiểm tra quyền hủy");
+        }
+    }
+
 
     private static ClassRequestResponseDto MapToResponseDto(ClassRequest classRequest)
     {
