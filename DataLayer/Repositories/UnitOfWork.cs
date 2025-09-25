@@ -17,18 +17,18 @@ namespace DataLayer.Repositories
 
         public IUserRepository Users { get; }
         public IRoleRepository Roles { get; }
-        public IGenericRepository<StudentProfile> StudentProfiles { get; }
-        public IGenericRepository<ParentProfile> ParentProfiles { get; }
-        public IGenericRepository<TutorProfile> TutorProfiles { get; }
-        public IGenericRepository<Media> Media { get; }
+        public IStudentProfileRepository StudentProfiles { get; }
+        public IParentProfileRepository ParentProfiles { get; }
+        public ITutorProfileRepository TutorProfiles { get; }
+        public IMediaRepository Media { get; }
 
         public UnitOfWork(TpeduContext ctx,
-            IUserRepository users,
-            IRoleRepository roles,
-            IGenericRepository<StudentProfile> studentProfiles,
-            IGenericRepository<ParentProfile> parentProfiles,
-            IGenericRepository<TutorProfile> tutorProfiles,
-            IGenericRepository<Media> media)
+                          IUserRepository users,
+                          IRoleRepository roles,
+                          IStudentProfileRepository studentProfiles,
+                          IParentProfileRepository parentProfiles,
+                          ITutorProfileRepository tutorProfiles,
+                          IMediaRepository media)
         {
             _ctx = ctx;
             Users = users;

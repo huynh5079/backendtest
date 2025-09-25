@@ -50,14 +50,15 @@ builder.Services.AddSingleton<StoragePathResolver>();
 builder.Services.AddScoped<IFileStorageService, CloudinaryStorageService>();
 builder.Services.AddScoped<IMediaService, MediaService>();
 builder.Services.AddScoped<IClassRequestService, ClassRequestService>();
+builder.Services.AddScoped<IProfileService, ProfileService>();
 
 // Đăng ký Repositories
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
-builder.Services.AddScoped<IGenericRepository<StudentProfile>, GenericRepository<StudentProfile>>();
-builder.Services.AddScoped<IGenericRepository<ParentProfile>, GenericRepository<ParentProfile>>();
-builder.Services.AddScoped<IGenericRepository<TutorProfile>, GenericRepository<TutorProfile>>();
-builder.Services.AddScoped<IGenericRepository<Media>, GenericRepository<Media>>();
+builder.Services.AddScoped<IStudentProfileRepository, StudentProfileRepository>();
+builder.Services.AddScoped<IParentProfileRepository, ParentProfileRepository>();
+builder.Services.AddScoped<ITutorProfileRepository, TutorProfileRepository>();
+builder.Services.AddScoped<IMediaRepository, MediaRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // Options

@@ -1,0 +1,21 @@
+﻿using DataLayer.Enum;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace BusinessLayer.DTOs.Profile
+{
+    public class UpdateStudentProfileRequest
+    {
+        public string? Username { get; set; }
+        public string? Phone { get; set; }
+        public Gender? Gender { get; set; }
+        public string? Address { get; set; }
+
+        // Student fields
+        public string? EducationLevelId { get; set; }
+        public string? PreferredSubjects { get; set; }
+    }
+}

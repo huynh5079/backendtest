@@ -12,5 +12,6 @@ namespace DataLayer.Repositories.Abstraction
     {
         Task<User?> FindByEmailAsync(string email);
         Task<bool> ExistsByEmailAsync(string email);
+        Task<User?> FindWithRoleByIdAsync(string userId);
     }
 }
