@@ -37,6 +37,35 @@ public class ClassRequestService : IClassRequestService
     {
         try
         {
+            // Validate Foreign Keys
+            var student = await _studentRepository.GetByIdAsync(dto.StudentId);
+            if (student == null || student.DeletedAt != null)
+            {
+                Console.WriteLine($"Student with ID {dto.StudentId} not found");
+                return null;
+            }
+
+            var tutor = await _tutorRepository.GetByIdAsync(dto.TutorId);
+            if (tutor == null || tutor.DeletedAt != null)
+            {
+                Console.WriteLine($"Tutor with ID {dto.TutorId} not found");
+                return null;
+            }
+
+            var subject = await _subjectRepository.GetByIdAsync(dto.SubjectId);
+            if (subject == null)
+            {
+                Console.WriteLine($"Subject with ID {dto.SubjectId} not found");
+                return null;
+            }
+
+            var educationLevel = await _educationLevelRepository.GetByIdAsync(dto.EducationLevelId);
+            if (educationLevel == null)
+            {
+                Console.WriteLine($"EducationLevel with ID {dto.EducationLevelId} not found");
+                return null;
+            }
+
             var classRequest = new ClassRequest
             {
                 Id = Guid.NewGuid().ToString(),
@@ -95,7 +124,14 @@ public class ClassRequestService : IClassRequestService
         try
         {
             var classRequests = await _classRequestRepository.GetAllAsync(
-                filter: cr => cr.DeletedAt == null
+                filter: cr => cr.DeletedAt == null,
+                includes: query => query
+                    .Include(cr => cr.Student)
+                        .ThenInclude(s => s.User)
+                    .Include(cr => cr.Tutor)
+                        .ThenInclude(t => t.User)
+                    .Include(cr => cr.Subject)
+                    .Include(cr => cr.EducationLevel)
             );
 
             return classRequests.Select(MapToResponseDto);
@@ -232,12 +268,24 @@ public class ClassRequestService : IClassRequestService
     {
         try
         {
+            // Validate ID format
+            if (string.IsNullOrEmpty(id) || !Guid.TryParse(id, out _))
+            {
+                Console.WriteLine($"Invalid ID format: {id}");
+                return false;
+            }
+
             var classRequest = await _classRequestRepository.GetByIdAsync(id);
-            if (classRequest == null || classRequest.DeletedAt != null) return false;
+            if (classRequest == null || classRequest.DeletedAt != null) 
+            {
+                Console.WriteLine($"ClassRequest with ID {id} not found or deleted");
+                return false;
+            }
 
             // Chỉ cho phép hủy nếu status là Pending hoặc Approved
             if (classRequest.Status != "Pending" && classRequest.Status != "Approved")
             {
+                Console.WriteLine($"Cannot cancel ClassRequest with status: {classRequest.Status}");
                 return false;
             }
 
@@ -259,10 +307,6 @@ public class ClassRequestService : IClassRequestService
         return new ClassRequestResponseDto
         {
             Id = classRequest.Id,
-            StudentId = classRequest.StudentId ?? string.Empty,
-            TutorId = classRequest.TutorId ?? string.Empty,
-            SubjectId = classRequest.SubjectId ?? string.Empty,
-            EducationLevelId = classRequest.EducationLevelId ?? string.Empty,
             Schedule = classRequest.Schedule ?? string.Empty,
             Budget = classRequest.Budget ?? 0,
             Status = classRequest.Status ?? string.Empty,
