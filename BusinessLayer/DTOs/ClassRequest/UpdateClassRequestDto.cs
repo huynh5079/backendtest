@@ -20,4 +20,6 @@ public class UpdateClassRequestDto
     public decimal? Budget { get; set; }
 
     public string? Status { get; set; }
+
+    public string? Mode { get; set; }
 }

@@ -21,6 +21,8 @@ public partial class ClassRequest : BaseEntity
 
     public string? Status { get; set; }
 
+    public string? Mode { get; set; }
+
     public virtual StudentProfile? Student { get; set; }
 
     public virtual Subject? Subject { get; set; }
