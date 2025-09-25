@@ -13,4 +13,5 @@ public interface IClassRequestService
     Task<ClassRequestResponseDto?> UpdateClassRequestAsync(UpdateClassRequestDto dto);
     Task<bool> DeleteClassRequestAsync(string id);
     Task<bool> UpdateClassRequestStatusAsync(string id, string status);
+    Task<bool> CancelClassRequestAsync(string id);
 }
