@@ -1,4 +1,5 @@
 using BusinessLayer.DTOs.Authentication.Login;
+using BusinessLayer.DTOs.Authentication.Password;
 using BusinessLayer.DTOs.Authentication.Register;
 
 namespace BusinessLayer.Service.Interface;
@@ -10,4 +11,5 @@ public interface IAuthService
     Task RegisterParentAsync(RegisterParentRequest dto);
     Task RegisterTutorAsync(RegisterTutorRequest dto);
     Task<bool> IsEmailAvailableAsync(string email);
+    Task<(bool ok, string message)> ChangePasswordAsync(string userId, ChangePasswordRequest req);
 }

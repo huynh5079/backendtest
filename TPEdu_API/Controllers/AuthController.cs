@@ -1,8 +1,10 @@
 using BusinessLayer.DTOs.API;
 using BusinessLayer.DTOs.Authentication.Login;
+using BusinessLayer.DTOs.Authentication.Password;
 using BusinessLayer.DTOs.Authentication.Register;
 using BusinessLayer.DTOs.Email;
 using BusinessLayer.DTOs.Otp;
+using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -120,6 +122,26 @@ public class AuthController : ControllerBase
         catch (Exception ex) 
         { 
             return Ok(ApiResponse<object>.Fail(ex.Message)); 
+        }
+    }
+
+    [HttpPost("change_password")]
+    [Authorize] // cần JWT
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest req)
+    {
+        try
+        {
+            var userId = User.GetUserId();
+            var (ok, message) = await _auth.ChangePasswordAsync(userId!, req);
+
+            if (!ok)
+                return Ok(ApiResponse<object>.Fail(message));
+
+            return Ok(ApiResponse<object>.Ok(new { }, message));
+        }
+        catch (Exception ex)
+        {
+            return Ok(ApiResponse<object>.Fail(ex.Message));
         }
     }
 }

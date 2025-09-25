@@ -1,4 +1,5 @@
 using BusinessLayer.DTOs.Authentication.Login;
+using BusinessLayer.DTOs.Authentication.Password;
 using BusinessLayer.DTOs.Authentication.Register;
 using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
@@ -204,6 +205,37 @@ public class AuthService : IAuthService
             await _otp.ConsumeVerifiedFlagAsync(email);
         }
         catch { throw; }
+    }
+
+    public async Task<(bool ok, string message)> ChangePasswordAsync(string userId, ChangePasswordRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return (false, "tài khoản không hợp lệ");
+
+        if (string.IsNullOrWhiteSpace(req.NewPassword) || req.NewPassword.Length < 8)
+            return (false, "mật khẩu mới phải có độ dài ít nhất 8 ký tự");
+
+        // Lấy user
+        var user = await _uow.Users.GetByIdAsync(userId);
+        if (user == null)
+            return (false, "tài khoản không tồn tại");
+
+        // Nếu tài khoản đăng ký Google hoặc chưa có mật khẩu
+        if (string.IsNullOrEmpty(user.PasswordHash))
+            return (false, "tài khoản không hỗ trợ đổi mật khẩu bằng phương thức này");
+
+        // Check old password
+        if (!HashPasswordHelper.VerifyPassword(req.OldPassword, user.PasswordHash))
+            return (false, "mật khẩu cũ không đúng");
+
+        // Cập nhật password
+        user.PasswordHash = HashPasswordHelper.HashPassword(req.NewPassword);
+        user.UpdatedAt = DateTime.Now;
+
+        await _uow.Users.UpdateAsync(user);
+        await _uow.SaveChangesAsync();
+
+        return (true, "đổi mật khẩu thành công");
     }
 
     // ==== helpers ====
