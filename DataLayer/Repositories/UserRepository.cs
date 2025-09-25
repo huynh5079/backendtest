@@ -20,5 +20,8 @@ namespace DataLayer.Repositories
 
         public async Task<bool> ExistsByEmailAsync(string email)
             => await _dbSet.AnyAsync(u => u.Email == email);
+
+        public async Task<User?> FindWithRoleByIdAsync(string userId)
+            => await _dbSet.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == userId);
     }
 }

@@ -13,10 +13,10 @@ namespace DataLayer.Repositories.Abstraction
     {
         IUserRepository Users { get; }
         IRoleRepository Roles { get; }
-        IGenericRepository<StudentProfile> StudentProfiles { get; }
-        IGenericRepository<ParentProfile> ParentProfiles { get; }
-        IGenericRepository<TutorProfile> TutorProfiles { get; }
-        IGenericRepository<Media> Media { get; }
+        IStudentProfileRepository StudentProfiles { get; }
+        IParentProfileRepository ParentProfiles { get; }
+        ITutorProfileRepository TutorProfiles { get; }
+        IMediaRepository Media { get; }
 
         Task<int> SaveChangesAsync();
         Task<IDbContextTransaction> BeginTransactionAsync();
