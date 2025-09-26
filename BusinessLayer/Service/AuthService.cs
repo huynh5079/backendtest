@@ -66,12 +66,11 @@ public class AuthService : IAuthService
     public async Task RegisterStudentAsync(RegisterStudentRequest dto)
     {
         var email = dto.Email.Trim().ToLowerInvariant();
-        if (!await _otp.IsEmailVerifiedAsync(email))
+        if (!await _otp.IsVerifiedAsync(email, OtpPurpose.Register))
             throw new InvalidOperationException("Vui lòng xác thực email trước khi đăng ký.");
         await EnsureEmailAvailable(email);
 
         var role = await RequireRole(RoleEnum.Student);
-
         await using var tx = await _uow.BeginTransactionAsync();
         try
         {
@@ -94,25 +93,20 @@ public class AuthService : IAuthService
             await _uow.StudentProfiles.CreateAsync(profile);
             await _uow.SaveChangesAsync();
 
-            await tx.CommitAsync();  
-            await _otp.ConsumeVerifiedFlagAsync(email);
+            await tx.CommitAsync();
+            await _otp.ConsumeVerifiedFlagAsync(email, OtpPurpose.Register);
         }
-        catch
-        {
-            // có thể thêm await tx.RollbackAsync(); (EF sẽ tự rollback khi dispose nếu chưa commit)
-            throw;
-        }
+        catch { throw; }
     }
 
     public async Task RegisterParentAsync(RegisterParentRequest dto)
     {
         var email = dto.Email.Trim().ToLowerInvariant();
-        if (!await _otp.IsEmailVerifiedAsync(email))
+        if (!await _otp.IsVerifiedAsync(email, OtpPurpose.Register))
             throw new InvalidOperationException("Vui lòng xác thực email trước khi đăng ký.");
         await EnsureEmailAvailable(email);
 
         var role = await RequireRole(RoleEnum.Parent);
-
         await using var tx = await _uow.BeginTransactionAsync();
         try
         {
@@ -135,8 +129,8 @@ public class AuthService : IAuthService
             await _uow.ParentProfiles.CreateAsync(profile);
             await _uow.SaveChangesAsync();
 
-            await tx.CommitAsync();  
-            await _otp.ConsumeVerifiedFlagAsync(email);
+            await tx.CommitAsync();
+            await _otp.ConsumeVerifiedFlagAsync(email, OtpPurpose.Register);
         }
         catch { throw; }
     }
@@ -144,12 +138,11 @@ public class AuthService : IAuthService
     public async Task RegisterTutorAsync(RegisterTutorRequest req)
     {
         var email = req.Email.Trim().ToLowerInvariant();
-        if (!await _otp.IsEmailVerifiedAsync(email))
+        if (!await _otp.IsVerifiedAsync(email, OtpPurpose.Register))
             throw new InvalidOperationException("Vui lòng xác thực email trước khi đăng ký.");
         await EnsureEmailAvailable(email);
 
         var role = await RequireRole(RoleEnum.Tutor);
-
         await using var tx = await _uow.BeginTransactionAsync();
         try
         {
@@ -200,9 +193,9 @@ public class AuthService : IAuthService
                 await _media.SaveTutorCertificatesAsync(user.Id, tutor.Id, ups);
             }
 
-            await _uow.SaveChangesAsync();       
-            await tx.CommitAsync();        
-            await _otp.ConsumeVerifiedFlagAsync(email);
+            await _uow.SaveChangesAsync();
+            await tx.CommitAsync();
+            await _otp.ConsumeVerifiedFlagAsync(email, OtpPurpose.Register);
         }
         catch { throw; }
     }
@@ -235,6 +228,31 @@ public class AuthService : IAuthService
         await _uow.Users.UpdateAsync(user);
         await _uow.SaveChangesAsync();
 
+        return (true, "đổi mật khẩu thành công");
+    }
+
+    // Forgot password (sau khi OTP reset đã verify)
+    public async Task<(bool ok, string message)> ResetPasswordAsync(ForgotPasswordRequest req)
+    {
+        var email = req.Email?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(email))
+            return (false, "email không hợp lệ");
+        if (string.IsNullOrWhiteSpace(req.NewPassword) || req.NewPassword.Length < 8)
+            return (false, "mật khẩu mới phải có độ dài ít nhất 8 ký tự");
+
+        var user = await _uow.Users.FindByEmailAsync(email);
+        if (user == null) return (false, "email không tồn tại");
+
+        // bắt buộc đã verify OTP cho mục đích ResetPassword
+        if (!await _otp.IsVerifiedAsync(email, OtpPurpose.ResetPassword))
+            return (false, "vui lòng xác thực OTP trước khi đặt lại mật khẩu");
+
+        user.PasswordHash = HashPasswordHelper.HashPassword(req.NewPassword);
+        user.UpdatedAt = DateTime.Now;
+        await _uow.Users.UpdateAsync(user);
+        await _uow.SaveChangesAsync();
+
+        await _otp.ConsumeVerifiedFlagAsync(email, OtpPurpose.ResetPassword);
         return (true, "đổi mật khẩu thành công");
     }
 
