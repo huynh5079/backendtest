@@ -6,6 +6,7 @@ using BusinessLayer.DTOs.Email;
 using BusinessLayer.DTOs.Otp;
 using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
+using DataLayer.Enum;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -44,12 +45,15 @@ public class AuthController : ControllerBase
     {
         try
         {
-            string email = body.Email.Trim();
+            if (!ModelState.IsValid) 
+                return Ok(ApiResponse<object>.Fail("email không hợp lệ"));
+
+            var email = body.Email.Trim();
             // bảo đảm chưa tồn tại
             if (!await _auth.IsEmailAvailableAsync(email))
                 return Ok(ApiResponse<object>.Fail("email đã tồn tại"));
 
-            await _otp.SendOtpAsync(email);
+            await _otp.SendOtpAsync(email, OtpPurpose.Register);
             return Ok(ApiResponse<object>.Ok(new { }, "gửi mã otp thành công"));
         }
         catch (Exception ex)
@@ -67,9 +71,11 @@ public class AuthController : ControllerBase
         {
             if(!ModelState.IsValid)
                 return Ok(ApiResponse<object>.Fail("thiếu email hoặc mã otp"));
+
             var email = req.Email.Trim();
             var code = req.Code.Trim();
-            var ok = await _otp.VerifyOtpAsync(email, code);
+
+            var ok = await _otp.VerifyOtpAsync(email, code, OtpPurpose.Register);
             if (!ok) return Ok(ApiResponse<object>.Fail("mã otp không đúng hoặc đã hết hạn"));
             return Ok(ApiResponse<object>.Ok(new { }, "xác thực mã otp thành công"));
         }
@@ -144,4 +150,46 @@ public class AuthController : ControllerBase
             return Ok(ApiResponse<object>.Fail(ex.Message));
         }
     }
+
+    // Gửi OTP reset
+    [HttpPost("forgot_password/send_otp")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ForgotPasswordSendOtp([FromBody] EmailRequest req)
+    {
+        try
+        {
+            await _otp.SendOtpAsync(req.Email.Trim(), OtpPurpose.ResetPassword);
+            return Ok(ApiResponse<object>.Ok(new { }, "đã gửi mã otp đặt lại mật khẩu"));
+        }
+        catch (Exception ex) { return Ok(ApiResponse<object>.Fail(ex.Message)); }
+    }
+
+    // Xác thực OTP reset
+    [HttpPost("forgot_password/verify_otp")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ForgotPasswordVerifyOtp([FromBody] VerifyOtpRequest req)
+    {
+        try
+        {
+            var ok = await _otp.VerifyOtpAsync(req.Email.Trim(), req.Code.Trim(), OtpPurpose.ResetPassword);
+            if (!ok) return Ok(ApiResponse<object>.Fail("mã otp không đúng hoặc đã hết hạn"));
+            return Ok(ApiResponse<object>.Ok(new { }, "xác thực otp thành công"));
+        }
+        catch (Exception ex) { return Ok(ApiResponse<object>.Fail(ex.Message)); }
+    }
+
+    // Đặt lại mật khẩu (yêu cầu đã verify OTP)
+    [HttpPost("forgot_password")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest req)
+    {
+        try
+        {
+            var (ok, msg) = await _auth.ResetPasswordAsync(req);
+            if (!ok) return Ok(ApiResponse<object>.Fail(msg));
+            return Ok(ApiResponse<object>.Ok(new { }, msg));
+        }
+        catch (Exception ex) { return Ok(ApiResponse<object>.Fail(ex.Message)); }
+    }
+
 }

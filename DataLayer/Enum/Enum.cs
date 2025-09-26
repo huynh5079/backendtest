@@ -25,8 +25,12 @@ namespace DataLayer.Enum
     {
         Active,
         Blocked,
-        Pending,
+        Pending
+    }
 
-
+    public enum OtpPurpose
+    {
+        Register,
+        ResetPassword
     }
 }

@@ -1,5 +1,6 @@
 ﻿using BusinessLayer.Options;
 using BusinessLayer.Service.Interface;
+using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Options;
@@ -24,62 +25,78 @@ namespace BusinessLayer.Service
 
         public OtpService(IConnectionMultiplexer redis, IEmailService email, IUserRepository users)
         {
-            _redis = redis; _email = email; _users = users;
+            _redis = redis;
+            _email = email;
+            _users = users;
         }
 
-        private static string KeyOtp(string email) => $"otp:{email}";
-        private static string KeyFlag(string email) => $"otp:verified:{email}";
-        private static string KeyThrottle(string email) => $"otp:limit:{email}";
+        // Tạo prefix theo purpose
+        private static string Pfx(OtpPurpose p) => p switch
+        {
+            OtpPurpose.Register => "reg",
+            OtpPurpose.ResetPassword => "fp",
+            _ => "otp"
+        };
 
-        public async Task SendOtpAsync(string email)
+        private static string KeyOtp(string pfx, string email) => $"{pfx}:otp:{email}";
+        private static string KeyFlag(string pfx, string email) => $"{pfx}:verified:{email}";
+        private static string KeyThrottle(string pfx, string email) => $"{pfx}:limit:{email}";
+
+        public async Task SendOtpAsync(string email, OtpPurpose purpose)
         {
             email = email.Trim().ToLowerInvariant();
+            var pfx = Pfx(purpose);
 
-            // Không cho verify email đã tồn tại trong DB
-            if (await _users.ExistsByEmailAsync(email))
-                throw new InvalidOperationException("email đã tồn tại");
+            // Rule khác nhau tùy purpose:
+            if (purpose == OtpPurpose.Register)
+            {
+                if (await _users.ExistsByEmailAsync(email))
+                    throw new InvalidOperationException("email đã tồn tại");
+            }
+            else if (purpose == OtpPurpose.ResetPassword)
+            {
+                if (!await _users.ExistsByEmailAsync(email))
+                    throw new InvalidOperationException("email không tồn tại");
+            }
 
             var db = _redis.GetDatabase();
-
-            // throttle 30s
-            var throttleKey = KeyThrottle(email);
-            if (await db.StringGetAsync(throttleKey) != RedisValue.Null)
+            if (await db.StringGetAsync(KeyThrottle(pfx, email)) != RedisValue.Null)
                 throw new InvalidOperationException("Vui lòng thử lại sau vài giây.");
 
             var code = Random.Shared.Next(100000, 999999).ToString();
-            await db.StringSetAsync(KeyOtp(email), code, _otpTtl);
-            await db.StringSetAsync(throttleKey, "1", TimeSpan.FromSeconds(30));
+            await db.StringSetAsync(KeyOtp(pfx, email), code, _otpTtl);
+            await db.StringSetAsync(KeyThrottle(pfx, email), "1", TimeSpan.FromSeconds(30));
 
             await _email.SendOtpEmailAsync(email, code);
         }
 
-        public async Task<bool> VerifyOtpAsync(string email, string code)
+        public async Task<bool> VerifyOtpAsync(string email, string code, OtpPurpose purpose)
         {
             email = email.Trim().ToLowerInvariant();
+            var pfx = Pfx(purpose);
+
             var db = _redis.GetDatabase();
-            var cached = await db.StringGetAsync(KeyOtp(email));
+            var cached = await db.StringGetAsync(KeyOtp(pfx, email));
             if (cached.IsNullOrEmpty) return false;
 
             var ok = string.Equals(cached.ToString(), code, StringComparison.Ordinal);
             if (!ok) return false;
 
-            // set flag verified
-            await db.KeyDeleteAsync(KeyOtp(email));
-            await db.StringSetAsync(KeyFlag(email), "1", _flagTtl);
+            await db.KeyDeleteAsync(KeyOtp(pfx, email));
+            await db.StringSetAsync(KeyFlag(pfx, email), "1", _flagTtl);
             return true;
         }
 
-        public async Task<bool> IsEmailVerifiedAsync(string email)
+        public async Task<bool> IsVerifiedAsync(string email, OtpPurpose purpose)
         {
             var db = _redis.GetDatabase();
-            return await db.StringGetAsync(KeyFlag(email.Trim().ToLowerInvariant())) != RedisValue.Null;
+            return await db.StringGetAsync(KeyFlag(Pfx(purpose), email.Trim().ToLowerInvariant())) != RedisValue.Null;
         }
 
-        public async Task ConsumeVerifiedFlagAsync(string email)
+        public async Task ConsumeVerifiedFlagAsync(string email, OtpPurpose purpose)
         {
             var db = _redis.GetDatabase();
-            await db.KeyDeleteAsync(KeyFlag(email.Trim().ToLowerInvariant()));
+            await db.KeyDeleteAsync(KeyFlag(Pfx(purpose), email.Trim().ToLowerInvariant()));
         }
     }
-
 }
