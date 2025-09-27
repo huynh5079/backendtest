@@ -192,8 +192,3 @@ public class ClassRequestController : ControllerBase
     }
 
 }
-
-public class UpdateStatusDto
-{
-    public string Status { get; set; } = string.Empty;
-}
