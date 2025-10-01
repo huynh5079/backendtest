@@ -17,4 +17,5 @@ public interface IClassRequestService
     Task<bool> CancelClassRequestAsync(string id);
     Task<(bool Success, string Message)> ValidateEditPermissionAsync(string id);
     Task<(bool Success, string Message)> ValidateCancelPermissionAsync(string id);
+    Task<int> ExpireClassRequestsAsync();
 }
