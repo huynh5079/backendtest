@@ -191,4 +191,15 @@ public class ClassRequestController : ControllerBase
         return Ok(ApiResponse<object>.Ok(default, "Hủy class request thành công"));
     }
 
+    /// <summary>
+    /// Tự động expire các request đã hết hạn (Background job)
+    /// </summary>
+    [HttpPost("expire")]
+    public async Task<IActionResult> ExpireClassRequests()
+    {
+        var expiredCount = await _classRequestService.ExpireClassRequestsAsync();
+        return Ok(ApiResponse<object>.Ok(new { ExpiredCount = expiredCount }, $"Đã expire {expiredCount} class request"));
+    }
+
+
 }

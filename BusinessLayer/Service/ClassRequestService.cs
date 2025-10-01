@@ -76,8 +76,9 @@ public class ClassRequestService : IClassRequestService
                 EducationLevelId = dto.EducationLevelId,
                 Schedule = dto.Schedule,
                 Budget = dto.Budget,
-                Status = dto.Status ?? "Pending",
-                Mode = dto.Mode
+                Status = dto.Status ?? "Active", // Hiển thị ngay
+                Mode = dto.Mode,
+                ExpiryDate = DateTime.Now.AddDays(5) // Tự động hết hạn sau 5 ngày
             };
 
             await _classRequestRepository.CreateAsync(classRequest);
@@ -125,8 +126,9 @@ public class ClassRequestService : IClassRequestService
     {
         try
         {
+            // Chỉ hiển thị request đã được admin duyệt (Active) và chưa hết hạn
             var classRequests = await _classRequestRepository.GetAllAsync(
-                filter: cr => cr.DeletedAt == null,
+                filter: cr => cr.DeletedAt == null && cr.Status == "Active" && (cr.ExpiryDate == null || cr.ExpiryDate > DateTime.Now),
                 includes: query => query
                     .Include(cr => cr.Student)
                         .ThenInclude(s => s.User)
@@ -345,8 +347,8 @@ public class ClassRequestService : IClassRequestService
                 return false;
             }
 
-            // Chỉ cho phép hủy nếu status là Pending hoặc Approved
-            if (classRequest.Status != "Pending" && classRequest.Status != "Approved")
+            // Chỉ cho phép hủy nếu status là Pending (chưa hiển thị cho Tutor)
+            if (classRequest.Status != "Pending")
             {
                 Console.WriteLine($"Cannot cancel ClassRequest with status: {classRequest.Status}");
                 return false;
@@ -399,9 +401,9 @@ public class ClassRequestService : IClassRequestService
                 return (false, "Không tìm thấy class request");
             }
 
-            if (classRequest.Status != "Pending" && classRequest.Status != "Approved")
+            if (classRequest.Status != "Pending")
             {
-                return (false, $"Không thể hủy class request với trạng thái '{classRequest.Status}'. Chỉ có thể hủy khi trạng thái là 'Pending' hoặc 'Approved'.");
+                return (false, $"Không thể hủy class request với trạng thái '{classRequest.Status}'. Chỉ có thể hủy khi trạng thái là 'Pending' (chưa hiển thị cho Tutor).");
             }
 
             return (true, string.Empty);
@@ -410,6 +412,33 @@ public class ClassRequestService : IClassRequestService
         {
             Console.WriteLine($"Error validating cancel permission: {ex.Message}");
             return (false, "Lỗi hệ thống khi kiểm tra quyền hủy");
+        }
+    }
+
+    public async Task<int> ExpireClassRequestsAsync()
+    {
+        try
+        {
+            // Tìm tất cả request đã hết hạn nhưng vẫn còn Active
+            var expiredRequests = await _classRequestRepository.GetAllAsync(
+                filter: cr => cr.Status == "Active" && cr.ExpiryDate != null && cr.ExpiryDate <= DateTime.Now
+            );
+
+            int expiredCount = 0;
+            foreach (var request in expiredRequests)
+            {
+                request.Status = "Expired";
+                request.UpdatedAt = DateTime.Now;
+                await _classRequestRepository.UpdateAsync(request);
+                expiredCount++;
+            }
+
+            return expiredCount;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error expiring class requests: {ex.Message}");
+            return 0;
         }
     }
 
@@ -423,6 +452,7 @@ public class ClassRequestService : IClassRequestService
             Budget = classRequest.Budget ?? 0,
             Status = classRequest.Status ?? string.Empty,
             Mode = classRequest.Mode ?? string.Empty,
+            ExpiryDate = classRequest.ExpiryDate,
             CreatedAt = classRequest.CreatedAt,
             UpdatedAt = classRequest.UpdatedAt,
             StudentName = classRequest.Student?.User?.UserName ?? "N/A",

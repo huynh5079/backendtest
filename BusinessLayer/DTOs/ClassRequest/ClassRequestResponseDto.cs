@@ -7,6 +7,7 @@ public class ClassRequestResponseDto
     public decimal Budget { get; set; }
     public string Status { get; set; } = string.Empty;
     public string Mode { get; set; } = string.Empty;
+    public DateTime? ExpiryDate { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 

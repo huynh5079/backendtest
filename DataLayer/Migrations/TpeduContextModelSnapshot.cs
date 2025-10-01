@@ -88,6 +88,9 @@ namespace DataLayer.Migrations
                     b.Property<string>("EducationLevelId")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<DateTime?>("ExpiryDate")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Mode")
                         .HasColumnType("nvarchar(max)");
 
