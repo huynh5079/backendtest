@@ -34,6 +34,27 @@ public class ClassRequestService : IClassRequestService
         _context = context;
     }
 
+    // Trạng thái hợp lệ và luật chuyển trạng thái
+    private static readonly HashSet<string> ValidStatuses = new(new[] { "Pending", "Active", "Cancelled", "Expired", "Matched", "Completed" }, StringComparer.OrdinalIgnoreCase);
+
+    private static readonly Dictionary<string, HashSet<string>> AllowedTransitions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        { "Pending", new HashSet<string>(new[]{ "Active", "Cancelled" }, StringComparer.OrdinalIgnoreCase) },
+        { "Active", new HashSet<string>(new[]{ "Expired", "Matched", "Completed" }, StringComparer.OrdinalIgnoreCase) },
+        { "Cancelled", new HashSet<string>(Array.Empty<string>(), StringComparer.OrdinalIgnoreCase) },
+        { "Expired", new HashSet<string>(Array.Empty<string>(), StringComparer.OrdinalIgnoreCase) },
+        { "Matched", new HashSet<string>(Array.Empty<string>(), StringComparer.OrdinalIgnoreCase) },
+        { "Completed", new HashSet<string>(Array.Empty<string>(), StringComparer.OrdinalIgnoreCase) }
+    };
+
+    private static bool IsValidStatus(string status) => !string.IsNullOrWhiteSpace(status) && ValidStatuses.Contains(status);
+
+    private static bool IsAllowedTransition(string fromStatus, string toStatus)
+    {
+        if (string.Equals(fromStatus, toStatus, StringComparison.OrdinalIgnoreCase)) return true; // cho phép giữ nguyên
+        return AllowedTransitions.TryGetValue(fromStatus, out var nexts) && nexts.Contains(toStatus);
+    }
+
     public async Task<ClassRequestResponseDto?> CreateClassRequestAsync(CreateClassRequestDto dto)
     {
         try
@@ -76,7 +97,7 @@ public class ClassRequestService : IClassRequestService
                 EducationLevelId = dto.EducationLevelId,
                 Schedule = dto.Schedule,
                 Budget = dto.Budget,
-                Status = dto.Status ?? "Active", // Hiển thị ngay
+                Status = dto.Status ?? "Pending", // Cho phép sửa/hủy trước khi admin duyệt
                 Mode = dto.Mode,
                 ExpiryDate = DateTime.Now.AddDays(5) // Tự động hết hạn sau 5 ngày
             };
@@ -315,6 +336,21 @@ public class ClassRequestService : IClassRequestService
         {
             var classRequest = await _classRequestRepository.GetByIdAsync(id);
             if (classRequest == null || classRequest.DeletedAt != null) return false;
+
+            // Validate giá trị status hợp lệ
+            if (!IsValidStatus(status))
+            {
+                Console.WriteLine($"Invalid status value: {status}");
+                return false;
+            }
+
+            // Validate chuyển trạng thái hợp lệ theo luồng
+            var currentStatus = classRequest.Status ?? string.Empty;
+            if (!IsAllowedTransition(currentStatus, status))
+            {
+                Console.WriteLine($"Invalid status transition: {currentStatus} -> {status}");
+                return false;
+            }
 
             classRequest.Status = status;
             classRequest.UpdatedAt = DateTime.Now;
