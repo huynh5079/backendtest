@@ -92,12 +92,18 @@ public class ClassRequestController : ControllerBase
         [FromQuery] int pageSize = 10, 
         [FromQuery] string? status = null, 
         [FromQuery] string? studentId = null, 
-        [FromQuery] string? tutorId = null)
+        [FromQuery] string? tutorId = null,
+        [FromQuery] string? subjectId = null,
+        [FromQuery] string? educationLevelId = null,
+        [FromQuery] string? mode = null,
+        [FromQuery] string? scheduleContains = null,
+        [FromQuery] string? locationContains = null)
     {
         if (page < 1) page = 1;
         if (pageSize < 1 || pageSize > 100) pageSize = 10;
 
-        var result = await _classRequestService.GetClassRequestsWithPaginationAsync(page, pageSize, status, studentId, tutorId);
+        var result = await _classRequestService.GetClassRequestsWithPaginationAsync(
+            page, pageSize, status, studentId, tutorId, subjectId, educationLevelId, mode, scheduleContains, locationContains);
         
         var response = new
         {
