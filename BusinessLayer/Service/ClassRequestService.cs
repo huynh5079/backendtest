@@ -214,50 +214,67 @@ public class ClassRequestService : IClassRequestService
         }
     }
 
-    public async Task<(IEnumerable<ClassRequestResponseDto> Data, int TotalCount)> GetClassRequestsWithPaginationAsync(int page, int pageSize, string? status = null, string? studentId = null, string? tutorId = null)
+    public async Task<(IEnumerable<ClassRequestResponseDto> Data, int TotalCount)> GetClassRequestsWithPaginationAsync(
+        int page,
+        int pageSize,
+        string? status = null,
+        string? studentId = null,
+        string? tutorId = null,
+        string? subjectId = null,
+        string? educationLevelId = null,
+        string? mode = null,
+        string? scheduleContains = null,
+        string? locationContains = null)
     {
         try
         {
-            // Build filter expression
-            Expression<Func<ClassRequest, bool>> filter = cr => cr.DeletedAt == null;
+            // Xây dựng IQueryable EF (không dùng Compile) để SQL hóa toàn bộ filter
+            IQueryable<ClassRequest> query = _context.ClassRequests
+                .Where(cr => cr.DeletedAt == null);
 
             if (!string.IsNullOrEmpty(status))
-            {
-                var originalFilter = filter;
-                filter = cr => originalFilter.Compile()(cr) && cr.Status == status;
-            }
+                query = query.Where(cr => cr.Status == status);
 
             if (!string.IsNullOrEmpty(studentId))
-            {
-                var originalFilter = filter;
-                filter = cr => originalFilter.Compile()(cr) && cr.StudentId == studentId;
-            }
+                query = query.Where(cr => cr.StudentId == studentId);
 
             if (!string.IsNullOrEmpty(tutorId))
-            {
-                var originalFilter = filter;
-                filter = cr => originalFilter.Compile()(cr) && cr.TutorId == tutorId;
-            }
+                query = query.Where(cr => cr.TutorId == tutorId);
 
-            // Use PaginationRepository
-            var paginationRepository = new PaginationRepository<ClassRequest>(_context);
-            var result = await paginationRepository.GetPaginatedAsync(
-                pageNumber: page,
-                pageSize: pageSize,
-                filter: filter,
-                includes: query => query
-                    .Include(cr => cr.Student)
-                        .ThenInclude(s => s.User)
-                    .Include(cr => cr.Tutor)
-                        .ThenInclude(t => t.User)
-                    .Include(cr => cr.Subject)
-                    .Include(cr => cr.EducationLevel)
-                    .OrderByDescending(cr => cr.CreatedAt)
-            );
+            if (!string.IsNullOrEmpty(subjectId))
+                query = query.Where(cr => cr.SubjectId == subjectId);
 
-            var data = result.Data.Select(MapToResponseDto);
+            if (!string.IsNullOrEmpty(educationLevelId))
+                query = query.Where(cr => cr.EducationLevelId == educationLevelId);
 
-            return (data, result.TotalCount);
+            if (!string.IsNullOrEmpty(mode))
+                query = query.Where(cr => cr.Mode == mode);
+
+            if (!string.IsNullOrEmpty(scheduleContains))
+                query = query.Where(cr => cr.Schedule != null && EF.Functions.Like(cr.Schedule, "%" + scheduleContains + "%"));
+
+            if (!string.IsNullOrEmpty(locationContains))
+                query = query.Where(cr => cr.Student != null && cr.Student.User != null && cr.Student.User.Address != null &&
+                                           EF.Functions.Like(cr.Student.User.Address, "%" + locationContains + "%"));
+
+            // Include và sắp xếp
+            query = query
+                .Include(cr => cr.Student)!.ThenInclude(s => s.User)
+                .Include(cr => cr.Tutor)!.ThenInclude(t => t.User)
+                .Include(cr => cr.Subject)
+                .Include(cr => cr.EducationLevel)
+                .OrderByDescending(cr => cr.CreatedAt);
+
+            // Phân trang tại database
+            var totalCount = await query.CountAsync();
+            var pageData = await query
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            var data = pageData.Select(MapToResponseDto);
+
+            return (data, totalCount);
         }
         catch (Exception ex)
         {
