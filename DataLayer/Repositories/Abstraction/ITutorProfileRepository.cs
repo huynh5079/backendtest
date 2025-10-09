@@ -11,5 +11,6 @@ namespace DataLayer.Repositories.Abstraction
     public interface ITutorProfileRepository : IGenericRepository<TutorProfile>
     {
         Task<TutorProfile?> GetByUserIdAsync(string userId);
+        Task<IReadOnlyList<(User user, TutorProfile profile)>> GetPendingTutorsAsync();
     }
 }

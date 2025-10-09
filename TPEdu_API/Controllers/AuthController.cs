@@ -21,16 +21,20 @@ public class AuthController : ControllerBase
 
     public AuthController(IAuthService auth, IOtpService otp)
     {
-        _auth = auth; _otp = otp;
+        _auth = auth; 
+        _otp = otp;
     }
 
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<IActionResult> Login([FromBody] LoginRequestDto dto)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<object>.Fail("dữ liệu đăng nhập không hợp lệ"));
+
         var res = await _auth.LoginAsync(dto);
         if (res == null)
-            return Ok(ApiResponse<object>.Fail("thông tin không chính xác"));
+            return Unauthorized(ApiResponse<object>.Fail("thông tin không chính xác"));
 
         return Ok(ApiResponse<object>.Ok(
             new { token = res.Token, user = res.User },
@@ -43,23 +47,16 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> VerifyEmail([FromBody] EmailRequest body)
     {
-        try
-        {
-            if (!ModelState.IsValid) 
-                return Ok(ApiResponse<object>.Fail("email không hợp lệ"));
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<object>.Fail("email không hợp lệ"));
 
-            var email = body.Email.Trim();
-            // bảo đảm chưa tồn tại
-            if (!await _auth.IsEmailAvailableAsync(email))
-                return Ok(ApiResponse<object>.Fail("email đã tồn tại"));
+        var email = body.Email.Trim();
+        // nếu đã tồn tại => Conflict 409
+        if (!await _auth.IsEmailAvailableAsync(email))
+            return Conflict(ApiResponse<object>.Fail("email đã tồn tại"));
 
-            await _otp.SendOtpAsync(email, OtpPurpose.Register);
-            return Ok(ApiResponse<object>.Ok(new { }, "gửi mã otp thành công"));
-        }
-        catch (Exception ex)
-        {
-            return Ok(ApiResponse<object>.Fail(ex.Message));
-        }
+        await _otp.SendOtpAsync(email, OtpPurpose.Register);
+        return Ok(ApiResponse<object>.Ok(new { }, "gửi mã otp thành công"));
     }
 
     // POST /tpedu/v1/auth/verify_otp { email, code }
@@ -67,22 +64,14 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> VerifyOtp([FromBody] VerifyOtpRequest req)
     {
-        try
-        {
-            if(!ModelState.IsValid)
-                return Ok(ApiResponse<object>.Fail("thiếu email hoặc mã otp"));
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<object>.Fail("thiếu email hoặc mã otp"));
 
-            var email = req.Email.Trim();
-            var code = req.Code.Trim();
+        var ok = await _otp.VerifyOtpAsync(req.Email.Trim(), req.Code.Trim(), OtpPurpose.Register);
+        if (!ok) 
+            return BadRequest(ApiResponse<object>.Fail("mã otp không đúng hoặc đã hết hạn")); // 400
 
-            var ok = await _otp.VerifyOtpAsync(email, code, OtpPurpose.Register);
-            if (!ok) return Ok(ApiResponse<object>.Fail("mã otp không đúng hoặc đã hết hạn"));
-            return Ok(ApiResponse<object>.Ok(new { }, "xác thực mã otp thành công"));
-        }
-        catch (Exception ex)
-        {
-            return Ok(ApiResponse<object>.Fail(ex.Message));
-        }
+        return Ok(ApiResponse<object>.Ok(new { }, "xác thực mã otp thành công"));
     }
 
     [HttpPost("register/student")]
@@ -96,7 +85,7 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex) 
         { 
-            return Ok(ApiResponse<object>.Fail(ex.Message)); 
+            return BadRequest(ApiResponse<object>.Fail(ex.Message)); 
         }
     }
 
@@ -111,7 +100,7 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex) 
         { 
-            return Ok(ApiResponse<object>.Fail(ex.Message)); 
+            return BadRequest(ApiResponse<object>.Fail(ex.Message)); 
         }
     }
 
@@ -127,7 +116,7 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex) 
         { 
-            return Ok(ApiResponse<object>.Fail(ex.Message)); 
+            return BadRequest(ApiResponse<object>.Fail(ex.Message)); 
         }
     }
 
@@ -135,20 +124,20 @@ public class AuthController : ControllerBase
     [Authorize] // cần JWT
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest req)
     {
-        try
-        {
-            var userId = User.GetUserId();
-            var (ok, message) = await _auth.ChangePasswordAsync(userId!, req);
+        var userId = User.GetUserId();
+        var (ok, message) = await _auth.ChangePasswordAsync(userId!, req);
 
-            if (!ok)
-                return Ok(ApiResponse<object>.Fail(message));
-
-            return Ok(ApiResponse<object>.Ok(new { }, message));
-        }
-        catch (Exception ex)
+        if (!ok)
         {
-            return Ok(ApiResponse<object>.Fail(ex.Message));
+            if (message.Contains("ít nhất 8", StringComparison.OrdinalIgnoreCase))
+                return BadRequest(ApiResponse<object>.Fail(message));     // 400
+            if (message.Contains("mật khẩu cũ không đúng", StringComparison.OrdinalIgnoreCase))
+                return Unauthorized(ApiResponse<object>.Fail(message));   // 401
+
+            return BadRequest(ApiResponse<object>.Fail(message));         // fallback 400
         }
+
+        return Ok(ApiResponse<object>.Ok(new { }, message));
     }
 
     // Gửi OTP reset
@@ -156,12 +145,16 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPasswordSendOtp([FromBody] EmailRequest req)
     {
-        try
-        {
-            await _otp.SendOtpAsync(req.Email.Trim(), OtpPurpose.ResetPassword);
-            return Ok(ApiResponse<object>.Ok(new { }, "đã gửi mã otp đặt lại mật khẩu"));
-        }
-        catch (Exception ex) { return Ok(ApiResponse<object>.Fail(ex.Message)); }
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<object>.Fail("email không hợp lệ"));
+
+        var email = req.Email.Trim();
+        var exists = !await _auth.IsEmailAvailableAsync(email); // available=false => exists
+        if (!exists)
+            return NotFound(ApiResponse<object>.Fail("email không tồn tại")); // 404
+
+        await _otp.SendOtpAsync(email, OtpPurpose.ResetPassword);
+        return Ok(ApiResponse<object>.Ok(new { }, "đã gửi mã otp đặt lại mật khẩu"));
     }
 
     // Xác thực OTP reset
@@ -169,13 +162,13 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPasswordVerifyOtp([FromBody] VerifyOtpRequest req)
     {
-        try
-        {
-            var ok = await _otp.VerifyOtpAsync(req.Email.Trim(), req.Code.Trim(), OtpPurpose.ResetPassword);
-            if (!ok) return Ok(ApiResponse<object>.Fail("mã otp không đúng hoặc đã hết hạn"));
-            return Ok(ApiResponse<object>.Ok(new { }, "xác thực otp thành công"));
-        }
-        catch (Exception ex) { return Ok(ApiResponse<object>.Fail(ex.Message)); }
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<object>.Fail("thiếu email hoặc mã otp"));
+
+        var ok = await _otp.VerifyOtpAsync(req.Email.Trim(), req.Code.Trim(), OtpPurpose.ResetPassword);
+        if (!ok) return BadRequest(ApiResponse<object>.Fail("mã otp không đúng hoặc đã hết hạn"));
+
+        return Ok(ApiResponse<object>.Ok(new { }, "xác thực otp thành công"));
     }
 
     // Đặt lại mật khẩu (yêu cầu đã verify OTP)
@@ -183,13 +176,17 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest req)
     {
-        try
+        var (ok, msg) = await _auth.ResetPasswordAsync(req);
+        if (!ok)
         {
-            var (ok, msg) = await _auth.ResetPasswordAsync(req);
-            if (!ok) return Ok(ApiResponse<object>.Fail(msg));
-            return Ok(ApiResponse<object>.Ok(new { }, msg));
-        }
-        catch (Exception ex) { return Ok(ApiResponse<object>.Fail(ex.Message)); }
-    }
+            if (msg.Contains("ít nhất 8", StringComparison.OrdinalIgnoreCase))
+                return BadRequest(ApiResponse<object>.Fail(msg));         // 400
+            if (msg.Contains("email không tồn tại", StringComparison.OrdinalIgnoreCase))
+                return NotFound(ApiResponse<object>.Fail(msg));          // 404
 
+            return BadRequest(ApiResponse<object>.Fail(msg));            // fallback 400
+        }
+
+        return Ok(ApiResponse<object>.Ok(new { }, msg));
+    }
 }
