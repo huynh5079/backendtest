@@ -1,4 +1,5 @@
 ﻿using DataLayer.Entities;
+using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
 using DataLayer.Repositories.GenericType;
 using Microsoft.EntityFrameworkCore;
@@ -19,13 +20,13 @@ namespace DataLayer.Repositories
 
         public async Task<IReadOnlyList<(User user, TutorProfile profile)>> GetPendingTutorsAsync()
         {
-            // User.RoleName = "Tutor" và User.Status = "Đợi Admin xét duyệt"
-            var q = from t in _context.TutorProfiles
-                    join u in _context.Users on t.UserId equals u.Id
-                    where u.RoleName == "Tutor" && u.Status == "Đợi Admin xét duyệt"
-                    select new { u, t };
-            var list = await q.ToListAsync();
-            return list.Select(x => (x.u, x.t)).ToList();
+            var query = from p in _context.TutorProfiles
+                        join u in _context.Users on p.UserId equals u.Id
+                        where u.RoleName == "Tutor" && u.Status == AccountStatus.PendingApproval
+                        select new { user = u, profile = p };
+
+            var rows = await query.ToListAsync();
+            return rows.Select(x => (x.user, x.profile)).ToList();
         }
     }
 }

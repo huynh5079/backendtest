@@ -24,7 +24,15 @@ public partial class User : BaseEntity
     public string? GoogleId { get; set; }     // sub từ Google (Unique, nullable)
     public string? AvatarUrl { get; set; }
 
-    public string? Status { get; set; }
+    public AccountStatus Status { get; set; }
+
+    public bool IsBanned { get; set; } = false;
+
+    public DateTime? BannedAt { get; set; }
+
+    public DateTime? BannedUntil { get; set; }  // optional: ban có thời hạn
+
+    public string? BannedReason { get; set; }
 
     public Gender? Gender { get; set; }
 

@@ -30,4 +30,5 @@ public partial class TutorProfile : BaseEntity
     public virtual User? User { get; set; } 
     public virtual ICollection<ClassRequest> ClassRequests { get; set; } = new List<ClassRequest>(); 
     public virtual ICollection<Class> Classes { get; set; } = new List<Class>(); 
-    public virtual ICollection<Media> Certificates { get; set; } = new List<Media>(); }
+    public virtual ICollection<Media> Certificates { get; set; } = new List<Media>(); 
+}

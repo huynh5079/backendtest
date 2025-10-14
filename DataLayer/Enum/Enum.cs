@@ -21,11 +21,12 @@ namespace DataLayer.Enum
         LessonVideo         // Video bài học
     }
 
-    public enum StatusAccount
+    public enum AccountStatus
     {
-        Active,
-        Blocked,
-        Pending
+        Active,             // Đang hoạt động
+        PendingApproval,    // Chờ duyệt (Tutor sau đăng ký)
+        Rejected,           // Bị từ chối (Tutor)
+        Banned              // Bị khóa (ban)
     }
 
     public enum OtpPurpose

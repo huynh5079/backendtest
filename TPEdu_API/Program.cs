@@ -53,6 +53,7 @@ builder.Services.AddScoped<IMediaService, MediaService>();
 builder.Services.AddScoped<IClassRequestService, ClassRequestService>();
 builder.Services.AddScoped<IProfileService, ProfileService>();
 builder.Services.AddScoped<ITutorProfileApprovalService, TutorProfileApprovalService>();
+builder.Services.AddScoped<IUserService, UserService>();
 
 
 // Đăng ký Exception Handler và ProblemDetails

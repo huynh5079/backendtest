@@ -17,6 +17,6 @@ namespace BusinessLayer.DTOs.Admin.TutorProfileApproval
         public string? University { get; set; }
         public string? Major { get; set; }
         public int? TeachingExperienceYears { get; set; }
-        public string Status { get; set; } = default!; // "Đợi Admin xét duyệt"
+        public string Status { get; set; } = default!;
     }
 }
