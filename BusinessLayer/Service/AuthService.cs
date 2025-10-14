@@ -37,13 +37,22 @@ public class AuthService : IAuthService
             return null;
 
         var email = dto.Email.Trim();
-
         var user = await _db.Users
             .Include(u => u.Role)
             .FirstOrDefaultAsync(u => u.Email == email);
 
         if (user == null || string.IsNullOrEmpty(user.PasswordHash))
             return null;
+
+        // ✅ Unban tự động nếu BannedUntil đã hết hạn
+        if (await TryAutoUnbanIfExpiredAsync(user))
+        {
+            // user đã được cập nhật và SaveChanges bên trong helper
+        }
+
+        // ✅ chặn login nếu vẫn đang bị ban
+        if (user.IsBanned || user.Status == AccountStatus.Banned)
+            throw new UnauthorizedAccessException("tài khoản đã bị khóa, vui lòng liên hệ quản trị viên");
 
         if (!HashPasswordHelper.VerifyPassword(dto.Password, user.PasswordHash))
             return null;
@@ -55,12 +64,36 @@ public class AuthService : IAuthService
             Token = token,
             User = new LoggedInUserDto
             {
-                Id = user.Id,        
+                Id = user.Id,
                 Username = user.UserName ?? user.Email!,
                 AvatarUrl = user.AvatarUrl,
                 Role = user.RoleName
             }
         };
+    }
+
+    private async Task<bool> TryAutoUnbanIfExpiredAsync(User user)
+    {
+        var isCurrentlyBanned = user.IsBanned || user.Status == AccountStatus.Banned;
+        if (!isCurrentlyBanned) 
+            return false;
+
+        if (!user.BannedUntil.HasValue) 
+            return false;
+
+        if (user.BannedUntil.Value > DateTime.Now) 
+            return false;
+
+        user.IsBanned = false;
+        user.Status = AccountStatus.Active;
+        user.BannedAt = null;
+        user.BannedUntil = null;
+        user.BannedReason = null;
+        user.UpdatedAt = DateTime.Now;
+
+        await _uow.Users.UpdateAsync(user);
+        await _uow.SaveChangesAsync();
+        return true;
     }
 
     public async Task RegisterStudentAsync(RegisterStudentRequest dto)
@@ -81,7 +114,7 @@ public class AuthService : IAuthService
                 PasswordHash = HashPasswordHelper.HashPassword(dto.Password),
                 RoleId = role.Id,
                 RoleName = role.RoleName.ToString(),
-                Status = "Đang hoạt động",
+                Status = AccountStatus.Active,
                 AvatarUrl = AvatarHelper.ForStudent(),
                 CreatedAt = DateTime.Now,
                 UpdatedAt = DateTime.Now
@@ -117,7 +150,7 @@ public class AuthService : IAuthService
                 PasswordHash = HashPasswordHelper.HashPassword(dto.Password),
                 RoleId = role.Id,
                 RoleName = role.RoleName.ToString(),
-                Status = "Đang hoạt động",
+                Status = AccountStatus.Active,
                 AvatarUrl = AvatarHelper.ForParent(),
                 CreatedAt = DateTime.Now,
                 UpdatedAt = DateTime.Now
@@ -156,7 +189,7 @@ public class AuthService : IAuthService
                 PasswordHash = HashPasswordHelper.HashPassword(req.Password),
                 RoleId = role.Id,
                 RoleName = role.RoleName.ToString(),
-                Status = "Đợi Admin xét duyệt",
+                Status = AccountStatus.PendingApproval,
                 AvatarUrl = AvatarHelper.ForTutor(req.Gender),
                 CreatedAt = DateTime.Now,
                 UpdatedAt = DateTime.Now

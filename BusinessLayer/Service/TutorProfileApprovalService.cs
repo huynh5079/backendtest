@@ -35,7 +35,7 @@ namespace BusinessLayer.Service
                 University = x.profile.University,
                 Major = x.profile.Major,
                 TeachingExperienceYears = x.profile.TeachingExperienceYears,
-                Status = x.user.Status ?? ""
+                Status = x.user.Status.ToString()
             }).ToList();
         }
 
@@ -67,7 +67,7 @@ namespace BusinessLayer.Service
                 TeachingExperienceYears = t.TeachingExperienceYears,
                 TeachingSubjectsCsv = t.TeachingSubjects,
                 TeachingLevelCsv = t.TeachingLevel,
-                Status = u.Status ?? "",
+                Status = u.Status.ToString(),
                 IdentityDocuments = idDocs.Select(m => new MediaItemDto
                 {
                     Id = m.Id,
@@ -96,13 +96,13 @@ namespace BusinessLayer.Service
             var profile = await _uow.TutorProfiles.GetByUserIdAsync(userId);
             if (profile == null) return (false, "không tìm thấy hồ sơ gia sư");
 
-            if (string.Equals(user.Status, "Đang hoạt động", StringComparison.OrdinalIgnoreCase))
+            if (user.Status == AccountStatus.Active)
                 return (true, "tài khoản đã ở trạng thái hoạt động");
 
             await using var tx = await _uow.BeginTransactionAsync();
             try
             {
-                user.Status = "Đang hoạt động";
+                user.Status = AccountStatus.Active;
                 user.UpdatedAt = DateTime.Now;
                 await _uow.Users.UpdateAsync(user);
 
@@ -129,13 +129,13 @@ namespace BusinessLayer.Service
             var profile = await _uow.TutorProfiles.GetByUserIdAsync(userId);
             if (profile == null) return (false, "không tìm thấy hồ sơ gia sư");
 
-            if (string.Equals(user.Status, "Từ chối đăng ký", StringComparison.OrdinalIgnoreCase))
+            if (user.Status == AccountStatus.Rejected)
                 return (true, "tài khoản đã ở trạng thái bị từ chối");
 
             await using var tx = await _uow.BeginTransactionAsync();
             try
             {
-                user.Status = "Từ chối đăng ký";
+                user.Status = AccountStatus.Rejected;
                 user.UpdatedAt = DateTime.Now;
                 await _uow.Users.UpdateAsync(user);
 
