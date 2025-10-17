@@ -15,15 +15,19 @@ public partial class TpeduContext : DbContext
     {
     }
 
+    public virtual DbSet<Attendance> Attendances { get; set; }
+
+    public virtual DbSet<AvailabilityBlock> AvailabilityBlocks { get; set; }
+
     public virtual DbSet<Class> Classes { get; set; }
+
+    public virtual DbSet<ClassAssign> ClassAssigns { get; set; }
 
     public virtual DbSet<ClassRequest> ClassRequests { get; set; }
 
-    public virtual DbSet<ClassSchedule> ClassSchedules { get; set; }
+    public virtual DbSet<ClassRequestSchedule> ClassRequestSchedules { get; set; }
 
     public virtual DbSet<EducationLevel> EducationLevels { get; set; }
-
-    public virtual DbSet<Enrollment> Enrollments { get; set; }
 
     public virtual DbSet<Feedback> Feedbacks { get; set; }
 
@@ -39,9 +43,13 @@ public partial class TpeduContext : DbContext
 
     public virtual DbSet<ParentProfile> ParentProfiles { get; set; }
 
+    public virtual DbSet<RecurringSchedule> RecurringSchedules { get; set; }
+
     public virtual DbSet<Report> Reports { get; set; }
 
     public virtual DbSet<Role> Roles { get; set; }
+
+    public virtual DbSet<ScheduleEntry> ScheduleEntries { get; set; }
 
     public virtual DbSet<StudentProfile> StudentProfiles { get; set; }
 
@@ -57,6 +65,45 @@ public partial class TpeduContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Attendance>(entity =>
+        {
+            entity.ToTable("Attendance");
+
+            entity.Property(e => e.LessonId)
+                .HasMaxLength(450)
+                .HasColumnName("LessonID");
+            entity.Property(e => e.Notes).HasColumnType("text");
+            entity.Property(e => e.Status).HasMaxLength(500);
+            entity.Property(e => e.StudentId)
+                .HasMaxLength(450)
+                .HasColumnName("StudentID");
+
+            entity.HasOne(d => d.Lesson).WithMany(p => p.Attendances)
+                .HasForeignKey(d => d.LessonId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_Attendance_Lesson");
+
+            entity.HasOne(d => d.Student).WithMany(p => p.Attendances)
+                .HasForeignKey(d => d.StudentId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_Attendance_StudentProfile");
+        });
+
+        modelBuilder.Entity<AvailabilityBlock>(entity =>
+        {
+            entity.ToTable("AvailabilityBlock");
+
+            entity.Property(e => e.Title).HasColumnType("text");
+            entity.Property(e => e.TutorId)
+                .HasMaxLength(450)
+                .HasColumnName("TutorID");
+
+            entity.HasOne(d => d.Tutor).WithMany(p => p.AvailabilityBlocks)
+                .HasForeignKey(d => d.TutorId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_AvailabilityBlock_TutorProfile");
+        });
+
         modelBuilder.Entity<Class>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__Class__CB1927C08608731F");
@@ -81,6 +128,29 @@ public partial class TpeduContext : DbContext
                 .HasConstraintName("FK__Class__TutorId__07C12930");
         });
 
+        modelBuilder.Entity<ClassAssign>(entity =>
+        {
+            entity.ToTable("ClassAssign");
+
+            entity.Property(e => e.ApprovalStatus)
+                .HasMaxLength(50)
+                .HasDefaultValue("Pending");
+            entity.Property(e => e.ClassId).HasMaxLength(450);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.EnrolledAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.PaymentStatus).HasMaxLength(500);
+            entity.Property(e => e.StudentId).HasMaxLength(450);
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(getdate())");
+
+            entity.HasOne(d => d.Class).WithMany(p => p.ClassAssigns)
+                .HasForeignKey(d => d.ClassId)
+                .HasConstraintName("FK_ClassAssign_Class");
+
+            entity.HasOne(d => d.Student).WithMany(p => p.ClassAssigns)
+                .HasForeignKey(d => d.StudentId)
+                .HasConstraintName("FK_ClassAssign_StudentProfile");
+        });
+
         modelBuilder.Entity<ClassRequest>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__ClassReq__33A8517A858CC078");
@@ -88,8 +158,11 @@ public partial class TpeduContext : DbContext
             entity.ToTable("ClassRequest");
 
             entity.Property(e => e.Budget).HasColumnType("decimal(18, 0)");
-            entity.Property(e => e.Schedule).HasColumnType("text");
+            entity.Property(e => e.EducationLevelId).HasMaxLength(450);
             entity.Property(e => e.Status).HasMaxLength(255);
+            entity.Property(e => e.StudentId).HasMaxLength(450);
+            entity.Property(e => e.SubjectId).HasMaxLength(450);
+            entity.Property(e => e.TutorId).HasMaxLength(450);
 
             entity.HasOne(d => d.Student).WithMany(p => p.ClassRequests)
                 .HasForeignKey(d => d.StudentId)
@@ -106,21 +179,15 @@ public partial class TpeduContext : DbContext
                 .HasForeignKey(d => d.EducationLevelId);
         });
 
-        modelBuilder.Entity<ClassSchedule>(entity =>
+        modelBuilder.Entity<ClassRequestSchedule>(entity =>
         {
-            entity.HasKey(e => e.Id).HasName("PK__ClassSch__9C8A5B499DE41F20");
+            entity.ToTable("ClassRequestSchedule");
 
-            entity.ToTable("ClassSchedule");
+            entity.Property(e => e.ClassRequestId).HasMaxLength(450);
 
-            entity.Property(e => e.DayOfWeek).HasMaxLength(255);
-            entity.Property(e => e.EndTime).HasColumnType("datetime");
-            entity.Property(e => e.LessonDate).HasColumnType("datetime");
-            entity.Property(e => e.StartTime).HasColumnType("datetime");
-            entity.Property(e => e.TimeSlot).HasMaxLength(255);
-
-            entity.HasOne(d => d.Class).WithMany(p => p.ClassSchedules)
-                .HasForeignKey(d => d.ClassId)
-                .HasConstraintName("FK__ClassSche__Class__0E6E26BF");
+            entity.HasOne(d => d.ClassRequest).WithMany(p => p.ClassRequestSchedules)
+                .HasForeignKey(d => d.ClassRequestId)
+                .HasConstraintName("FK_ClassRequestSchedule_ClassRequest");
         });
 
         modelBuilder.Entity<EducationLevel>(entity =>
@@ -129,26 +196,7 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("EducationLevel");
 
-            entity.Property(e => e.LevelName).HasMaxLength(255);
-        });
-
-        modelBuilder.Entity<Enrollment>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PK__Enrollme__7F68771B028A69C4");
-
-            entity.ToTable("Enrollment");
-
-            entity.Property(e => e.EnrolledAt).HasColumnType("datetime");
-            entity.Property(e => e.PaymentStatus).HasMaxLength(255);
-            entity.Property(e => e.TimeSlot).HasMaxLength(255);
-
-            entity.HasOne(d => d.Class).WithMany(p => p.Enrollments)
-                .HasForeignKey(d => d.ClassId)
-                .HasConstraintName("FK__Enrollmen__Class__0F624AF8");
-
-            entity.HasOne(d => d.Student).WithMany(p => p.Enrollments)
-                .HasForeignKey(d => d.StudentId)
-                .HasConstraintName("FK__Enrollmen__Stude__10566F31");
+            entity.Property(e => e.LevelName).HasMaxLength(450);
         });
 
         modelBuilder.Entity<Feedback>(entity =>
@@ -178,9 +226,9 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("LearningMaterial");
 
-            entity.Property(e => e.FileUrl).HasMaxLength(255);
-            entity.Property(e => e.Title).HasMaxLength(255);
-            entity.Property(e => e.Type).HasMaxLength(255);
+            entity.Property(e => e.FileUrl).HasMaxLength(500);
+            entity.Property(e => e.Title).HasColumnType("text");
+            entity.Property(e => e.Type).HasMaxLength(500);
 
             entity.HasOne(d => d.Class).WithMany(p => p.LearningMaterials)
                 .HasForeignKey(d => d.ClassId)
@@ -189,16 +237,15 @@ public partial class TpeduContext : DbContext
 
         modelBuilder.Entity<Lesson>(entity =>
         {
-            entity.HasKey(e => e.Id).HasName("PK__Lesson__B084ACD0B892D310");
-
             entity.ToTable("Lesson");
 
-            entity.Property(e => e.ScheduledTime).HasColumnType("datetime");
-            entity.Property(e => e.Status).HasMaxLength(255);
+            entity.Property(e => e.ClassId).HasMaxLength(450);
+            entity.Property(e => e.Status).HasMaxLength(500);
+            entity.Property(e => e.Title).HasColumnType("text");
 
             entity.HasOne(d => d.Class).WithMany(p => p.Lessons)
                 .HasForeignKey(d => d.ClassId)
-                .HasConstraintName("FK__Lesson__ClassId__0D7A0286");
+                .HasConstraintName("FK_Lesson_Class");
         });
 
         modelBuilder.Entity<Media>(entity =>
@@ -206,7 +253,7 @@ public partial class TpeduContext : DbContext
             entity.HasKey(e => e.Id).HasName("PK__Media__B2C2B5CF88789472");
 
             entity.Property(e => e.FileUrl).HasMaxLength(1024);
-            entity.Property(e => e.FileName).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.FileName).IsRequired().HasMaxLength(1000);
             entity.Property(e => e.MediaType).HasMaxLength(255);
             entity.Property(e => e.Context).HasConversion<string>().HasMaxLength(50);
             entity.Property(x => x.ProviderPublicId).HasMaxLength(255);
@@ -256,7 +303,7 @@ public partial class TpeduContext : DbContext
 
             entity.Property(e => e.Message).HasColumnType("text");
             entity.Property(e => e.Status).HasMaxLength(255);
-            entity.Property(e => e.Title).HasMaxLength(255);
+            entity.Property(e => e.Title).HasColumnType("text");
 
             entity.HasOne(d => d.User).WithMany(p => p.Notifications)
                 .HasForeignKey(d => d.UserId)
@@ -269,7 +316,7 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("ParentProfile");
 
-            entity.Property(e => e.Relationship).HasMaxLength(255);
+            entity.Property(e => e.Relationship).HasMaxLength(500);
 
             entity.HasOne(d => d.LinkedStudent).WithMany(p => p.ParentProfiles)
                 .HasForeignKey(d => d.LinkedStudentId)
@@ -278,6 +325,20 @@ public partial class TpeduContext : DbContext
             entity.HasOne(d => d.User).WithMany(p => p.ParentProfiles)
                 .HasForeignKey(d => d.UserId)
                 .HasConstraintName("FK__ParentPro__UserI__04E4BC85");
+        });
+
+        modelBuilder.Entity<RecurringSchedule>(entity =>
+        {
+            entity.ToTable("RecurringSchedule");
+
+            entity.Property(e => e.ClassId)
+                .HasMaxLength(450)
+                .HasColumnName("ClassID");
+
+            entity.HasOne(d => d.Class).WithMany(p => p.RecurringSchedules)
+                .HasForeignKey(d => d.ClassId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_RecurringSchedule_Class");
         });
 
         modelBuilder.Entity<Report>(entity =>
@@ -311,13 +372,42 @@ public partial class TpeduContext : DbContext
             entity.Property(e => e.RoleName).HasConversion<string>().HasMaxLength(255);
         });
 
+        modelBuilder.Entity<ScheduleEntry>(entity =>
+        {
+            entity.ToTable("ScheduleEntry");
+
+            entity.HasIndex(e => new { e.TutorId, e.StartTime }, "UQ_ScheduleEntry_Tutor_StartTime").IsUnique();
+
+            entity.Property(e => e.BlockId)
+                .HasMaxLength(450)
+                .HasColumnName("BlockID");
+            entity.Property(e => e.EntryType).HasMaxLength(500);
+            entity.Property(e => e.LessonId)
+                .HasMaxLength(450)
+                .HasColumnName("LessonID");
+            entity.Property(e => e.TutorId).HasColumnName("TutorID");
+
+            entity.HasOne(d => d.Block).WithMany(p => p.ScheduleEntries)
+                .HasForeignKey(d => d.BlockId)
+                .HasConstraintName("FK_ScheduleEntry_AvailabilityBlock");
+
+            entity.HasOne(d => d.Lesson).WithMany(p => p.ScheduleEntries)
+                .HasForeignKey(d => d.LessonId)
+                .HasConstraintName("FK_ScheduleEntry_Lesson");
+
+            entity.HasOne(d => d.Tutor).WithMany(p => p.ScheduleEntries)
+                .HasForeignKey(d => d.TutorId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_ScheduleEntry_TutorProfile");
+        });
+
         modelBuilder.Entity<StudentProfile>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__StudentP__32C52B9926DD24AA");
 
             entity.ToTable("StudentProfile");
 
-            entity.Property(e => e.PreferredSubjects).HasMaxLength(255);
+            entity.Property(e => e.PreferredSubjects).HasMaxLength(1000);
 
             entity.HasOne(d => d.EducationLevel).WithMany(p => p.StudentProfiles)
                 .HasForeignKey(d => d.EducationLevelId)
@@ -334,7 +424,7 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("Subject");
 
-            entity.Property(e => e.SubjectName).HasMaxLength(255);
+            entity.Property(e => e.SubjectName).HasMaxLength(1000);
         });
 
         modelBuilder.Entity<Transaction>(entity =>
@@ -344,8 +434,8 @@ public partial class TpeduContext : DbContext
             entity.ToTable("Transaction");
 
             entity.Property(e => e.Amount).HasColumnType("decimal(18, 0)");
-            entity.Property(e => e.Status).HasMaxLength(255);
-            entity.Property(e => e.Type).HasMaxLength(255);
+            entity.Property(e => e.Status).HasMaxLength(500);
+            entity.Property(e => e.Type).HasMaxLength(500);
 
             entity.HasOne(d => d.Wallet).WithMany(p => p.Transactions)
                 .HasForeignKey(d => d.WalletId)
@@ -360,6 +450,7 @@ public partial class TpeduContext : DbContext
 
             entity.Property(e => e.Bio).HasColumnType("text");
             entity.Property(e => e.ExperienceDetails).HasColumnType("text");
+            entity.Property(e => e.ReviewStatus).HasConversion<string>().HasMaxLength(255);
 
             entity.HasOne(d => d.User).WithMany(p => p.TutorProfiles)
                 .HasForeignKey(d => d.UserId)
@@ -375,7 +466,7 @@ public partial class TpeduContext : DbContext
 
             entity.HasIndex(e => e.Email, "UQ__User__A9D105343AB23C97").IsUnique();
 
-            entity.Property(e => e.Address).HasMaxLength(255);
+            entity.Property(e => e.Address).HasMaxLength(1000);
             entity.Property(e => e.Email).HasMaxLength(255);
             entity.Property(e => e.UserName).HasMaxLength(255);
             entity.Property(e => e.PasswordHash).HasMaxLength(255);

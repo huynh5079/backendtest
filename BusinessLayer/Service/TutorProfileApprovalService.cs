@@ -1,6 +1,7 @@
 ﻿using BusinessLayer.DTOs.Admin.TutorProfileApproval;
 using BusinessLayer.DTOs.Media;
 using BusinessLayer.Service.Interface;
+using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
 using System;
@@ -8,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using static BusinessLayer.DTOs.Admin.Directory.AdminListDtos;
 
 namespace BusinessLayer.Service
 {
@@ -68,6 +70,10 @@ namespace BusinessLayer.Service
                 TeachingSubjectsCsv = t.TeachingSubjects,
                 TeachingLevelCsv = t.TeachingLevel,
                 Status = u.Status.ToString(),
+                ReviewStatus = t.ReviewStatus.ToString(),
+                RejectReason = t.RejectReason,
+                ProvideNote = t.ProvideNote,
+
                 IdentityDocuments = idDocs.Select(m => new MediaItemDto
                 {
                     Id = m.Id,
@@ -87,9 +93,8 @@ namespace BusinessLayer.Service
             };
         }
 
-        public async Task<(bool ok, string message)> ApproveAsync(string userId, string adminId)
+        public async Task<(bool ok, string message)> ApproveAsync(string userId)
         {
-            // Có thể log adminId vào audit log nếu cần
             var user = await _uow.Users.GetByIdAsync(userId);
             if (user == null || user.RoleName != "Tutor") return (false, "tài khoản không hợp lệ");
 
@@ -107,6 +112,9 @@ namespace BusinessLayer.Service
                 await _uow.Users.UpdateAsync(user);
 
                 profile.ApprovedByAdmin = true;
+                profile.ReviewStatus = ReviewStatus.Approved;
+                profile.RejectReason = null;
+                profile.ProvideNote = null;
                 profile.UpdatedAt = DateTime.Now;
                 await _uow.TutorProfiles.UpdateAsync(profile);
 
@@ -114,14 +122,10 @@ namespace BusinessLayer.Service
                 await tx.CommitAsync();
                 return (true, "duyệt tài khoản thành công");
             }
-            catch
-            {
-                // EF tự rollback khi dispose nếu chưa commit
-                throw;
-            }
+            catch { throw; }
         }
 
-        public async Task<(bool ok, string message)> RejectAsync(string userId, string adminId, string? reason)
+        public async Task<(bool ok, string message)> RejectAsync(string userId, string? rejectReason)
         {
             var user = await _uow.Users.GetByIdAsync(userId);
             if (user == null || user.RoleName != "Tutor") return (false, "tài khoản không hợp lệ");
@@ -140,8 +144,10 @@ namespace BusinessLayer.Service
                 await _uow.Users.UpdateAsync(user);
 
                 profile.ApprovedByAdmin = false;
+                profile.ReviewStatus = ReviewStatus.Rejected;
+                profile.RejectReason = rejectReason;     // ✅ lưu lý do từ chối
+                profile.ProvideNote = null;
                 profile.UpdatedAt = DateTime.Now;
-
                 await _uow.TutorProfiles.UpdateAsync(profile);
 
                 await _uow.SaveChangesAsync();
@@ -149,6 +155,45 @@ namespace BusinessLayer.Service
                 return (true, "từ chối tài khoản thành công");
             }
             catch { throw; }
+        }
+
+        // Yêu cầu bổ sung hồ sơ (không đổi AccountStatus, vẫn PendingApproval)
+        public async Task<(bool ok, string message)> ProvideAsync(string userId, string? note)
+        {
+            var user = await _uow.Users.GetByIdAsync(userId);
+            if (user == null || user.RoleName != "Tutor")
+                return (false, "tài khoản không hợp lệ");
+
+            var profile = await _uow.TutorProfiles.GetByUserIdAsync(userId);
+            if (profile == null) return (false, "không tìm thấy hồ sơ gia sư");
+
+            profile.ReviewStatus = ReviewStatus.NeedsProvideInfor;
+            profile.ProvideNote = note;            // ✅ lưu yêu cầu bổ sung
+            profile.UpdatedAt = DateTime.Now;
+
+            await _uow.TutorProfiles.UpdateAsync(profile);
+            await _uow.SaveChangesAsync();
+
+            return (true, "Đã yêu cầu bổ sung hồ sơ gia sư");
+        }
+
+
+        // === Bổ sung: List tất cả tutor phân trang ===
+        public async Task<PaginationResult<TutorListItemDto>> GetTutorsPagedAsync(int page, int pageSize)
+        {
+            var result = await _uow.Users.GetPagedByRoleAsync("Tutor", page, pageSize);
+
+            var mapped = result.Data.Select(u => new TutorListItemDto
+            {
+                TutorId = u.Id,
+                Username = u.UserName,
+                Email = u.Email!,
+                Status = u.Status.ToString(),
+                IsBanned = u.IsBanned || u.Status == AccountStatus.Banned,
+                CreateDate = u.CreatedAt
+            }).ToList();
+
+            return new PaginationResult<TutorListItemDto>(mapped, result.TotalCount, result.PageNumber, result.PageSize);
         }
     }
 }

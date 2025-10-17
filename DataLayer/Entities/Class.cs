@@ -21,15 +21,17 @@ public partial class Class : BaseEntity
 
     public string? Status { get; set; }
 
-    public virtual ICollection<ClassSchedule> ClassSchedules { get; set; } = new List<ClassSchedule>();
+    public int TotalSessions { get; set; }
+
+    public virtual ICollection<ClassAssign> ClassAssigns { get; set; } = new List<ClassAssign>();
 
     public virtual EducationLevel? EducationLevel { get; set; }
-
-    public virtual ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();
 
     public virtual ICollection<LearningMaterial> LearningMaterials { get; set; } = new List<LearningMaterial>();
 
     public virtual ICollection<Lesson> Lessons { get; set; } = new List<Lesson>();
+
+    public virtual ICollection<RecurringSchedule> RecurringSchedules { get; set; } = new List<RecurringSchedule>();
 
     public virtual Subject? Subject { get; set; }
 

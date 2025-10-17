@@ -15,8 +15,6 @@ public partial class ClassRequest : BaseEntity
 
     public string? EducationLevelId { get; set; }
 
-    public string? Schedule { get; set; }
-
     public decimal? Budget { get; set; }
 
     public string? Status { get; set; }
@@ -24,6 +22,8 @@ public partial class ClassRequest : BaseEntity
     public string? Mode { get; set; }
 
     public DateTime? ExpiryDate { get; set; }
+
+    public virtual ICollection<ClassRequestSchedule> ClassRequestSchedules { get; set; } = new List<ClassRequestSchedule>();
 
     public virtual StudentProfile? Student { get; set; }
 

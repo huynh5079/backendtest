@@ -26,6 +26,9 @@ namespace BusinessLayer.DTOs.Admin.TutorProfileApproval
         public string? TeachingSubjectsCsv { get; set; }
         public string? TeachingLevelCsv { get; set; }
         public string Status { get; set; } = default!; // từ User.Status
+        public string? ReviewStatus { get; set; } // từ TutorProfile.ReviewStatus
+        public string? RejectReason { get; set; } // từ TutorProfile.RejectReason
+        public string? ProvideNote { get; set; }  // từ TutorProfile.ProvideNote
 
         // Tệp kèm: CCCD (chỉ xem), Certificates
         public List<MediaItemDto> IdentityDocuments { get; set; } = new();
