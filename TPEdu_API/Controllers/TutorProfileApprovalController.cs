@@ -7,77 +7,96 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using TPEdu_API.Common.Extensions;
+using static BusinessLayer.DTOs.Admin.Tutors.TutorActionRequests;
 
 namespace TPEdu_API.Controllers
 {
     [ApiController]
-    [Route("tpedu/v1/admin/tutors-profile-approval")]
+    [Route("tpedu/v1/admin")]
     [Authorize(Roles = "Admin")]
     public class TutorProfileApprovalController : ControllerBase
     {
-        private readonly ITutorProfileApprovalService _svc;
-        public TutorProfileApprovalController(ITutorProfileApprovalService svc) => _svc = svc;
+        private readonly ITutorProfileApprovalService _svcApproval;
+        private readonly IAdminDirectoryService _svcDirectory;
 
-        /// <summary>
-        /// Danh sách gia sư đang chờ duyệt
-        /// </summary>
+        public TutorProfileApprovalController(ITutorProfileApprovalService svcApproval,
+                                              IAdminDirectoryService svcDirectory)
+        {
+            _svcApproval = svcApproval;
+            _svcDirectory = svcDirectory;
+        }
+
+        // GET tpedu/v1/admin/pending
         [HttpGet("pending")]
         public async Task<IActionResult> GetPending()
         {
-            var data = await _svc.GetPendingAsync();
+            var data = await _svcApproval.GetPendingAsync();
             return Ok(ApiResponse<object>.Ok(data, "lấy danh sách thành công"));
         }
 
-        /// <summary>
-        /// Xem chi tiết hồ sơ của 1 gia sư theo UserId
-        /// </summary>
-        [HttpGet("{userId}")]
-        public async Task<IActionResult> GetDetail(string userId)
+        // GET tpedu/v1/admin/tutor?page=1 (5 items/page)
+        [HttpGet("tutor")]
+        public async Task<IActionResult> GetTutors([FromQuery] int page = 1)
         {
-            if (string.IsNullOrWhiteSpace(userId))
-                throw new ArgumentException("userId không hợp lệ");
+            var rs = await _svcDirectory.GetTutorsPagedAsync(page, 5);
+            var data = rs.Data.Select(x => new
+            {
+                tutorId = x.TutorId,
+                username = x.Username,
+                email = x.Email,
+                status = x.Status,
+                isBanned = x.IsBanned,
+                createDate = x.CreateDate
+            });
+            return Ok(ApiResponse<object>.Ok(data, "lấy danh sách thành công"));
+        }
 
-            var detail = await _svc.GetDetailAsync(userId);
+        // GET tpedu/v1/admin/tutor/detail/:id
+        [HttpGet("tutor/detail/{id}")]
+        public async Task<IActionResult> GetTutorDetail(string id)
+        {
+            var detail = await _svcApproval.GetDetailAsync(id);
             if (detail == null)
-                throw new KeyNotFoundException("không tìm thấy hồ sơ");
+                return NotFound(ApiResponse<object>.Fail("bạn không có"));
 
-            return Ok(ApiResponse<object>.Ok(detail, "xem thông tin thành công"));
+            return Ok(ApiResponse<object>.Ok(detail, "lấy danh sách thành công"));
         }
 
-        /// <summary>
-        /// Duyệt hồ sơ gia sư
-        /// </summary>
-        [HttpPost("{userId}/approve")]
-        public async Task<IActionResult> Approve(string userId)
+        // PUT tpedu/v1/admin/tutor/accept/:id
+        [HttpPut("tutor/accept/{id}")]
+        public async Task<IActionResult> AcceptTutor(string id)
         {
-            if (string.IsNullOrWhiteSpace(userId))
-                throw new ArgumentException("userId không hợp lệ");
+            // var adminId = User.RequireUserId();
+            var (ok, msg) = await _svcApproval.ApproveAsync(id);
+            if (!ok) return NotFound(ApiResponse<object>.Fail("Gia sư không tồn tại"));
 
-            var adminId = User.RequireUserId(); // ném 401 nếu thiếu uid
-
-            var (ok, msg) = await _svc.ApproveAsync(userId, adminId);
-            if (!ok) throw new InvalidOperationException(msg);
-
-            return Ok(ApiResponse<object>.Ok(new { }, msg));
+            var detail = await _svcApproval.GetDetailAsync(id);
+            return Ok(ApiResponse<object>.Ok(detail, "Đã duyệt hồ sơ gia sư"));
         }
 
-        /// <summary>
-        /// Từ chối hồ sơ gia sư (có thể kèm lý do)
-        /// </summary>
-        [HttpPost("{userId}/reject")]
-        public async Task<IActionResult> Reject(string userId, [FromBody] RejectTutorRequest req)
+        // PUT tpedu/v1/admin/tutor/reject/:id
+        [HttpPut("tutor/reject/{id}")]
+        public async Task<IActionResult> RejectTutor(string id, [FromBody] RejectTutorRequest req)
         {
-            if (string.IsNullOrWhiteSpace(userId))
-                throw new ArgumentException("userId không hợp lệ");
-            if (!ModelState.IsValid)
-                throw new ArgumentException("dữ liệu không hợp lệ");
+            // var adminId = User.RequireUserId();
+            var (ok, msg) = await _svcApproval.RejectAsync(id, req?.RejectReason);
+            if (!ok) return NotFound(ApiResponse<object>.Fail("Gia sư không tồn tại"));
 
-            var adminId = User.RequireUserId();
+            var detail = await _svcApproval.GetDetailAsync(id);
+            return Ok(ApiResponse<object>.Ok(detail, "Đã từ chối hồ sơ gia sư"));
+        }
 
-            var (ok, msg) = await _svc.RejectAsync(userId, adminId, req?.Reason);
-            if (!ok) throw new InvalidOperationException(msg);
+        // PUT tpedu/v1/admin/tutor/provide/:id
+        [HttpPut("tutor/provide/{id}")]
+        public async Task<IActionResult> ProvideTutor(string id, [FromBody] ProvideTutorRequest req)
+        {
+            // var adminId = User.RequireUserId();
 
-            return Ok(ApiResponse<object>.Ok(new { }, msg));
+            var (ok, msg) = await _svcApproval.ProvideAsync(id, req?.ProvideText);
+            if (!ok) return NotFound(ApiResponse<object>.Fail("Gia sư không tồn tại"));
+
+            var detail = await _svcApproval.GetDetailAsync(id);
+            return Ok(ApiResponse<object>.Ok(detail, "Đã yêu cầu bổ sung hồ sơ gia sư"));
         }
     }
 }

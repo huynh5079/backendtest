@@ -23,5 +23,26 @@ namespace DataLayer.Repositories
 
         public async Task<User?> FindWithRoleByIdAsync(string userId)
             => await _dbSet.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == userId);
+
+        public async Task<PaginationResult<User>> GetPagedByRoleAsync(
+            string roleName, int pageNumber, int pageSize)
+        {
+            IQueryable<User> query = _dbSet
+                .Include(u => u.Role)
+                .Where(u => u.RoleName == roleName)
+                .OrderByDescending(u => u.CreatedAt);
+
+            var totalCount = await query.CountAsync();
+            var items = await query
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return new PaginationResult<User>(items, totalCount, pageNumber, pageSize);
+        }
+
+        public async Task<User?> GetDetailByIdAsync(string userId)
+            => await _dbSet.Include(u => u.Role)
+                           .FirstOrDefaultAsync(u => u.Id == userId);
     }
 }

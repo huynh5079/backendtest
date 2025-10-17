@@ -1,4 +1,5 @@
-﻿using System;
+﻿using DataLayer.Enum;
+using System;
 using System.Collections.Generic;
 
 namespace DataLayer.Entities; 
@@ -24,11 +25,17 @@ public partial class TutorProfile : BaseEntity
     // Lưu dưới dạng chuỗi được phân tách (ví dụ: "Math,Physics")
     public string? TeachingSubjects { get; set; } 
     public string? TeachingLevel { get; set; } 
-    public string? SpecialSkills { get; set; } 
-    
+    public string? SpecialSkills { get; set; }
+
+    public ReviewStatus ReviewStatus { get; set; } = ReviewStatus.Pending;
+    public string? RejectReason { get; set; }         // lý do từ chối
+    public string? ProvideNote { get; set; }          // yêu cầu bổ sung (note gửi gia sư)
+
     // Navigation properties
-    public virtual User? User { get; set; } 
-    public virtual ICollection<ClassRequest> ClassRequests { get; set; } = new List<ClassRequest>(); 
-    public virtual ICollection<Class> Classes { get; set; } = new List<Class>(); 
-    public virtual ICollection<Media> Certificates { get; set; } = new List<Media>(); 
+    public virtual User? User { get; set; }
+    public virtual ICollection<AvailabilityBlock> AvailabilityBlocks { get; set; } = new List<AvailabilityBlock>();
+    public virtual ICollection<ClassRequest> ClassRequests { get; set; } = new List<ClassRequest>();
+    public virtual ICollection<Class> Classes { get; set; } = new List<Class>();
+    public virtual ICollection<Media> Certificates { get; set; } = new List<Media>();
+    public virtual ICollection<ScheduleEntry> ScheduleEntries { get; set; } = new List<ScheduleEntry>();
 }

@@ -29,6 +29,14 @@ namespace DataLayer.Enum
         Banned              // Bị khóa (ban)
     }
 
+    public enum ReviewStatus
+    {
+        Pending,            // mặc định sau khi đăng ký (đang chờ duyệt)
+        NeedsProvideInfor,  // yêu cầu bổ sung hồ sơ
+        Approved,           // đã duyệt
+        Rejected            // đã từ chối
+    }
+
     public enum OtpPurpose
     {
         Register,

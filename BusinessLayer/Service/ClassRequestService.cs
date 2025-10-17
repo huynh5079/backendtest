@@ -95,7 +95,7 @@ public class ClassRequestService : IClassRequestService
                 TutorId = dto.TutorId,
                 SubjectId = dto.SubjectId,
                 EducationLevelId = dto.EducationLevelId,
-                Schedule = dto.Schedule,
+                //Schedule = dto.Schedule,
                 Budget = dto.Budget,
                 Status = dto.Status ?? "Pending", // Cho phép sửa/hủy trước khi admin duyệt
                 Mode = dto.Mode,
@@ -250,8 +250,8 @@ public class ClassRequestService : IClassRequestService
             if (!string.IsNullOrEmpty(mode))
                 query = query.Where(cr => cr.Mode == mode);
 
-            if (!string.IsNullOrEmpty(scheduleContains))
-                query = query.Where(cr => cr.Schedule != null && EF.Functions.Like(cr.Schedule, "%" + scheduleContains + "%"));
+            /*if (!string.IsNullOrEmpty(scheduleContains))
+                query = query.Where(cr => cr.Schedule != null && EF.Functions.Like(cr.Schedule, "%" + scheduleContains + "%"));*/
 
             if (!string.IsNullOrEmpty(locationContains))
                 query = query.Where(cr => cr.Student != null && cr.Student.User != null && cr.Student.User.Address != null &&
@@ -306,8 +306,8 @@ public class ClassRequestService : IClassRequestService
                 classRequest.SubjectId = dto.SubjectId;
             if (!string.IsNullOrEmpty(dto.EducationLevelId))
                 classRequest.EducationLevelId = dto.EducationLevelId;
-            if (!string.IsNullOrEmpty(dto.Schedule))
-                classRequest.Schedule = dto.Schedule;
+            /*if (!string.IsNullOrEmpty(dto.Schedule))
+                classRequest.Schedule = dto.Schedule;*/
             if (dto.Budget.HasValue)
                 classRequest.Budget = dto.Budget.Value;
             if (!string.IsNullOrEmpty(dto.Status))
@@ -501,7 +501,7 @@ public class ClassRequestService : IClassRequestService
         return new ClassRequestResponseDto
         {
             Id = classRequest.Id,
-            Schedule = classRequest.Schedule ?? string.Empty,
+            // Schedule = classRequest.Schedule ?? string.Empty,
             Budget = classRequest.Budget ?? 0,
             Status = classRequest.Status ?? string.Empty,
             Mode = classRequest.Mode ?? string.Empty,

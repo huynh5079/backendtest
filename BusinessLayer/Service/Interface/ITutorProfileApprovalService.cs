@@ -1,9 +1,11 @@
 ﻿using BusinessLayer.DTOs.Admin.TutorProfileApproval;
+using DataLayer.Entities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using static BusinessLayer.DTOs.Admin.Directory.AdminListDtos;
 
 namespace BusinessLayer.Service.Interface
 {
@@ -11,7 +13,9 @@ namespace BusinessLayer.Service.Interface
     {
         Task<IReadOnlyList<TutorReviewItemDto>> GetPendingAsync();
         Task<TutorReviewDetailDto?> GetDetailAsync(string userId);
-        Task<(bool ok, string message)> ApproveAsync(string userId, string adminId);
-        Task<(bool ok, string message)> RejectAsync(string userId, string adminId, string? reason);
+        Task<(bool ok, string message)> ApproveAsync(string userId);
+        Task<(bool ok, string message)> RejectAsync(string userId, string rejectReason);
+        Task<(bool ok, string message)> ProvideAsync(string userId, string? note);
+        Task<PaginationResult<TutorListItemDto>> GetTutorsPagedAsync(int page, int pageSize);
     }
 }
