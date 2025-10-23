@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 
 namespace BusinessLayer.DTOs.Admin.TutorProfileApproval
 {
-    // Chi tiết 1 hồ sơ
     public class TutorReviewDetailDto
     {
         public string UserId { get; set; } = default!;
@@ -17,21 +16,27 @@ namespace BusinessLayer.DTOs.Admin.TutorProfileApproval
         public string? AvatarUrl { get; set; }
         public string? Phone { get; set; }
         public string? Address { get; set; }
+
+        public string? Gender { get; set; }
+        public DateOnly? DateOfBirth { get; set; }
+
+        // Tutor info
         public string? Bio { get; set; }
         public string? ExperienceDetails { get; set; }
         public string? University { get; set; }
         public string? Major { get; set; }
         public string? EducationLevel { get; set; }
         public int? TeachingExperienceYears { get; set; }
-        public string? TeachingSubjectsCsv { get; set; }
-        public string? TeachingLevelCsv { get; set; }
-        public string Status { get; set; } = default!; // từ User.Status
-        public string? ReviewStatus { get; set; } // từ TutorProfile.ReviewStatus
-        public string? RejectReason { get; set; } // từ TutorProfile.RejectReason
-        public string? ProvideNote { get; set; }  // từ TutorProfile.ProvideNote
+        public string? TeachingSubjects { get; set; }
+        public string? TeachingLevel { get; set; }
 
-        // Tệp kèm: CCCD (chỉ xem), Certificates
+        public string Status { get; set; } = default!;
+        public string? ReviewStatus { get; set; }
+        public string? RejectReason { get; set; }
+        public string? ProvideNote { get; set; }
+
         public List<MediaItemDto> IdentityDocuments { get; set; } = new();
         public List<MediaItemDto> Certificates { get; set; } = new();
     }
+
 }

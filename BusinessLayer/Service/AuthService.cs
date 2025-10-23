@@ -4,6 +4,7 @@ using BusinessLayer.DTOs.Authentication.Register;
 using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Storage;
+using BusinessLayer.Utils;
 using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
@@ -20,6 +21,9 @@ public class AuthService : IAuthService
     private readonly IOtpService _otp;
     private readonly IFileStorageService _storage;
     private readonly IMediaService _media;
+
+    private const int StudentMinAge = 15;
+    private const int TutorMinAge = 18;
 
     public AuthService(TpeduContext db, ITokenService token, IUnitOfWork uow, IOtpService otp, IFileStorageService storage, IMediaService media)
     {
@@ -103,6 +107,10 @@ public class AuthService : IAuthService
             throw new InvalidOperationException("Vui lòng xác thực email trước khi đăng ký.");
         await EnsureEmailAvailable(email);
 
+        AgeUtil.ValidateDob(dto.DateOfBirth);
+        if (AgeUtil.IsMinor(dto.DateOfBirth, StudentMinAge))
+            throw new InvalidOperationException("Học sinh chưa đủ tuổi đăng ký, vui lòng để phụ huynh đăng ký và tạo tài khoản cho con.");
+
         var role = await RequireRole(RoleEnum.Student);
         await using var tx = await _uow.BeginTransactionAsync();
         try
@@ -116,6 +124,7 @@ public class AuthService : IAuthService
                 RoleName = role.RoleName.ToString(),
                 Status = AccountStatus.Active,
                 AvatarUrl = AvatarHelper.ForStudent(),
+                DateOfBirth = dto.DateOfBirth,
                 CreatedAt = DateTime.Now,
                 UpdatedAt = DateTime.Now
             };
@@ -139,6 +148,8 @@ public class AuthService : IAuthService
             throw new InvalidOperationException("Vui lòng xác thực email trước khi đăng ký.");
         await EnsureEmailAvailable(email);
 
+        AgeUtil.ValidateDob(dto.DateOfBirth);
+
         var role = await RequireRole(RoleEnum.Parent);
         await using var tx = await _uow.BeginTransactionAsync();
         try
@@ -152,6 +163,7 @@ public class AuthService : IAuthService
                 RoleName = role.RoleName.ToString(),
                 Status = AccountStatus.Active,
                 AvatarUrl = AvatarHelper.ForParent(),
+                DateOfBirth = dto.DateOfBirth,
                 CreatedAt = DateTime.Now,
                 UpdatedAt = DateTime.Now
             };
@@ -175,6 +187,11 @@ public class AuthService : IAuthService
             throw new InvalidOperationException("Vui lòng xác thực email trước khi đăng ký.");
         await EnsureEmailAvailable(email);
 
+        AgeUtil.ValidateDob(req.DateOfBirth);
+        var age = AgeUtil.CalculateAge(req.DateOfBirth);
+        if (!age.HasValue || age.Value < TutorMinAge)
+            throw new InvalidOperationException("Gia sư phải đủ 18 tuổi để đăng ký.");
+
         var role = await RequireRole(RoleEnum.Tutor);
         await using var tx = await _uow.BeginTransactionAsync();
         try
@@ -191,6 +208,7 @@ public class AuthService : IAuthService
                 RoleName = role.RoleName.ToString(),
                 Status = AccountStatus.PendingApproval,
                 AvatarUrl = AvatarHelper.ForTutor(req.Gender),
+                DateOfBirth = req.DateOfBirth,
                 CreatedAt = DateTime.Now,
                 UpdatedAt = DateTime.Now
             };

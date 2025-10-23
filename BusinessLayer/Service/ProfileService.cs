@@ -2,6 +2,7 @@
 using BusinessLayer.DTOs.Profile;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Storage;
+using BusinessLayer.Utils;
 using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
@@ -37,7 +38,8 @@ namespace BusinessLayer.Service
                 Username = user.UserName,
                 Email = user.Email,
                 Phone = user.Phone,
-                Gender = user.Gender,
+                Gender = user.Gender?.ToString().ToLowerInvariant(),
+                DateOfBirth = user.DateOfBirth?.ToString("dd-MM-yyyy"),
                 Address = user.Address,
                 Role = user.RoleName,
                 AvatarUrl = user.AvatarUrl
@@ -112,8 +114,17 @@ namespace BusinessLayer.Service
 
             if (!string.IsNullOrWhiteSpace(dto.Username)) user.UserName = dto.Username.Trim();
             if (!string.IsNullOrWhiteSpace(dto.Phone)) user.Phone = dto.Phone.Trim();
-            if (dto.Gender.HasValue) user.Gender = dto.Gender;
+            if (!string.IsNullOrWhiteSpace(dto.Gender))
+            {
+                if (Enum.TryParse<Gender>(dto.Gender, true, out var g)) user.Gender = g;
+            }
             if (!string.IsNullOrWhiteSpace(dto.Address)) user.Address = dto.Address.Trim();
+
+            if (dto.DateOfBirth.HasValue)
+            {
+                AgeUtil.ValidateDob(dto.DateOfBirth);
+                user.DateOfBirth = dto.DateOfBirth;
+            }
 
             await _uow.Users.UpdateAsync(user);
 
@@ -137,8 +148,17 @@ namespace BusinessLayer.Service
 
             if (!string.IsNullOrWhiteSpace(dto.Username)) user.UserName = dto.Username.Trim();
             if (!string.IsNullOrWhiteSpace(dto.Phone)) user.Phone = dto.Phone.Trim();
-            if (dto.Gender.HasValue) user.Gender = dto.Gender;
+            if (!string.IsNullOrWhiteSpace(dto.Gender))
+            {
+                if (Enum.TryParse<Gender>(dto.Gender, true, out var g)) user.Gender = g;
+            }
             if (!string.IsNullOrWhiteSpace(dto.Address)) user.Address = dto.Address.Trim();
+
+            if (dto.DateOfBirth.HasValue)
+            {
+                AgeUtil.ValidateDob(dto.DateOfBirth);
+                user.DateOfBirth = dto.DateOfBirth;
+            }
 
             await _uow.Users.UpdateAsync(user);
 
@@ -161,8 +181,17 @@ namespace BusinessLayer.Service
 
             if (!string.IsNullOrWhiteSpace(dto.Username)) user.UserName = dto.Username.Trim();
             if (!string.IsNullOrWhiteSpace(dto.Phone)) user.Phone = dto.Phone.Trim();
-            if (dto.Gender.HasValue) user.Gender = dto.Gender;
+            if (!string.IsNullOrWhiteSpace(dto.Gender))
+            {
+                if (Enum.TryParse<Gender>(dto.Gender, true, out var g)) user.Gender = g;
+            }
             if (!string.IsNullOrWhiteSpace(dto.Address)) user.Address = dto.Address.Trim();
+
+            if (dto.DateOfBirth.HasValue)
+            {
+                AgeUtil.ValidateDob(dto.DateOfBirth);
+                user.DateOfBirth = dto.DateOfBirth;
+            }
 
             // avatar (optional)
             if (dto.AvatarFile is { Length: > 0 })

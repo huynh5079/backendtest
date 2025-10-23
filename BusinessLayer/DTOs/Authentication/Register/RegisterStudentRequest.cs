@@ -19,6 +19,6 @@ namespace BusinessLayer.DTOs.Authentication.Register
         public string Password { get; set; } = default!;
 
         [Required(ErrorMessage = "Yêu cầu nhập ngày tháng năm sinh")]
-        public DateTime? Birthday { get; set; }
+        public DateOnly DateOfBirth { get; set; }
     }
 }
