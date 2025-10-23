@@ -1,6 +1,8 @@
 using BusinessLayer.Options;
 using BusinessLayer.Service;
 using BusinessLayer.Service.Interface;
+using BusinessLayer.Service.Interface.IScheduleService;
+using BusinessLayer.Service.ScheduleService;
 using BusinessLayer.Storage;
 using DataLayer.Entities;
 using DataLayer.Repositories;
@@ -66,7 +68,9 @@ builder.Services.AddScoped<IProfileService, ProfileService>();
 builder.Services.AddScoped<ITutorProfileApprovalService, TutorProfileApprovalService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IAdminDirectoryService, AdminDirectoryService>();
-
+builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
+builder.Services.AddScoped<IRecurringClassService, RecurringClassService>();
+builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
 
 
 // Đăng ký Exception Handler và ProblemDetails

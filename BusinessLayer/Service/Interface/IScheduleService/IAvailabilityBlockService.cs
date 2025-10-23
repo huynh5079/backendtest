@@ -15,6 +15,5 @@ namespace BusinessLayer.Service.Interface.IScheduleService
 
         Task<bool> DeleteBlockAsync(string blockId, string tutorId);
 
-
     }
 }
