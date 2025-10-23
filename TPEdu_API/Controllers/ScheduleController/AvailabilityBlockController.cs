@@ -16,7 +16,7 @@ namespace TPEdu_API.Controllers.ScheduleController
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "Tutor")] // Chỉ Tutor mới được truy cập controller này
+    [Authorize(Roles = "Tutor")] 
     public class AvailabilityBlockController : ControllerBase
     {
         private readonly IAvailabilityBlockService _blockService;
