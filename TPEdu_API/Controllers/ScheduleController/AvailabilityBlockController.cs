@@ -4,22 +4,20 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using BusinessLayer.Service.Interface; // Nơi chứa IAvailabilityBlockService
-using BusinessLayer.DTOs.Schedule.AvailabilityBlock;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Authorization; // Cho [Authorize]
-using System.Security.Claims; // Để lấy User ID (Tutor ID)
 using System;
 using System.Collections.Generic;
-using Microsoft.AspNetCore.Http; // Cho StatusCodes
-using TPEdu_API.Common.Extensions; // Để dùng .RequireUserId()
+using Microsoft.AspNetCore.Http; // StatusCodes
+using TPEdu_API.Common.Extensions; // .RequireUserId()
 using DataLayer.Repositories.GenericType.Abstraction;
 using DataLayer.Entities;
 using BusinessLayer.Service;
 using Microsoft.AspNetCore.Http.HttpResults;
+using System.Text.Json.Serialization;
 
 namespace TPEdu_API.Controllers.ScheduleController
 {
-    [Route("api/[controller]")]
+    [Route("tpedu/v1/availability-block")]
     [ApiController]
     [Authorize(Roles = "Tutor")] 
     public class AvailabilityBlockController : ControllerBase

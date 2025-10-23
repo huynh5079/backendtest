@@ -117,51 +117,83 @@ namespace BusinessLayer.Service.ScheduleService
             var slotsToCheck = correspondingScheduleEntries.Select(e => new { e.StartTime, e.EndTime }).ToList();
 
             // Use _context to check, GenericRepository dont have AnyAsync or Where
-            var conflictingEntries = await _context.ScheduleEntries
-                .Where(se => se.TutorId == tutorId &&
-                             se.DeletedAt == null && // Only check if not deleted
-                             slotsToCheck.Any(slot => se.StartTime < slot.EndTime && se.EndTime > slot.StartTime))
-                .Select(se => new { se.StartTime }) // Only take StartTime 
-                .ToListAsync();
+            var minStartTime = slotsToCheck.Min(s => s.StartTime);
+            var maxEndTime = slotsToCheck.Max(s => s.EndTime);
 
-            if (conflictingEntries.Any())
+            // Find the short of time
+            var existingEntriesInRange = await _context.ScheduleEntries
+                .Where(se => se.TutorId == tutorId &&
+                             se.DeletedAt == null &&
+                             se.StartTime < maxEndTime && // Logic Overlap
+                             se.EndTime > minStartTime)
+                .Select(se => new { se.StartTime, se.EndTime })
+                .ToListAsync(); // <-- Load to client
+
+            // Load all entry happen in this short of time
+            var hasConflict = slotsToCheck.Any(newSlot =>
+                existingEntriesInRange.Any(existingSlot =>
+                    newSlot.StartTime < existingSlot.EndTime && // Logic Overlap chuẩn
+                    newSlot.EndTime > existingSlot.StartTime
+                )
+            );
+
+            // Compare 2 list
+            if (hasConflict)
             {
-                var firstConflict = slotsToCheck.First(slot => conflictingEntries.Any(c => c.StartTime == slot.StartTime)); // Find duplicate
-                throw new InvalidOperationException($"Scheduling conflict detected. The time slot starting at {firstConflict.StartTime.ToLocalTime()} overlaps with an existing entry.");
+                // (Optional) Tìm slot gây xung đột đầu tiên để báo lỗi rõ ràng
+                var firstConflictSlot = slotsToCheck.First(newSlot =>
+                    existingEntriesInRange.Any(existingSlot =>
+                        newSlot.StartTime < existingSlot.EndTime &&
+                        newSlot.EndTime > existingSlot.StartTime
+                    )
+                );
+
+                throw new InvalidOperationException($"Scheduling conflict detected. The time slot starting at {firstConflictSlot.StartTime.ToLocalTime()} overlaps with an existing entry.");
             }
 
             // --- Save to Database (Single Transaction using DbContext) ---
-            // Not use _availabilityBlockRepository.CreateAsync() cause SaveChangesAsync() were called individually
-            // Not use _scheduleEntryRepository.CreateAsync() were called individually
-            using var transaction = await _context.Database.BeginTransactionAsync(); // Start transaction
-            try
-            {
-                // Find record by AddRangeAsync 
-                await _context.AvailabilityBlocks.AddRangeAsync(createdBlocks);
-                await _context.ScheduleEntries.AddRangeAsync(correspondingScheduleEntries);
+            // 1. Tạo một "chiến lược" (strategy)
+            var executionStrategy = _context.Database.CreateExecutionStrategy();
 
-                // Call SaveChangesAsync once for atomicity
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync(); // Done transaction
-
-                return createdBlocks.Select(MapToDto).ToList();
-            }
-            catch (DbUpdateException ex)
+            // 2. Bọc toàn bộ logic Save trong .ExecuteAsync()
+            return await executionStrategy.ExecuteAsync(async () =>
             {
-                await transaction.RollbackAsync(); // Cancel transaction
-                Console.WriteLine($"Database update error: {ex.InnerException?.Message ?? ex.Message}");
-                if (ex.InnerException?.Message.Contains("UQ_ScheduleEntry_Tutor_StartTime") ?? false)
+                // Bỏ: using var transaction = await _context.Database.BeginTransactionAsync();
+                // (EF Core 6+ với SaveChangesAsync() sẽ tự động dùng transaction 
+                // khi có nhiều thay đổi. Nếu bạn muốn chắc chắn hơn, bạn có thể 
+                // tự tạo transaction BÊN TRONG khối này, nhưng thường là không cần thiết
+                // cho các thao tác AddRange đơn giản.)
+
+                // (Nếu bạn vẫn muốn transaction thủ công bên trong strategy, 
+                // hãy dùng: await using var transaction = await _context.Database.BeginTransactionAsync();)
+
+                try
                 {
-                    throw new InvalidOperationException("A scheduling conflict occurred while saving (database constraint). Please try again.", ex);
+                    await _context.AvailabilityBlocks.AddRangeAsync(createdBlocks);
+                    await _context.ScheduleEntries.AddRangeAsync(correspondingScheduleEntries);
+
+                    await _context.SaveChangesAsync();
+                    // Bỏ: await transaction.CommitAsync(); 
+
+                    return createdBlocks.Select(MapToDto).ToList();
                 }
-                throw;
-            }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync(); // Cancel transaction
-                Console.WriteLine($"An unexpected error occurred: {ex.Message}");
-                throw;
-            }
+                catch (DbUpdateException ex)
+                {
+                    // Bỏ: await transaction.RollbackAsync();
+                    Console.WriteLine($"Database update error: {ex.InnerException?.Message ?? ex.Message}");
+                    if (ex.InnerException?.Message.Contains("UQ_ScheduleEntry_Tutor_StartTime") ?? false)
+                    {
+                        throw new InvalidOperationException("A scheduling conflict occurred while saving (database constraint). Please try again.", ex);
+                    }
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    // Bỏ: await transaction.RollbackAsync(); 
+                    Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+                    throw;
+                }
+            });
         }
 
         public async Task<IEnumerable<AvailabilityBlockDto>> GetBlocksByTutorAsync(string tutorId, DateTime startDate, DateTime endDate)
@@ -225,32 +257,32 @@ namespace BusinessLayer.Service.ScheduleService
             }
 
             // Update and Save
-            using var transaction = await _context.Database.BeginTransactionAsync();
-            try
+            var executionStrategy = _context.Database.CreateExecutionStrategy();
+
+            return await executionStrategy.ExecuteAsync(async () =>
             {
-                // Update Block entity
-                blockToUpdate.Title = dto.Title;
-                blockToUpdate.Notes = dto.Notes;
-                blockToUpdate.StartTime = newStartTime;
-                blockToUpdate.EndTime = newEndTime;
-                // blockToUpdate.UpdatedAt should be handled by BaseEntity
+                // Bỏ: using var transaction = await _context.Database.BeginTransactionAsync();
+                try
+                {
+                    blockToUpdate.Title = dto.Title;
+                    blockToUpdate.Notes = dto.Notes;
+                    blockToUpdate.StartTime = newStartTime;
+                    blockToUpdate.EndTime = newEndTime;
+                    scheduleEntry.StartTime = newStartTime;
+                    scheduleEntry.EndTime = newEndTime;
 
-                // Update corresponding ScheduleEntry
-                scheduleEntry.StartTime = newStartTime;
-                scheduleEntry.EndTime = newEndTime;
+                    await _context.SaveChangesAsync();
+                    // Bỏ: await transaction.CommitAsync();
 
-                // Call SaveChangesAsync once for atomicity
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                return MapToDto(blockToUpdate); // Return updated DTO
-            }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
-                Console.WriteLine($"Error updating block {blockId}: {ex.Message}");
-                throw; // Re-throw for controller to handle
-            }
+                    return MapToDto(blockToUpdate);
+                }
+                catch (Exception ex)
+                {
+                    // Bỏ: await transaction.RollbackAsync();
+                    Console.WriteLine($"Error updating block {blockId}: {ex.Message}");
+                    throw;
+                }
+            });
         }
 
         public async Task<bool> DeleteBlockAsync(string blockId, string tutorId)
@@ -269,30 +301,28 @@ namespace BusinessLayer.Service.ScheduleService
                 throw new KeyNotFoundException("Cannot find the block or it doesn't belong to the tutor");
             }
 
-            using var transaction = await _context.Database.BeginTransactionAsync();
-            try
-            {
-                // deleate ScheduleEntry
-                // Remove of DbContext
-                _context.ScheduleEntries.Remove(scheduleEntry);
-                // Might use Repository: await _scheduleEntryRepository.RemoveAsync(scheduleEntry); (not yet)
+            var executionStrategy = _context.Database.CreateExecutionStrategy();
 
-                // Delete AvailabilityBlock
-                _context.AvailabilityBlocks.Remove(scheduleEntry.Block);
-                // Might use Repository: await _scheduleEntryRepository.RemoveAsync(scheduleEntry,Block); (not yet)
-
-                // Soft-delete (not yet)
-                // ...
-                await _context.SaveChangesAsync(); // Save transaction
-                await transaction.CommitAsync();
-                return true;
-            }
-            catch (Exception ex)
+            return await executionStrategy.ExecuteAsync(async () =>
             {
-                await transaction.RollbackAsync();
-                Console.WriteLine($"Error deleting block {blockId}: {ex.Message}");
-                return false;
-            }
+                // Bỏ: using var transaction = await _context.Database.BeginTransactionAsync();
+                try
+                {
+                    // (Bạn đang Xóa Cứng, nếu muốn Xóa Mềm thì sửa ở đây)
+                    _context.ScheduleEntries.Remove(scheduleEntry);
+                    _context.AvailabilityBlocks.Remove(scheduleEntry.Block);
+
+                    await _context.SaveChangesAsync();
+                    // Bỏ: await transaction.CommitAsync();
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    // Bỏ: await transaction.RollbackAsync();
+                    Console.WriteLine($"Error deleting block {blockId}: {ex.Message}");
+                    return false;
+                }
+            });
         }
 
         // --- Helper Methods ---
