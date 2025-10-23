@@ -26,7 +26,7 @@ namespace BusinessLayer.DTOs.Authentication.Register
         public Gender? Gender { get; set; }
 
         [Required]
-        public DateTime? Birthday { get; set; }
+        public DateOnly? DateOfBirth { get; set; }
 
         [Required(ErrorMessage = "Yêu cầu nhập số điện thoại và phải đúng cấu trúc"), Phone]
         public string? PhoneNumber { get; set; }

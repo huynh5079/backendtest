@@ -49,7 +49,7 @@ namespace BusinessLayer.DTOs.Admin.Directory
             public string? Phone { get; set; }
             public string? Address { get; set; }
             public string? Gender { get; set; }
-            public DateTime? DateOfBirth { get; set; }
+            public DateOnly? DateOfBirth { get; set; }
         }
 
         public class AdminParentDetailDto
@@ -64,7 +64,7 @@ namespace BusinessLayer.DTOs.Admin.Directory
             public string? Phone { get; set; }
             public string? Address { get; set; }
             public string? Gender { get; set; }
-            public DateTime? DateOfBirth { get; set; }
+            public DateOnly? DateOfBirth { get; set; }
 
             // Thông tin học sinh liên kết (nếu có)
             public string? LinkedStudentId { get; set; }

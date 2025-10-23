@@ -472,6 +472,8 @@ public partial class TpeduContext : DbContext
             entity.Property(e => e.PasswordHash).HasMaxLength(255);
             entity.Property(e => e.Phone).HasMaxLength(255);
             entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(255);
+            entity.Property(e => e.Gender).HasConversion<string>().HasMaxLength(50);
+            entity.Property(e => e.DateOfBirth).HasColumnType("date");
 
             entity.HasOne(d => d.Role).WithMany(p => p.Users)
                 .HasForeignKey(d => d.RoleId)

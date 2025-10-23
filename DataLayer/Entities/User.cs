@@ -36,7 +36,7 @@ public partial class User : BaseEntity
 
     public Gender? Gender { get; set; }
 
-    public DateTime? DateOfBirth { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
 
     public string? Address { get; set; }
 

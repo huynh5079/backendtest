@@ -18,7 +18,7 @@ namespace BusinessLayer.DTOs.Admin.TutorProfileApproval
         public string? Address { get; set; }
 
         public string? Gender { get; set; }
-        public DateTime? DateOfBirth { get; set; }
+        public DateOnly? DateOfBirth { get; set; }
 
         // Tutor info
         public string? Bio { get; set; }

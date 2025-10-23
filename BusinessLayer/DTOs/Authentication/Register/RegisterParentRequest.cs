@@ -17,5 +17,7 @@ namespace BusinessLayer.DTOs.Authentication.Register
 
         [Required(ErrorMessage = "Yêu cầu nhập mật khẩu phải tối thiểu phải từ 8 kí tự trở lên"), MinLength(8)]
         public string Password { get; set; } = default!;
+
+        public DateOnly? DateOfBirth { get; set; }
     }
 }

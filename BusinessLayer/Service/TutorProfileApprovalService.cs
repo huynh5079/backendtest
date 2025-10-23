@@ -61,7 +61,7 @@ namespace BusinessLayer.Service
                 AvatarUrl = u.AvatarUrl,
                 Phone = u.Phone,
                 Address = u.Address,
-                Gender = u.Gender?.ToString(),
+                Gender = u.Gender?.ToString().ToLowerInvariant(),
                 DateOfBirth = u.DateOfBirth,
                 Bio = t.Bio,
                 ExperienceDetails = t.ExperienceDetails,
