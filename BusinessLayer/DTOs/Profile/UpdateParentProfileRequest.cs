@@ -13,6 +13,7 @@ namespace BusinessLayer.DTOs.Profile
         public string? Phone { get; set; }
         public Gender? Gender { get; set; }
         public string? Address { get; set; }
+        public DateTime? DateOfBirth { get; set; }
 
         // Parent fields
         public string? Relationship { get; set; }

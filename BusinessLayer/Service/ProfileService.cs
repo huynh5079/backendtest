@@ -2,6 +2,7 @@
 using BusinessLayer.DTOs.Profile;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Storage;
+using BusinessLayer.Utils;
 using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
@@ -38,6 +39,7 @@ namespace BusinessLayer.Service
                 Email = user.Email,
                 Phone = user.Phone,
                 Gender = user.Gender,
+                DateOfBirth = user.DateOfBirth,
                 Address = user.Address,
                 Role = user.RoleName,
                 AvatarUrl = user.AvatarUrl
@@ -115,6 +117,12 @@ namespace BusinessLayer.Service
             if (dto.Gender.HasValue) user.Gender = dto.Gender;
             if (!string.IsNullOrWhiteSpace(dto.Address)) user.Address = dto.Address.Trim();
 
+            if (dto.DateOfBirth.HasValue)
+            {
+                AgeUtil.ValidateDob(dto.DateOfBirth);
+                user.DateOfBirth = dto.DateOfBirth.Value.Date;
+            }
+
             await _uow.Users.UpdateAsync(user);
 
             var sp = await _uow.StudentProfiles.GetByUserIdAsync(userId) ?? new StudentProfile { UserId = userId };
@@ -140,6 +148,12 @@ namespace BusinessLayer.Service
             if (dto.Gender.HasValue) user.Gender = dto.Gender;
             if (!string.IsNullOrWhiteSpace(dto.Address)) user.Address = dto.Address.Trim();
 
+            if (dto.DateOfBirth.HasValue)
+            {
+                AgeUtil.ValidateDob(dto.DateOfBirth);
+                user.DateOfBirth = dto.DateOfBirth.Value.Date;
+            }
+
             await _uow.Users.UpdateAsync(user);
 
             var pp = await _uow.ParentProfiles.GetByUserIdAsync(userId) ?? new ParentProfile { UserId = userId };
@@ -163,6 +177,12 @@ namespace BusinessLayer.Service
             if (!string.IsNullOrWhiteSpace(dto.Phone)) user.Phone = dto.Phone.Trim();
             if (dto.Gender.HasValue) user.Gender = dto.Gender;
             if (!string.IsNullOrWhiteSpace(dto.Address)) user.Address = dto.Address.Trim();
+
+            if (dto.DateOfBirth.HasValue)
+            {
+                AgeUtil.ValidateDob(dto.DateOfBirth);
+                user.DateOfBirth = dto.DateOfBirth.Value.Date;
+            }
 
             // avatar (optional)
             if (dto.AvatarFile is { Length: > 0 })

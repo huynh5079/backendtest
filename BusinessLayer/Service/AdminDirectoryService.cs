@@ -17,11 +17,11 @@ namespace BusinessLayer.Service
         private readonly IUnitOfWork _uow;
         public AdminDirectoryService(IUnitOfWork uow) => _uow = uow;
 
-        public async Task<PaginationResult<AdminListDtos.TutorListItemDto>> GetTutorsPagedAsync(int page, int pageSize)
+        public async Task<PaginationResult<TutorListItemDto>> GetTutorsPagedAsync(int page, int pageSize)
         {
             var result = await _uow.Users.GetPagedByRoleAsync("Tutor", page, pageSize);
 
-            var mapped = result.Data.Select(u => new AdminListDtos.TutorListItemDto
+            var mapped = result.Data.Select(u => new TutorListItemDto
             {
                 TutorId = u.Id,
                 Username = u.UserName,
@@ -31,7 +31,7 @@ namespace BusinessLayer.Service
                 CreateDate = u.CreatedAt
             }).ToList();
 
-            return new PaginationResult<AdminListDtos.TutorListItemDto>(mapped, result.TotalCount, result.PageNumber, result.PageSize);
+            return new PaginationResult<TutorListItemDto>(mapped, result.TotalCount, result.PageNumber, result.PageSize);
         }
 
         public async Task<AdminStudentListPageDto> GetStudentsPagedAsync(int page, int pageSize)
@@ -39,7 +39,7 @@ namespace BusinessLayer.Service
             var result = await _uow.Users.GetPagedByRoleAsync("Student", page, pageSize);
             return new AdminStudentListPageDto
             {
-                Data = result.Data.Select(u => new AdminListDtos.StudentListItemDto
+                Data = result.Data.Select(u => new StudentListItemDto
                 {
                     StudentId = u.Id,
                     Username = u.UserName,
@@ -58,7 +58,7 @@ namespace BusinessLayer.Service
             var result = await _uow.Users.GetPagedByRoleAsync("Parent", page, pageSize);
             return new AdminParentListPageDto
             {
-                Data = result.Data.Select(u => new AdminListDtos.ParentListItemDto
+                Data = result.Data.Select(u => new ParentListItemDto
                 {
                     ParentId = u.Id,
                     Username = u.UserName,
@@ -91,7 +91,8 @@ namespace BusinessLayer.Service
                 PreferredSubjects = sp?.PreferredSubjects,
                 Phone = u.Phone,
                 Address = u.Address,
-                Gender = u.Gender?.ToString()
+                Gender = u.Gender?.ToString(),
+                DateOfBirth = u.DateOfBirth
             };
         }
 
@@ -114,6 +115,7 @@ namespace BusinessLayer.Service
                 Phone = u.Phone,
                 Address = u.Address,
                 Gender = u.Gender?.ToString(),
+                DateOfBirth = u.DateOfBirth,
 
                 LinkedStudentId = linkedStu?.Id,
                 LinkedStudentUsername = linkedStuUser?.UserName,

@@ -16,6 +16,7 @@ namespace BusinessLayer.DTOs.Profile
         public string? Phone { get; set; }
         public Gender? Gender { get; set; }
         public string? Address { get; set; }
+        public DateTime? DateOfBirth { get; set; }
         public string Role { get; set; } = default!;
         public string? AvatarUrl { get; set; }
 

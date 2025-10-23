@@ -36,6 +36,8 @@ public partial class User : BaseEntity
 
     public Gender? Gender { get; set; }
 
+    public DateTime? DateOfBirth { get; set; }
+
     public string? Address { get; set; }
 
     public virtual ICollection<Feedback> FeedbackFromUsers { get; set; } = new List<Feedback>();
