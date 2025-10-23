@@ -1,0 +1,340 @@
+﻿using BusinessLayer.DTOs.Schedule.AvailabilityBlock;
+using BusinessLayer.Service.Interface.IScheduleService;
+using DataLayer.Entities;
+using DataLayer.Repositories.GenericType.Abstraction;
+using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace BusinessLayer.Service.ScheduleService
+{
+    public class AvailabilityBlockService : IAvailabilityBlockService
+    {
+        // Inject các repository cần thiết
+        private readonly IGenericRepository<AvailabilityBlock> _availabilityBlockRepository;
+        private readonly IGenericRepository<ScheduleEntry> _scheduleEntryRepository;
+        private readonly IGenericRepository<TutorProfile> _tutorRepository; // Check TutorId
+        private readonly TpeduContext _context;
+
+        public AvailabilityBlockService(
+            IGenericRepository<AvailabilityBlock> availabilityBlockRepository,
+            IGenericRepository<ScheduleEntry> scheduleEntryRepository,
+            IGenericRepository<TutorProfile> tutorRepository, // Thêm
+            TpeduContext context)
+        {
+            _availabilityBlockRepository = availabilityBlockRepository;
+            _scheduleEntryRepository = scheduleEntryRepository;
+            _tutorRepository = tutorRepository; // Thêm
+            _context = context;
+        }
+
+        public async Task<List<AvailabilityBlockDto>> CreateBlockAsync(string tutorId, CreateAvailabilityBlockDto dto)
+        {
+            // --- Input Validation ---
+            if (dto.EndTime <= dto.StartTime)
+            {
+                throw new ArgumentException("End time must be after start time.");
+            }
+            if (string.IsNullOrWhiteSpace(dto.Title))
+            {
+                throw new ArgumentException("Title cannot be empty.");
+            }
+            // Validate TutorId exists using repository
+            var tutorExists = await _tutorRepository.GetByIdAsync(tutorId);
+            if (tutorExists == null || tutorExists.DeletedAt != null) // Kiểm tra cả soft delete
+            {
+                throw new ArgumentException($"Tutor with ID {tutorId} not found or is deleted.");
+            }
+
+            var createdBlocks = new List<AvailabilityBlock>();
+            var correspondingScheduleEntries = new List<ScheduleEntry>();
+
+            // --- Logic for Recurring vs Single Block ---
+            if (dto.RecurrenceRule != null && dto.RecurrenceRule.Frequency == "Weekly" && dto.RecurrenceRule.DaysOfWeek.Any())
+            {
+                // **Recurring Block Logic**
+                var occurrences = CalculateWeeklyOccurrences(dto.StartTime, dto.EndTime, dto.RecurrenceRule);
+
+                foreach (var occ in occurrences)
+                {
+                    // New Entity (Id will assign to constructor of BaseEntity)
+                    var newBlock = new AvailabilityBlock
+                    {
+                        TutorId = tutorId,
+                        Title = dto.Title,
+                        StartTime = occ.StartTimeUtc,
+                        EndTime = occ.EndTimeUtc,
+                        Notes = dto.Notes
+                    };
+                    createdBlocks.Add(newBlock);
+
+                    var newEntry = new ScheduleEntry
+                    {
+                        TutorId = tutorId,
+                        StartTime = occ.StartTimeUtc,
+                        EndTime = occ.EndTimeUtc,
+                        EntryType = "BLOCK",
+                        BlockId = newBlock.Id, // Take GUId
+                        LessonId = null
+                    };
+                    correspondingScheduleEntries.Add(newEntry);
+                }
+            }
+            else
+            {
+                // **Single Block Logic**
+                var newBlock = new AvailabilityBlock
+                {
+                    TutorId = tutorId,
+                    Title = dto.Title,
+                    StartTime = dto.StartTime.ToUniversalTime(),
+                    EndTime = dto.EndTime.ToUniversalTime(),
+                    Notes = dto.Notes
+                };
+                createdBlocks.Add(newBlock);
+
+                var newEntry = new ScheduleEntry
+                {
+                    TutorId = tutorId,
+                    StartTime = newBlock.StartTime,
+                    EndTime = newBlock.EndTime,
+                    EntryType = "BLOCK",
+                    BlockId = newBlock.Id, // Take GUId
+                    LessonId = null
+                };
+                correspondingScheduleEntries.Add(newEntry);
+            }
+
+            if (!createdBlocks.Any())
+            {
+                throw new ArgumentException("No valid block occurrences could be generated.");
+            }
+
+            // --- Check for Conflicts BEFORE Saving ---
+            var slotsToCheck = correspondingScheduleEntries.Select(e => new { e.StartTime, e.EndTime }).ToList();
+
+            // Use _context to check, GenericRepository dont have AnyAsync or Where
+            var conflictingEntries = await _context.ScheduleEntries
+                .Where(se => se.TutorId == tutorId &&
+                             se.DeletedAt == null && // Only check if not deleted
+                             slotsToCheck.Any(slot => se.StartTime < slot.EndTime && se.EndTime > slot.StartTime))
+                .Select(se => new { se.StartTime }) // Only take StartTime 
+                .ToListAsync();
+
+            if (conflictingEntries.Any())
+            {
+                var firstConflict = slotsToCheck.First(slot => conflictingEntries.Any(c => c.StartTime == slot.StartTime)); // Find duplicate
+                throw new InvalidOperationException($"Scheduling conflict detected. The time slot starting at {firstConflict.StartTime.ToLocalTime()} overlaps with an existing entry.");
+            }
+
+            // --- Save to Database (Single Transaction using DbContext) ---
+            // Not use _availabilityBlockRepository.CreateAsync() cause SaveChangesAsync() were called individually
+            // Not use _scheduleEntryRepository.CreateAsync() were called individually
+            using var transaction = await _context.Database.BeginTransactionAsync(); // Start transaction
+            try
+            {
+                // Find record by AddRangeAsync 
+                await _context.AvailabilityBlocks.AddRangeAsync(createdBlocks);
+                await _context.ScheduleEntries.AddRangeAsync(correspondingScheduleEntries);
+
+                // Call SaveChangesAsync once for atomicity
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync(); // Done transaction
+
+                return createdBlocks.Select(MapToDto).ToList();
+            }
+            catch (DbUpdateException ex)
+            {
+                await transaction.RollbackAsync(); // Cancel transaction
+                Console.WriteLine($"Database update error: {ex.InnerException?.Message ?? ex.Message}");
+                if (ex.InnerException?.Message.Contains("UQ_ScheduleEntry_Tutor_StartTime") ?? false)
+                {
+                    throw new InvalidOperationException("A scheduling conflict occurred while saving (database constraint). Please try again.", ex);
+                }
+                throw;
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync(); // Cancel transaction
+                Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<IEnumerable<AvailabilityBlockDto>> GetBlocksByTutorAsync(string tutorId, DateTime startDate, DateTime endDate)
+        {
+            var startUtc = startDate.Date.ToUniversalTime();
+            var endUtc = endDate.Date.AddDays(1).ToUniversalTime();
+
+            // Dùng GenericRepository để lấy dữ liệu
+            var blocks = await _availabilityBlockRepository.GetAllAsync(
+                filter: b => b.TutorId == tutorId &&
+                             b.DeletedAt == null &&
+                             b.StartTime < endUtc &&
+                             b.EndTime > startUtc,
+                includes: query => query.OrderBy(b => b.StartTime) // Thêm OrderBy nếu cần
+            );
+
+            return blocks.Select(MapToDto);
+        }
+
+        public async Task<AvailabilityBlockDto> UpdateBlockAsync(string blockId, string tutorId, UpdateAvailabilityBlockDto dto)
+        {
+            // Input Validation
+            if (dto.EndTime <= dto.StartTime)
+            {
+                throw new ArgumentException("End time must be after start time.");
+            }
+
+            // Find entry and its associated block
+            var scheduleEntry = await _context.ScheduleEntries
+                                        .Include(se => se.Block)
+                                        .FirstOrDefaultAsync(se => se.BlockId == blockId &&
+                                                                    se.TutorId == tutorId &&
+                                                                    se.EntryType == "BLOCK" &&
+                                                                    se.DeletedAt == null &&
+                                                                    se.Block != null && se.Block.DeletedAt == null);
+            if (scheduleEntry == null)
+            {
+                throw new KeyNotFoundException("Cannot find the block or it doesn't belong to the tutor");
+            }
+
+            var blockToUpdate = scheduleEntry.Block;
+            var newStartTime = dto.StartTime.ToUniversalTime();
+            var newEndTime = dto.EndTime.ToUniversalTime();
+
+            // Conflict Check
+            // Only check if time has changed
+            if (blockToUpdate.StartTime != newStartTime || blockToUpdate.EndTime != newEndTime)
+            {
+                // Check for conflicts with other entries
+                var hasConflict = await _context.ScheduleEntries
+                    .AnyAsync(se => se.TutorId == tutorId &&
+                                     se.DeletedAt == null &&
+                                     se.Id != scheduleEntry.Id && // <-- Exclude self
+                                     se.StartTime < newEndTime &&   // Overlap logic
+                                     se.EndTime > newStartTime);
+
+                if (hasConflict)
+                {
+                    throw new InvalidOperationException($"Scheduling conflict detected for the new time slot.");
+                }
+            }
+
+            // Update and Save
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                // Update Block entity
+                blockToUpdate.Title = dto.Title;
+                blockToUpdate.Notes = dto.Notes;
+                blockToUpdate.StartTime = newStartTime;
+                blockToUpdate.EndTime = newEndTime;
+                // blockToUpdate.UpdatedAt should be handled by BaseEntity
+
+                // Update corresponding ScheduleEntry
+                scheduleEntry.StartTime = newStartTime;
+                scheduleEntry.EndTime = newEndTime;
+
+                // Call SaveChangesAsync once for atomicity
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                return MapToDto(blockToUpdate); // Return updated DTO
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                Console.WriteLine($"Error updating block {blockId}: {ex.Message}");
+                throw; // Re-throw for controller to handle
+            }
+        }
+
+        public async Task<bool> DeleteBlockAsync(string blockId, string tutorId)
+        {
+            // _context for Include and search
+            var scheduleEntry = await _context.ScheduleEntries
+                                      .Include(se => se.Block)
+                                      .FirstOrDefaultAsync(se => se.BlockId == blockId &&
+                                                                  se.TutorId == tutorId &&
+                                                                  se.EntryType == "BLOCK" &&
+                                                                  se.DeletedAt == null && // Delete entry not been deleted
+                                                                  se.Block != null && se.Block.DeletedAt == null); // Delete block not been deleted
+
+            if (scheduleEntry == null)
+            {
+                throw new KeyNotFoundException("Cannot find the block or it doesn't belong to the tutor");
+            }
+
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                // deleate ScheduleEntry
+                // Remove of DbContext
+                _context.ScheduleEntries.Remove(scheduleEntry);
+                // Might use Repository: await _scheduleEntryRepository.RemoveAsync(scheduleEntry); (not yet)
+
+                // Delete AvailabilityBlock
+                _context.AvailabilityBlocks.Remove(scheduleEntry.Block);
+                // Might use Repository: await _scheduleEntryRepository.RemoveAsync(scheduleEntry,Block); (not yet)
+
+                // Soft-delete (not yet)
+                // ...
+                await _context.SaveChangesAsync(); // Save transaction
+                await transaction.CommitAsync();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                Console.WriteLine($"Error deleting block {blockId}: {ex.Message}");
+                return false;
+            }
+        }
+
+        // --- Helper Methods ---
+        private AvailabilityBlockDto MapToDto(AvailabilityBlock block)
+        {
+            return new AvailabilityBlockDto
+            {
+                Id = block.Id,
+                TutorId = block.TutorId,
+                Title = block.Title,
+                StartTime = block.StartTime, // Keep as UTC or convert to local as needed for API
+                EndTime = block.EndTime,   // Keep as UTC or convert to local as needed for API
+                Notes = block.Notes,
+                CreatedAt = block.CreatedAt,
+                UpdatedAt = block.UpdatedAt
+            };
+        }
+        private List<(DateTime StartTimeUtc, DateTime EndTimeUtc)> CalculateWeeklyOccurrences(DateTime initialStartTime, DateTime initialEndTime, RecurrenceRuleDto rule)
+        {
+            var occurrences = new List<(DateTime StartTimeUtc, DateTime EndTimeUtc)>();
+            var currentTime = initialStartTime.Date; // Start from the date part
+            var duration = initialEndTime - initialStartTime; // Calculate the duration
+
+            while (currentTime.Date <= rule.UntilDate.Date)
+            {
+                // Check if the current day's DayOfWeek is in the rule
+                if (rule.DaysOfWeek.Contains(currentTime.DayOfWeek))
+                {
+                    // Calculate the specific Start and End times for this occurrence
+                    var occurrenceStart = currentTime.Add(initialStartTime.TimeOfDay).ToUniversalTime();
+                    var occurrenceEnd = occurrenceStart.Add(duration); // Add duration to UTC start time
+
+                    // Only add if the occurrence start is not in the past relative to the initial request
+                    if (occurrenceStart >= initialStartTime.ToUniversalTime())
+                    {
+                        occurrences.Add((occurrenceStart, occurrenceEnd));
+                    }
+                }
+                currentTime = currentTime.AddDays(1); // Move to the next day
+            }
+            return occurrences;
+        }
+    }
+
+}
