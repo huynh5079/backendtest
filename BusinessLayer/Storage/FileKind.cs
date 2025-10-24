@@ -6,10 +6,14 @@ using System.Threading.Tasks;
 
 namespace BusinessLayer.Storage
 {
-    public enum FileKind 
-    { 
-        Image, 
-        Video, 
-        Raw 
+    public enum FileKind
+    {
+        Image,
+        Video,
+        Audio,
+        Document,   // pdf/doc/docx/xls/xlsx/ppt/pptx/odt/ods/odp...
+        Text,       // txt/csv/json/xml/md...
+        Archive,    // zip/rar/7z/gz/tar...
+        Raw         // còn lại (psd, ai, exe, dll, ... nếu cho phép)
     }
 }
