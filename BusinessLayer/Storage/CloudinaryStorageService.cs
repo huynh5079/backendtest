@@ -45,21 +45,24 @@ namespace BusinessLayer.Storage
                         UniqueFilename = true,
                         Overwrite = false
                     }, ct),
-                    FileKind.Video => await _cloud.UploadAsync(new VideoUploadParams
+
+                    FileKind.Video or FileKind.Audio => await _cloud.UploadAsync(new VideoUploadParams
                     {
                         File = new FileDescription(f.FileName, s),
                         Folder = folder,
                         UseFilename = true,
                         UniqueFilename = true,
-                        Overwrite = false,
+                        Overwrite = false
                     }, ResourceType.Video.ToString(), ct),
+
+                    // PDF/DOC/TXT/ZIP và các loại khác:
                     _ => await _cloud.UploadAsync(new RawUploadParams
                     {
                         File = new FileDescription(f.FileName, s),
                         Folder = folder,
                         UseFilename = true,
                         UniqueFilename = true,
-                        Overwrite = false,
+                        Overwrite = false
                     }, ResourceType.Raw.ToString(), ct)
                 };
 
