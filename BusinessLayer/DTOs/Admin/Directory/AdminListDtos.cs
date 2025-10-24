@@ -1,4 +1,5 @@
-﻿using System;
+﻿using BusinessLayer.DTOs.Media;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -38,39 +39,64 @@ namespace BusinessLayer.DTOs.Admin.Directory
 
         public class AdminStudentDetailDto
         {
+            // User info
             public string StudentId { get; set; } = default!;
             public string? Username { get; set; }
             public string Email { get; set; } = default!;
-            public bool IsBanned { get; set; }
-            public DateTime CreateDate { get; set; }
-
-            public string? EducationLevelId { get; set; }
-            public string? PreferredSubjects { get; set; }
+            public string? AvatarUrl { get; set; }
             public string? Phone { get; set; }
             public string? Address { get; set; }
-            public string? Gender { get; set; }
+            public string? Gender { get; set; }             // "male"/"female"
             public DateOnly? DateOfBirth { get; set; }
+            public string Status { get; set; } = default!;  // AccountStatus
+            public bool IsBanned { get; set; }
+            public DateTime CreateDate { get; set; }
+            public DateTime? UpdatedAt { get; set; }
+            public DateTime? BannedAt { get; set; }
+            public DateTime? BannedUntil { get; set; }
+            public string? BannedReason { get; set; }
+
+            // Student profile
+            public string? EducationLevelId { get; set; }
+            public string? EducationLevelName { get; set; } // lấy từ navigation EducationLevel
+            public string? PreferredSubjects { get; set; }
+
+            // Media: giấy tờ định danh (nếu có)
+            public List<MediaItemDto> IdentityDocuments { get; set; } = new();
         }
+
 
         public class AdminParentDetailDto
         {
+            // User info
             public string ParentId { get; set; } = default!;
             public string? Username { get; set; }
             public string Email { get; set; } = default!;
-            public bool IsBanned { get; set; }
-            public DateTime CreateDate { get; set; }
-
-            public string? Relationship { get; set; }
+            public string? AvatarUrl { get; set; }
             public string? Phone { get; set; }
             public string? Address { get; set; }
-            public string? Gender { get; set; }
+            public string? Gender { get; set; }            // "male"/"female"
             public DateOnly? DateOfBirth { get; set; }
+            public string Status { get; set; } = default!;
+            public bool IsBanned { get; set; }
+            public DateTime CreateDate { get; set; }
+            public DateTime? UpdatedAt { get; set; }
+            public DateTime? BannedAt { get; set; }
+            public DateTime? BannedUntil { get; set; }
+            public string? BannedReason { get; set; }
 
-            // Thông tin học sinh liên kết (nếu có)
+            // Parent profile
+            public string? Relationship { get; set; }
+
+            // Linked student info (nếu có)
             public string? LinkedStudentId { get; set; }
             public string? LinkedStudentUsername { get; set; }
             public string? LinkedStudentEmail { get; set; }
+
+            // Media: giấy tờ định danh (nếu có)
+            public List<MediaItemDto> IdentityDocuments { get; set; } = new();
         }
+
 
         // Page DTOs (optional)
         public class AdminStudentListPageDto

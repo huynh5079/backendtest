@@ -1,4 +1,5 @@
 ﻿using BusinessLayer.DTOs.Admin.Directory;
+using BusinessLayer.DTOs.Media;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Enum;
@@ -79,20 +80,53 @@ namespace BusinessLayer.Service
 
             var sp = await _uow.StudentProfiles.GetByUserIdAsync(userId);
 
+            // Lấy tên bậc học (ưu tiên navigation)
+            string? eduName = null;
+            if (sp?.EducationLevelId != null)
+            {
+                eduName = sp.EducationLevel?.LevelName;
+                if (eduName == null)
+                {
+                    var edu = await _uow.EducationLevels.GetByIdAsync(sp.EducationLevelId);
+                    eduName = edu?.LevelName;
+                }
+            }
+
+            // Identity documents (nếu có)
+            var idDocs = await _uow.Media.GetByOwnerAndContextAsync(userId, UploadContext.IdentityDocument);
+            var idDocDtos = idDocs.Select(m => new MediaItemDto
+            {
+                Id = m.Id,
+                Url = m.FileUrl,
+                FileName = m.FileName,
+                ContentType = m.MediaType,
+                FileSize = m.FileSize
+            }).ToList();
+
             return new AdminStudentDetailDto
             {
                 StudentId = u.Id,
                 Username = u.UserName,
                 Email = u.Email!,
-                IsBanned = u.IsBanned || u.Status == AccountStatus.Banned,
-                CreateDate = u.CreatedAt,
-
-                EducationLevelId = sp?.EducationLevelId,
-                PreferredSubjects = sp?.PreferredSubjects,
+                AvatarUrl = u.AvatarUrl,
                 Phone = u.Phone,
                 Address = u.Address,
-                Gender = u.Gender?.ToString(),
-                DateOfBirth = u.DateOfBirth
+                Gender = u.Gender?.ToString().ToLowerInvariant(),
+                DateOfBirth = u.DateOfBirth,
+
+                Status = u.Status.ToString(),
+                IsBanned = u.IsBanned || u.Status == AccountStatus.Banned,
+                CreateDate = u.CreatedAt,
+                UpdatedAt = u.UpdatedAt,
+                BannedAt = u.BannedAt,
+                BannedUntil = u.BannedUntil,
+                BannedReason = u.BannedReason,
+
+                EducationLevelId = sp?.EducationLevelId,
+                EducationLevelName = eduName,
+                PreferredSubjects = sp?.PreferredSubjects,
+
+                IdentityDocuments = idDocDtos
             };
         }
 
@@ -103,23 +137,42 @@ namespace BusinessLayer.Service
 
             var (parent, linkedStu, linkedStuUser) = await _uow.ParentProfiles.GetWithLinkedStudentAsync(userId);
 
+            // Identity documents (nếu có)
+            var idDocs = await _uow.Media.GetByOwnerAndContextAsync(userId, UploadContext.IdentityDocument);
+            var idDocDtos = idDocs.Select(m => new MediaItemDto
+            {
+                Id = m.Id,
+                Url = m.FileUrl,
+                FileName = m.FileName,
+                ContentType = m.MediaType,
+                FileSize = m.FileSize
+            }).ToList();
+
             return new AdminParentDetailDto
             {
                 ParentId = u.Id,
                 Username = u.UserName,
                 Email = u.Email!,
-                IsBanned = u.IsBanned || u.Status == AccountStatus.Banned,
-                CreateDate = u.CreatedAt,
-
-                Relationship = parent?.Relationship,
+                AvatarUrl = u.AvatarUrl,
                 Phone = u.Phone,
                 Address = u.Address,
-                Gender = u.Gender?.ToString(),
+                Gender = u.Gender?.ToString().ToLowerInvariant(),
                 DateOfBirth = u.DateOfBirth,
 
+                Status = u.Status.ToString(),
+                IsBanned = u.IsBanned || u.Status == AccountStatus.Banned,
+                CreateDate = u.CreatedAt,
+                UpdatedAt = u.UpdatedAt,
+                BannedAt = u.BannedAt,
+                BannedUntil = u.BannedUntil,
+                BannedReason = u.BannedReason,
+
+                Relationship = parent?.Relationship,
                 LinkedStudentId = linkedStu?.Id,
                 LinkedStudentUsername = linkedStuUser?.UserName,
-                LinkedStudentEmail = linkedStuUser?.Email
+                LinkedStudentEmail = linkedStuUser?.Email,
+
+                IdentityDocuments = idDocDtos
             };
         }
     }
