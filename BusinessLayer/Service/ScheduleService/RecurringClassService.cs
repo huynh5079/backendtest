@@ -1,6 +1,8 @@
 ﻿using BusinessLayer.DTOs.Schedule.RecurringSchedule;
+using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using DataLayer.Entities;
+using DataLayer.Repositories.GenericType.Abstraction;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,16 +15,20 @@ namespace BusinessLayer.Service.ScheduleService
     {
         private readonly TpeduContext _context;
         // (Bạn có thể inject IGenericRepository<Subject> nếu cần check SubjectId tồn tại)
-        // private readonly IGenericRepository<Subject> _subjectRepository;
+        private readonly IGenericRepository<Subject> _subjectRepository;
+        private readonly IGenericRepository<EducationLevel> _educationLevelService;
+        private readonly ITutorProfileService _tutorProfileService;
 
-        public RecurringClassService(TpeduContext context)
+        public RecurringClassService(TpeduContext context, IGenericRepository<Subject> subjectRepository, IGenericRepository<EducationLevel> educationLevelService)
         {
             _context = context;
+            _subjectRepository = subjectRepository;
+            _educationLevelService = educationLevelService;
         }
 
         public async Task<ClassDto> CreateRecurringClassAsync(string tutorId, CreateRecurringClassDto createDto)
         {
-            // --- Validation (Nên thêm nhiều) ---
+            // Validation
             foreach (var rule in createDto.ScheduleRules)
             {
                 if (rule.EndTime <= rule.StartTime)
@@ -30,11 +36,24 @@ namespace BusinessLayer.Service.ScheduleService
                     throw new ArgumentException($"Lịch học {rule.DayOfWeek} có giờ kết thúc sớm hơn giờ bắt đầu.");
                 }
             }
-            // (Check SubjectId)
+            // Check SubjectId, level
+            var subject = await _subjectRepository.GetAsync(s => s.Id == createDto.SubjectId);
+            if (subject == null)
+            {
+                Console.WriteLine("SubjectId not found: " + createDto.SubjectId);
+                throw new ArgumentException("Môn học (Subject) không tồn tại.");
+            }
 
-            // --- Bắt đầu Transaction (Logic chính) ---
+            var level = await _educationLevelService.GetAsync(s => s.Id == createDto.EducationLevelId);
+            if (level == null)
+            {
+                Console.WriteLine("EducationLevelId not found: " + createDto.EducationLevelId);
+                throw new ArgumentException("Cáp học (EducationLevel) này không tồn tại.");
+            }
 
-            // 1. TẠO CLASS (Bảng Class)
+            // Transaction start
+
+            // Create Class
             var newClass = new Class
             {
                 Id = Guid.NewGuid().ToString(),
@@ -43,35 +62,18 @@ namespace BusinessLayer.Service.ScheduleService
                 Description = createDto.Description,
                 SubjectId = createDto.SubjectId,
                 TotalSessions = createDto.TotalSessions,
-                Status = "PENDING", // Trạng thái "Đang chờ học sinh"
+                Status = "PENDING", // Status wait for student
 
                 EducationLevelId = createDto.EducationLevelId,
                 Price = createDto.Price,
 
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
-                // Các trường khác như ClassType, Price... nếu có
             };
 
             await _context.Classes.AddAsync(newClass);
 
-            //// 2. TẠO CÁC QUY TẮC LẶP (Bảng RecurringSchedule)
-            //foreach (var ruleDto in createDto.ScheduleRules)
-            //{
-            //    var newScheduleRule = new RecurringSchedule
-            //    {
-            //        Id = Guid.NewGuid().ToString(),
-            //        ClassId = newClass.Id,
-            //        DayOfWeek = ruleDto.DayOfWeek.ToString(), // Chuyển Enum sang String
-            //        StartTime = ruleDto.StartTime.ToTimeSpan(), // Chuyển TimeOnly sang TimeSpan cho EF Core
-            //        EndTime = ruleDto.EndTime.ToTimeSpan(),
-            //        CreatedAt = DateTime.UtcNow,
-            //        UpdatedAt = DateTime.UtcNow
-            //    };
-            //    await _context.RecurringSchedules.AddAsync(newScheduleRule);
-            //}
-
-            // 2. TẠO CÁC QUY TẮC LẶP (Bảng RecurringSchedule)
+            // Create RecurringSchedule
             foreach (var ruleDto in createDto.ScheduleRules)
             {
                 var newScheduleRule = new RecurringSchedule
@@ -79,12 +81,10 @@ namespace BusinessLayer.Service.ScheduleService
                     Id = Guid.NewGuid().ToString(),
                     ClassId = newClass.Id,
 
-                    // --- SỬA LỖI 1 ---
-                    // Chuyển trực tiếp từ enum DayOfWeek (0-6) sang byte
+                    // enum DayOfWeek (0-6) to byte
                     DayOfWeek = (byte)ruleDto.DayOfWeek,
 
-                    // --- SỬA LỖI 2 ---
-                    // Entity và DTO đều là TimeOnly, không cần .ToTimeSpan()
+                    // Entity, DTO are TimeOnly
                     StartTime = ruleDto.StartTime,
                     EndTime = ruleDto.EndTime,
 
@@ -94,10 +94,10 @@ namespace BusinessLayer.Service.ScheduleService
                 await _context.RecurringSchedules.AddAsync(newScheduleRule);
             }
 
-            // 3. LƯU TẤT CẢ THAY ĐỔI (Đảm bảo Transaction)
+            // Save all
             await _context.SaveChangesAsync();
 
-            // --- 4. Trả về DTO ---
+            // Return to DTO
             return new ClassDto
             {
                 Id = newClass.Id,
@@ -113,7 +113,7 @@ namespace BusinessLayer.Service.ScheduleService
                 Status = newClass.Status,
                 CreatedAt = newClass.CreatedAt,
                 UpdatedAt = newClass.UpdatedAt,
-                ScheduleRules = createDto.ScheduleRules // Trả về các quy tắc vừa tạo
+                ScheduleRules = createDto.ScheduleRules // Return the same rules
             };
         }
     }

@@ -22,12 +22,12 @@ namespace BusinessLayer.Service.ScheduleService
         public AvailabilityBlockService(
             IGenericRepository<AvailabilityBlock> availabilityBlockRepository,
             IGenericRepository<ScheduleEntry> scheduleEntryRepository,
-            IGenericRepository<TutorProfile> tutorRepository, // Thêm
+            IGenericRepository<TutorProfile> tutorRepository,
             TpeduContext context)
         {
             _availabilityBlockRepository = availabilityBlockRepository;
             _scheduleEntryRepository = scheduleEntryRepository;
-            _tutorRepository = tutorRepository; // Thêm
+            _tutorRepository = tutorRepository;
             _context = context;
         }
 
