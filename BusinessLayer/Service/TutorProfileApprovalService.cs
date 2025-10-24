@@ -103,28 +103,24 @@ namespace BusinessLayer.Service
             var profile = await _uow.TutorProfiles.GetByUserIdAsync(userId);
             if (profile == null) return (false, "không tìm thấy hồ sơ gia sư");
 
-            if (user.Status == AccountStatus.Active)
-                return (true, "tài khoản đã ở trạng thái hoạt động");
+            // Chỉ cho phép approve nếu đang PendingApproval
+            if (user.Status != AccountStatus.PendingApproval || profile.ReviewStatus != ReviewStatus.Pending)
+                return (false, "trạng thái không hợp lệ để duyệt");
 
-            await using var tx = await _uow.BeginTransactionAsync();
-            try
-            {
-                user.Status = AccountStatus.Active;
-                user.UpdatedAt = DateTime.Now;
-                await _uow.Users.UpdateAsync(user);
+            // Cập nhật đúng luồng bạn yêu cầu
+            user.Status = AccountStatus.Active;
+            user.UpdatedAt = DateTime.Now;
+            await _uow.Users.UpdateAsync(user);
 
-                profile.ApprovedByAdmin = true;
-                profile.ReviewStatus = ReviewStatus.Approved;
-                profile.RejectReason = null;
-                profile.ProvideNote = null;
-                profile.UpdatedAt = DateTime.Now;
-                await _uow.TutorProfiles.UpdateAsync(profile);
+            profile.ApprovedByAdmin = true;
+            profile.ReviewStatus = ReviewStatus.Approved;
+            profile.RejectReason = null;
+            profile.ProvideNote = null;
+            profile.UpdatedAt = DateTime.Now;
+            await _uow.TutorProfiles.UpdateAsync(profile);
 
-                await _uow.SaveChangesAsync();
-                await tx.CommitAsync();
-                return (true, "duyệt tài khoản thành công");
-            }
-            catch { throw; }
+            await _uow.SaveChangesAsync();
+            return (true, "duyệt tài khoản thành công");
         }
 
         public async Task<(bool ok, string message)> RejectAsync(string userId, string? rejectReason)
@@ -135,28 +131,23 @@ namespace BusinessLayer.Service
             var profile = await _uow.TutorProfiles.GetByUserIdAsync(userId);
             if (profile == null) return (false, "không tìm thấy hồ sơ gia sư");
 
-            if (user.Status == AccountStatus.Rejected)
-                return (true, "tài khoản đã ở trạng thái bị từ chối");
+            // Chỉ cho phép reject nếu đang PendingApproval
+            if (user.Status != AccountStatus.PendingApproval || profile.ReviewStatus != ReviewStatus.Pending)
+                return (false, "trạng thái không hợp lệ để từ chối");
 
-            await using var tx = await _uow.BeginTransactionAsync();
-            try
-            {
-                user.Status = AccountStatus.Rejected;
-                user.UpdatedAt = DateTime.Now;
-                await _uow.Users.UpdateAsync(user);
+            user.Status = AccountStatus.Rejected;
+            user.UpdatedAt = DateTime.Now;
+            await _uow.Users.UpdateAsync(user);
 
-                profile.ApprovedByAdmin = false;
-                profile.ReviewStatus = ReviewStatus.Rejected;
-                profile.RejectReason = rejectReason;     // ✅ lưu lý do từ chối
-                profile.ProvideNote = null;
-                profile.UpdatedAt = DateTime.Now;
-                await _uow.TutorProfiles.UpdateAsync(profile);
+            profile.ApprovedByAdmin = false;
+            profile.ReviewStatus = ReviewStatus.Rejected;
+            profile.RejectReason = rejectReason;
+            profile.ProvideNote = null;
+            profile.UpdatedAt = DateTime.Now;
+            await _uow.TutorProfiles.UpdateAsync(profile);
 
-                await _uow.SaveChangesAsync();
-                await tx.CommitAsync();
-                return (true, "từ chối tài khoản thành công");
-            }
-            catch { throw; }
+            await _uow.SaveChangesAsync();
+            return (true, "từ chối tài khoản thành công");
         }
 
         // Yêu cầu bổ sung hồ sơ (không đổi AccountStatus, vẫn PendingApproval)
@@ -168,6 +159,10 @@ namespace BusinessLayer.Service
 
             var profile = await _uow.TutorProfiles.GetByUserIdAsync(userId);
             if (profile == null) return (false, "không tìm thấy hồ sơ gia sư");
+
+            // Khi yêu cầu bổ sung: GIỮ user.Status = PendingApproval
+            if (user.Status != AccountStatus.PendingApproval)
+                return (false, "trạng thái không hợp lệ để yêu cầu bổ sung");
 
             profile.ReviewStatus = ReviewStatus.NeedsProvideInfor;
             profile.ProvideNote = note;            // ✅ lưu yêu cầu bổ sung
