@@ -305,22 +305,21 @@ namespace BusinessLayer.Service.ScheduleService
 
             return await executionStrategy.ExecuteAsync(async () =>
             {
-                // Bỏ: using var transaction = await _context.Database.BeginTransactionAsync();
                 try
                 {
-                    // (Bạn đang Xóa Cứng, nếu muốn Xóa Mềm thì sửa ở đây)
+                    Console.WriteLine($"DEBUG: Inside ExecuteAsync for BlockID={blockId}. Attempting Remove..."); // Log trước Remove
                     _context.ScheduleEntries.Remove(scheduleEntry);
                     _context.AvailabilityBlocks.Remove(scheduleEntry.Block);
-
+                    Console.WriteLine($"DEBUG: Remove called. Attempting SaveChangesAsync..."); // Log trước SaveChanges
                     await _context.SaveChangesAsync();
-                    // Bỏ: await transaction.CommitAsync();
+                    Console.WriteLine($"DEBUG: SaveChangesAsync successful."); // Log sau SaveChanges
                     return true;
                 }
                 catch (Exception ex)
                 {
-                    // Bỏ: await transaction.RollbackAsync();
-                    Console.WriteLine($"Error deleting block {blockId}: {ex.Message}");
-                    return false;
+                    // Log lỗi cụ thể bên trong ExecuteAsync
+                    Console.WriteLine($"ERROR inside ExecuteAsync for block {blockId}: {ex.Message} --- InnerException: {ex.InnerException?.Message}");
+                    return false; // Trả về false như cũ
                 }
             });
         }

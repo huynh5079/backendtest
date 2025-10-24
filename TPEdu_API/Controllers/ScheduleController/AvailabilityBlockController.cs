@@ -173,7 +173,7 @@ namespace TPEdu_API.Controllers.ScheduleController
             }
             catch (Exception ex) // Lỗi 500
             {
-                Console.WriteLine($"ERROR Deleting Block {blockId}: {ex}");
+                Console.WriteLine($"ERROR Deleting Block {blockId}: {ex.Message} --- InnerException: {ex.InnerException?.Message}");
                 return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An unexpected error occurred while deleting the availability block." });
             }
         }
