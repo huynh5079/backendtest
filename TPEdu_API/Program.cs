@@ -46,10 +46,10 @@ builder.Services.AddCors(options =>
 });
 
 // Đăng ký DbContext
-/*builder.Services.AddDbContext<TpeduContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));*/
-
 builder.Services.AddDbContext<TpeduContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+/*builder.Services.AddDbContext<TpeduContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"),
         // Add this part
         sqlServerOptionsAction: sqlOptions =>
@@ -58,7 +58,7 @@ builder.Services.AddDbContext<TpeduContext>(options =>
                 maxRetryCount: 5, // It will try up to 5 times
                 maxRetryDelay: TimeSpan.FromSeconds(30), // Max delay between retries
                 errorNumbersToAdd: null);
-        }));
+        }));*/
 
 // Đăng ký Generic Repository
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
