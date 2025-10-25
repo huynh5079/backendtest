@@ -95,7 +95,10 @@ public class ClassRequestService : IClassRequestService
                 TutorId = dto.TutorId,
                 SubjectId = dto.SubjectId,
                 EducationLevelId = dto.EducationLevelId,
-                //Schedule = dto.Schedule,
+                Description = dto.Description,
+                Location = dto.Location,
+                SessionCount = dto.SessionCount,
+                SpecialRequirements = dto.SpecialRequirements,
                 Budget = dto.Budget,
                 Status = dto.Status ?? "Pending", // Cho phép sửa/hủy trước khi admin duyệt
                 Mode = dto.Mode,
@@ -501,7 +504,10 @@ public class ClassRequestService : IClassRequestService
         return new ClassRequestResponseDto
         {
             Id = classRequest.Id,
-            // Schedule = classRequest.Schedule ?? string.Empty,
+            Description = classRequest.Description ?? string.Empty,
+            Location = classRequest.Location ?? string.Empty,
+            SessionCount = classRequest.SessionCount,
+            SpecialRequirements = classRequest.SpecialRequirements,
             Budget = classRequest.Budget ?? 0,
             Status = classRequest.Status ?? string.Empty,
             Mode = classRequest.Mode ?? string.Empty,

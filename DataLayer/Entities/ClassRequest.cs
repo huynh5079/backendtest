@@ -15,6 +15,14 @@ public partial class ClassRequest : BaseEntity
 
     public string? EducationLevelId { get; set; }
 
+    public string? Description { get; set; }
+
+    public string? Location { get; set; }
+
+    public int? SessionCount { get; set; }
+
+    public string? SpecialRequirements { get; set; }
+
     public decimal? Budget { get; set; }
 
     public string? Status { get; set; }
