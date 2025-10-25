@@ -221,6 +221,9 @@ namespace DataLayer.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("Description")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("EducationLevelId")
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
@@ -228,7 +231,16 @@ namespace DataLayer.Migrations
                     b.Property<DateTime?>("ExpiryDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("Location")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Mode")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("SessionCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SpecialRequirements")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Status")

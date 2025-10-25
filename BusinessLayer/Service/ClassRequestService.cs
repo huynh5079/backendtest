@@ -309,8 +309,14 @@ public class ClassRequestService : IClassRequestService
                 classRequest.SubjectId = dto.SubjectId;
             if (!string.IsNullOrEmpty(dto.EducationLevelId))
                 classRequest.EducationLevelId = dto.EducationLevelId;
-            /*if (!string.IsNullOrEmpty(dto.Schedule))
-                classRequest.Schedule = dto.Schedule;*/
+            if (!string.IsNullOrEmpty(dto.Description))
+                classRequest.Description = dto.Description;
+            if (!string.IsNullOrEmpty(dto.Location))
+                classRequest.Location = dto.Location;
+            if (dto.SessionCount.HasValue)
+                classRequest.SessionCount = dto.SessionCount.Value;
+            if (!string.IsNullOrEmpty(dto.SpecialRequirements))
+                classRequest.SpecialRequirements = dto.SpecialRequirements;
             if (dto.Budget.HasValue)
                 classRequest.Budget = dto.Budget.Value;
             if (!string.IsNullOrEmpty(dto.Status))
