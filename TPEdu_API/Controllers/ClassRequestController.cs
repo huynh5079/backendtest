@@ -157,7 +157,7 @@ public class ClassRequestController : ControllerBase
             return NotFound(ApiResponse<object>.Fail("Không tìm thấy class request để cập nhật"));
         }
 
-        return Ok(ApiResponse<object>.Ok(default, "Cập nhật trạng thái thành công"));
+        return Ok(ApiResponse<object>.Ok(new { }, "Cập nhật trạng thái thành công"));
     }
 
     /// <summary>
@@ -172,7 +172,7 @@ public class ClassRequestController : ControllerBase
             return NotFound(ApiResponse<object>.Fail("Không tìm thấy class request để xóa"));
         }
 
-        return Ok(ApiResponse<object>.Ok(default, "Xóa class request thành công"));
+        return Ok(ApiResponse<object>.Ok(new { }, "Xóa class request thành công"));
     }
 
     /// <summary>
@@ -194,7 +194,7 @@ public class ClassRequestController : ControllerBase
             return BadRequest(ApiResponse<object>.Fail("Không thể hủy class request. Có thể class request không tồn tại hoặc đã được hủy trước đó"));
         }
 
-        return Ok(ApiResponse<object>.Ok(default, "Hủy class request thành công"));
+        return Ok(ApiResponse<object>.Ok(new { }, "Hủy class request thành công"));
     }
 
     /// <summary>
