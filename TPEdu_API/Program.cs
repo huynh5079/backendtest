@@ -79,6 +79,8 @@ builder.Services.AddScoped<IAdminDirectoryService, AdminDirectoryService>();
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
 builder.Services.AddScoped<IRecurringClassService, RecurringClassService>();
 builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
+builder.Services.AddScoped<ISubjectService, SubjectService>();
+builder.Services.AddScoped<IEducationLevelService, EducationLevelService>();
 
 
 // Đăng ký Exception Handler và ProblemDetails
@@ -93,6 +95,7 @@ builder.Services.AddScoped<IParentProfileRepository, ParentProfileRepository>();
 builder.Services.AddScoped<ITutorProfileRepository, TutorProfileRepository>();
 builder.Services.AddScoped<IMediaRepository, MediaRepository>();
 builder.Services.AddScoped<IEducationLevelRepository, EducationLevelRepository>();
+builder.Services.AddScoped<ISubjectRepository, SubjectRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // Options

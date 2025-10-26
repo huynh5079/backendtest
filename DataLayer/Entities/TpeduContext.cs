@@ -117,10 +117,12 @@ public partial class TpeduContext : DbContext
 
             entity.HasOne(d => d.EducationLevel).WithMany(p => p.Classes)
                 .HasForeignKey(d => d.EducationLevelId)
+                .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK__Class__Education__09A971A2");
 
             entity.HasOne(d => d.Subject).WithMany(p => p.Classes)
                 .HasForeignKey(d => d.SubjectId)
+                .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK__Class__SubjectId__08B54D69");
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.Classes)
@@ -170,13 +172,15 @@ public partial class TpeduContext : DbContext
 
             entity.HasOne(d => d.Subject).WithMany(p => p.ClassRequests)
                 .HasForeignKey(d => d.SubjectId)
+                .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK__ClassRequ__Subje__0C85DE4D");
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.ClassRequests)
                 .HasForeignKey(d => d.TutorId)
                 .HasConstraintName("FK__ClassRequ__Tutor__0B91BA14");
             entity.HasOne(d => d.EducationLevel).WithMany(p => p.ClassRequests)
-                .HasForeignKey(d => d.EducationLevelId);
+                .HasForeignKey(d => d.EducationLevelId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ClassRequestSchedule>(entity =>
@@ -411,6 +415,7 @@ public partial class TpeduContext : DbContext
 
             entity.HasOne(d => d.EducationLevel).WithMany(p => p.StudentProfiles)
                 .HasForeignKey(d => d.EducationLevelId)
+                .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK__StudentPr__Educa__03F0984C");
 
             entity.HasOne(d => d.User).WithMany(p => p.StudentProfiles)
