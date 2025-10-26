@@ -25,7 +25,8 @@ namespace TPEdu_API.Controllers
                 tutorId = x.TutorId,
                 username = x.Username,
                 email = x.Email,
-                status = x.Status,      // "Active" (account)
+                teachingSubjects = x.TeachingSubjects,
+                teachingLevel = x.TeachingLevel,
                 createDate = x.CreateDate,
                 avatarUrl = x.AvatarUrl
             });

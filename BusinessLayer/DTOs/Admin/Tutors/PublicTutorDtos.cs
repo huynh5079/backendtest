@@ -11,7 +11,8 @@ namespace BusinessLayer.DTOs.Admin.Tutors
         public string TutorId { get; set; } = default!;
         public string? Username { get; set; }
         public string Email { get; set; } = default!;
-        public string Status { get; set; } = default!; // User.Status (Active)
+        public string TeachingSubjects { get; set; } = default;
+        public string TeachingLevel { get; set; }
         public DateTime CreateDate { get; set; }
         public string? AvatarUrl { get; set; } // cho UI tiện hiển thị
     }

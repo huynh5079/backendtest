@@ -160,12 +160,11 @@ namespace BusinessLayer.Service
             var profile = await _uow.TutorProfiles.GetByUserIdAsync(userId);
             if (profile == null) return (false, "không tìm thấy hồ sơ gia sư");
 
-            // Khi yêu cầu bổ sung: GIỮ user.Status = PendingApproval
-            if (user.Status != AccountStatus.PendingApproval)
+            if (user.Status != AccountStatus.PendingApproval || profile.ReviewStatus != ReviewStatus.Pending)
                 return (false, "trạng thái không hợp lệ để yêu cầu bổ sung");
 
-            profile.ReviewStatus = ReviewStatus.NeedsProvideInfor;
-            profile.ProvideNote = note;            // ✅ lưu yêu cầu bổ sung
+            profile.ReviewStatus = ReviewStatus.Pending;
+            profile.ProvideNote = note;
             profile.UpdatedAt = DateTime.Now;
 
             await _uow.TutorProfiles.UpdateAsync(profile);

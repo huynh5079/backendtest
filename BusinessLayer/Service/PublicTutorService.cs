@@ -20,10 +20,11 @@ namespace BusinessLayer.Service
             var rs = await _uow.TutorProfiles.GetApprovedPagedAsync(page, pageSize);
             var mapped = rs.Data.Select(tp => new PublicTutorListItemDto
             {
-                TutorId = tp.UserId!, // public id dùng userId
+                TutorId = tp.UserId!,
                 Username = tp.User?.UserName,
                 Email = tp.User?.Email ?? "",
-                Status = tp.User!.Status.ToString(), // sẽ là "Active"
+                TeachingSubjects = tp.TeachingSubjects,
+                TeachingLevel = tp.TeachingLevel,
                 CreateDate = tp.User!.CreatedAt,
                 AvatarUrl = tp.User!.AvatarUrl
             }).ToList();
