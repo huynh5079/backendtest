@@ -16,7 +16,8 @@ namespace DataLayer.Repositories
         public TutorProfileRepository(TpeduContext ctx) : base(ctx) { }
 
         public async Task<TutorProfile?> GetByUserIdAsync(string userId)
-            => await _dbSet.FirstOrDefaultAsync(t => t.UserId == userId);
+            => await _dbSet.Include(t => t.User)
+                       .FirstOrDefaultAsync(t => t.UserId == userId);
 
         public async Task<IReadOnlyList<(User user, TutorProfile profile)>> GetPendingTutorsAsync()
         {
@@ -28,5 +29,30 @@ namespace DataLayer.Repositories
             var rows = await query.ToListAsync();
             return rows.Select(x => (x.user, x.profile)).ToList();
         }
+
+        public async Task<PaginationResult<TutorProfile>> GetApprovedPagedAsync(int pageNumber, int pageSize)
+        {
+            IQueryable<TutorProfile> q = _dbSet
+                .Include(t => t.User)
+                .Where(t => t.ReviewStatus == ReviewStatus.Approved
+                            && t.User != null
+                            && t.User.Status == AccountStatus.Active
+                            && !t.User.IsBanned)
+                .OrderByDescending(t => t.User!.CreatedAt);
+
+            var total = await q.CountAsync();
+            var items = await q.Skip((pageNumber - 1) * pageSize)
+                               .Take(pageSize)
+                               .ToListAsync();
+            return new PaginationResult<TutorProfile>(items, total, pageNumber, pageSize);
+        }
+
+        public async Task<TutorProfile?> GetApprovedByUserIdAsync(string userId)
+            => await _dbSet.Include(t => t.User)
+                           .FirstOrDefaultAsync(t => t.UserId == userId
+                                                   && t.ReviewStatus == ReviewStatus.Approved
+                                                   && t.User != null
+                                                   && t.User.Status == AccountStatus.Active
+                                                   && !t.User.IsBanned);
     }
 }

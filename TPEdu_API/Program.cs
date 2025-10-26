@@ -81,6 +81,7 @@ builder.Services.AddScoped<IRecurringClassService, RecurringClassService>();
 builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
 builder.Services.AddScoped<ISubjectService, SubjectService>();
 builder.Services.AddScoped<IEducationLevelService, EducationLevelService>();
+builder.Services.AddScoped<IPublicTutorService, PublicTutorService>();
 
 
 // Đăng ký Exception Handler và ProblemDetails

@@ -12,5 +12,9 @@ namespace DataLayer.Repositories.Abstraction
     {
         Task<TutorProfile?> GetByUserIdAsync(string userId);
         Task<IReadOnlyList<(User user, TutorProfile profile)>> GetPendingTutorsAsync();
+
+        // Public
+        Task<PaginationResult<TutorProfile>> GetApprovedPagedAsync(int pageNumber, int pageSize);
+        Task<TutorProfile?> GetApprovedByUserIdAsync(string userId);
     }
 }
