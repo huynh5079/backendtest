@@ -21,6 +21,7 @@ namespace DataLayer.Repositories
         public IParentProfileRepository ParentProfiles { get; }
         public ITutorProfileRepository TutorProfiles { get; }
         public IMediaRepository Media { get; }
+        public ISubjectRepository Subjects { get; }
         public IEducationLevelRepository EducationLevels { get; }
 
         public UnitOfWork(TpeduContext ctx,
@@ -30,7 +31,8 @@ namespace DataLayer.Repositories
                           IParentProfileRepository parentProfiles,
                           ITutorProfileRepository tutorProfiles,
                           IMediaRepository media,
-                          IEducationLevelRepository educationLevels)
+                          IEducationLevelRepository educationLevels,
+                          ISubjectRepository subjects)
         {
             _ctx = ctx;
             Users = users;
@@ -40,6 +42,7 @@ namespace DataLayer.Repositories
             TutorProfiles = tutorProfiles;
             Media = media;
             EducationLevels = educationLevels;
+            Subjects = subjects;
         }
 
         public Task<int> SaveChangesAsync() => _ctx.SaveChangesAsync();

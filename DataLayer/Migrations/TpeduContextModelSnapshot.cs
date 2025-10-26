@@ -1066,11 +1066,13 @@ namespace DataLayer.Migrations
                     b.HasOne("DataLayer.Entities.EducationLevel", "EducationLevel")
                         .WithMany("Classes")
                         .HasForeignKey("EducationLevelId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK__Class__Education__09A971A2");
 
                     b.HasOne("DataLayer.Entities.Subject", "Subject")
                         .WithMany("Classes")
                         .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK__Class__SubjectId__08B54D69");
 
                     b.HasOne("DataLayer.Entities.TutorProfile", "Tutor")
@@ -1106,7 +1108,8 @@ namespace DataLayer.Migrations
                 {
                     b.HasOne("DataLayer.Entities.EducationLevel", "EducationLevel")
                         .WithMany("ClassRequests")
-                        .HasForeignKey("EducationLevelId");
+                        .HasForeignKey("EducationLevelId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("DataLayer.Entities.StudentProfile", "Student")
                         .WithMany("ClassRequests")
@@ -1116,6 +1119,7 @@ namespace DataLayer.Migrations
                     b.HasOne("DataLayer.Entities.Subject", "Subject")
                         .WithMany("ClassRequests")
                         .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK__ClassRequ__Subje__0C85DE4D");
 
                     b.HasOne("DataLayer.Entities.TutorProfile", "Tutor")
@@ -1322,6 +1326,7 @@ namespace DataLayer.Migrations
                     b.HasOne("DataLayer.Entities.EducationLevel", "EducationLevel")
                         .WithMany("StudentProfiles")
                         .HasForeignKey("EducationLevelId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK__StudentPr__Educa__03F0984C");
 
                     b.HasOne("DataLayer.Entities.User", "User")

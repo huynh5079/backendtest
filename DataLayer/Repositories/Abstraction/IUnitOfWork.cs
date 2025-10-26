@@ -18,6 +18,7 @@ namespace DataLayer.Repositories.Abstraction
         ITutorProfileRepository TutorProfiles { get; }
         IMediaRepository Media { get; }
         IEducationLevelRepository EducationLevels { get; }
+        ISubjectRepository Subjects { get; }
 
         Task<int> SaveChangesAsync();
         Task<IDbContextTransaction> BeginTransactionAsync();
