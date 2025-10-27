@@ -23,6 +23,8 @@ public partial class TpeduContext : DbContext
 
     public virtual DbSet<ClassAssign> ClassAssigns { get; set; }
 
+    public virtual DbSet<ClassSchedule> ClassSchedules { get; set; }
+
     public virtual DbSet<ClassRequest> ClassRequests { get; set; }
 
     public virtual DbSet<ClassRequestSchedule> ClassRequestSchedules { get; set; }
@@ -151,6 +153,25 @@ public partial class TpeduContext : DbContext
             entity.HasOne(d => d.Student).WithMany(p => p.ClassAssigns)
                 .HasForeignKey(d => d.StudentId)
                 .HasConstraintName("FK_ClassAssign_StudentProfile");
+        });
+
+        modelBuilder.Entity<ClassSchedule>(entity =>
+        {
+            entity.ToTable("ClassSchedule");
+
+            entity.Property(e => e.ClassId).HasMaxLength(450);
+            entity.Property(e => e.DayOfWeek).HasMaxLength(50);
+            entity.Property(e => e.Session).HasMaxLength(50);
+            entity.Property(e => e.Slot).HasMaxLength(50);
+            entity.Property(e => e.StartTime).HasMaxLength(20);
+            entity.Property(e => e.EndTime).HasMaxLength(20);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(getdate())");
+
+            entity.HasOne(d => d.Class).WithMany(p => p.ClassSchedules)
+                .HasForeignKey(d => d.ClassId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_ClassSchedule_Class");
         });
 
         modelBuilder.Entity<ClassRequest>(entity =>
