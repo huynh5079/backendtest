@@ -84,6 +84,8 @@ builder.Services.AddScoped<IEducationLevelService, EducationLevelService>();
 builder.Services.AddScoped<IPublicTutorService, PublicTutorService>();
 builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
 builder.Services.AddScoped<IScheduleViewService, ScheduleViewService>();
+builder.Services.AddScoped<IAssignService, AssignService>();
+builder.Services.AddScoped<IStudentProfileService, StudentProfileService>();
 
 
 // Đăng ký Exception Handler và ProblemDetails
