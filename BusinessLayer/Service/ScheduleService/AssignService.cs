@@ -42,8 +42,8 @@ namespace BusinessLayer.Service.ScheduleService
                     ClassId = classId,
                     StudentId = studentId,
                     EnrolledAt = DateTime.UtcNow,
-                    ApprovalStatus = "Approved",       // "Pending"
-                    PaymentStatus = "Pending"          // "Paid"
+                    ApprovalStatus = DataLayer.Enum.ApprovalStatus.Approved,       // "Pending"
+                    PaymentStatus = DataLayer.Enum.PaymentStatus.Pending          // "Paid"
                 };
                 #endregion Fix 1
                 await _context.ClassAssigns.AddAsync(newAssignment);

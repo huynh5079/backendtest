@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using DataLayer.Enum;
 using Microsoft.EntityFrameworkCore;
 
 namespace DataLayer.Entities;
@@ -135,12 +136,16 @@ public partial class TpeduContext : DbContext
             entity.ToTable("ClassAssign");
 
             entity.Property(e => e.ApprovalStatus)
-                .HasMaxLength(50)
-                .HasDefaultValue("Pending");
+              .HasMaxLength(50)
+              .HasConversion<string>()
+              .HasDefaultValue(ApprovalStatus.Pending);
             entity.Property(e => e.ClassId).HasMaxLength(450);
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
             entity.Property(e => e.EnrolledAt).HasDefaultValueSql("(getdate())");
-            entity.Property(e => e.PaymentStatus).HasConversion<string>().HasMaxLength(500);
+            entity.Property(e => e.PaymentStatus)
+              .HasMaxLength(50)
+              .HasConversion<string>()
+              .HasDefaultValue(PaymentStatus.Pending);
             entity.Property(e => e.StudentId).HasMaxLength(450);
             entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(getdate())");
 
