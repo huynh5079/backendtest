@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using DataLayer.Enum;
 using Microsoft.EntityFrameworkCore;
 
 namespace DataLayer.Entities;
@@ -72,7 +73,7 @@ public partial class TpeduContext : DbContext
             entity.Property(e => e.LessonId)
                 .HasMaxLength(450)
                 .HasColumnName("LessonID");
-            entity.Property(e => e.Notes).HasColumnType("text");
+            entity.Property(e => e.Notes).HasMaxLength(1000);
             entity.Property(e => e.Status).HasMaxLength(500);
             entity.Property(e => e.StudentId)
                 .HasMaxLength(450)
@@ -93,7 +94,7 @@ public partial class TpeduContext : DbContext
         {
             entity.ToTable("AvailabilityBlock");
 
-            entity.Property(e => e.Title).HasColumnType("text");
+            entity.Property(e => e.Title).HasMaxLength(1000);
             entity.Property(e => e.TutorId)
                 .HasMaxLength(450)
                 .HasColumnName("TutorID");
@@ -110,7 +111,7 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("Class");
 
-            entity.Property(e => e.Description).HasColumnType("text");
+            entity.Property(e => e.Description).HasMaxLength(1000);
             entity.Property(e => e.Price).HasColumnType("decimal(18, 0)");
             entity.Property(e => e.Status).HasMaxLength(255);
             entity.Property(e => e.Title).HasMaxLength(255);
@@ -135,12 +136,16 @@ public partial class TpeduContext : DbContext
             entity.ToTable("ClassAssign");
 
             entity.Property(e => e.ApprovalStatus)
-                .HasMaxLength(50)
-                .HasDefaultValue("Pending");
+              .HasMaxLength(50)
+              .HasConversion<string>()
+              .HasDefaultValue(ApprovalStatus.Pending);
             entity.Property(e => e.ClassId).HasMaxLength(450);
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
             entity.Property(e => e.EnrolledAt).HasDefaultValueSql("(getdate())");
-            entity.Property(e => e.PaymentStatus).HasMaxLength(500);
+            entity.Property(e => e.PaymentStatus)
+              .HasMaxLength(50)
+              .HasConversion<string>()
+              .HasDefaultValue(PaymentStatus.Pending);
             entity.Property(e => e.StudentId).HasMaxLength(450);
             entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(getdate())");
 
@@ -209,7 +214,7 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("Feedback");
 
-            entity.Property(e => e.Comment).HasColumnType("text");
+            entity.Property(e => e.Comment).HasMaxLength(1000);
 
             entity.HasOne(d => d.FromUser).WithMany(p => p.FeedbackFromUsers)
                 .HasForeignKey(d => d.FromUserId)
@@ -231,7 +236,7 @@ public partial class TpeduContext : DbContext
             entity.ToTable("LearningMaterial");
 
             entity.Property(e => e.FileUrl).HasMaxLength(500);
-            entity.Property(e => e.Title).HasColumnType("text");
+            entity.Property(e => e.Title).HasMaxLength(1000);
             entity.Property(e => e.Type).HasMaxLength(500);
 
             entity.HasOne(d => d.Class).WithMany(p => p.LearningMaterials)
@@ -245,7 +250,7 @@ public partial class TpeduContext : DbContext
 
             entity.Property(e => e.ClassId).HasMaxLength(450);
             entity.Property(e => e.Status).HasMaxLength(500);
-            entity.Property(e => e.Title).HasColumnType("text");
+            entity.Property(e => e.Title).HasMaxLength(1000);
 
             entity.HasOne(d => d.Class).WithMany(p => p.Lessons)
                 .HasForeignKey(d => d.ClassId)
@@ -286,7 +291,7 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("Message");
 
-            entity.Property(e => e.Content).HasColumnType("text");
+            entity.Property(e => e.Content).HasMaxLength(1000);
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.Status).HasMaxLength(255);
 
@@ -305,9 +310,9 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("Notification");
 
-            entity.Property(e => e.Message).HasColumnType("text");
+            entity.Property(e => e.Message).HasMaxLength(1000);
             entity.Property(e => e.Status).HasMaxLength(255);
-            entity.Property(e => e.Title).HasColumnType("text");
+            entity.Property(e => e.Title).HasMaxLength(1000);
 
             entity.HasOne(d => d.User).WithMany(p => p.Notifications)
                 .HasForeignKey(d => d.UserId)
@@ -351,7 +356,7 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("Report");
 
-            entity.Property(e => e.Description).HasColumnType("text");
+            entity.Property(e => e.Description).HasMaxLength(1000);
             entity.Property(e => e.Status).HasMaxLength(255);
 
             entity.HasOne(d => d.Reporter).WithMany(p => p.ReportReporters)
@@ -453,8 +458,8 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("TutorProfile");
 
-            entity.Property(e => e.Bio).HasColumnType("text");
-            entity.Property(e => e.ExperienceDetails).HasColumnType("text");
+            entity.Property(e => e.Bio).HasMaxLength(1000);
+            entity.Property(e => e.ExperienceDetails).HasMaxLength(1000);
             entity.Property(e => e.ReviewStatus).HasConversion<string>().HasMaxLength(255);
 
             entity.HasOne(d => d.User).WithMany(p => p.TutorProfiles)
