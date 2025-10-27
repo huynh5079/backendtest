@@ -1,4 +1,5 @@
-﻿using System;
+﻿using DataLayer.Enum;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -14,9 +15,9 @@ namespace DataLayer.Entities
 
         public string? StudentId { get; set; }
 
-        public string? PaymentStatus { get; set; }
+        public PaymentStatus PaymentStatus { get; set; }
 
-        public string? ApprovalStatus { get; set; }
+        public ApprovalStatus ApprovalStatus { get; set; }
 
         public DateTime? EnrolledAt { get; set; }
 

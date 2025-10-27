@@ -42,4 +42,16 @@ namespace DataLayer.Enum
         Register,
         ResetPassword
     }
+
+    public enum PaymentStatus
+    {
+        Pending,
+        Paid
+    }
+
+    public enum ApprovalStatus
+    {
+        Pending,
+        Approved
+    }
 }
