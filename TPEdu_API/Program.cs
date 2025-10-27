@@ -21,7 +21,6 @@ using TPEdu_API.Common.Errors;
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
@@ -45,25 +44,26 @@ builder.Services.AddCors(options =>
     });
 });
 
-// Đăng ký DbContext
+// DbContext
 builder.Services.AddDbContext<TpeduContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-/*builder.Services.AddDbContext<TpeduContext>(options =>
+/* // Optional: SQL retry pattern
+builder.Services.AddDbContext<TpeduContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"),
-        // Add this part
-        sqlServerOptionsAction: sqlOptions =>
+        sqlOptions =>
         {
             sqlOptions.EnableRetryOnFailure(
-                maxRetryCount: 5, // It will try up to 5 times
-                maxRetryDelay: TimeSpan.FromSeconds(30), // Max delay between retries
+                maxRetryCount: 5,
+                maxRetryDelay: TimeSpan.FromSeconds(30),
                 errorNumbersToAdd: null);
-        }));*/
+        }));
+*/
 
-// Đăng ký Generic Repository
+// Generic Repository (open generic)
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 
-// Đăng ký Services
+// Application Services
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IOtpService, OtpService>();
@@ -83,16 +83,18 @@ builder.Services.AddScoped<ISubjectService, SubjectService>();
 builder.Services.AddScoped<IEducationLevelService, EducationLevelService>();
 builder.Services.AddScoped<IPublicTutorService, PublicTutorService>();
 builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
+
+// NEW: giữ cả hai phía khi merge
+builder.Services.AddScoped<IClassService, ClassService>();
 builder.Services.AddScoped<IScheduleViewService, ScheduleViewService>();
 builder.Services.AddScoped<IAssignService, AssignService>();
 builder.Services.AddScoped<IStudentProfileService, StudentProfileService>();
 
-
-// Đăng ký Exception Handler và ProblemDetails
+// Exception Handler & ProblemDetails
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
 
-// Đăng ký Repositories
+// Repositories (specific)
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 builder.Services.AddScoped<IStudentProfileRepository, StudentProfileRepository>();
@@ -101,6 +103,8 @@ builder.Services.AddScoped<ITutorProfileRepository, TutorProfileRepository>();
 builder.Services.AddScoped<IMediaRepository, MediaRepository>();
 builder.Services.AddScoped<IEducationLevelRepository, EducationLevelRepository>();
 builder.Services.AddScoped<ISubjectRepository, SubjectRepository>();
+builder.Services.AddScoped<IClassRepository, ClassRepository>();
+builder.Services.AddScoped<IClassScheduleRepository, ClassScheduleRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // Options
@@ -145,7 +149,7 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// HTTP pipeline
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

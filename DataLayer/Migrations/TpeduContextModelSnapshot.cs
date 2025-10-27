@@ -112,8 +112,14 @@ namespace DataLayer.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("Address")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<int>("CurrentStudentCount")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
@@ -132,8 +138,14 @@ namespace DataLayer.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
+                    b.Property<int>("StudentLimit")
+                        .HasColumnType("int");
+
                     b.Property<string>("SubjectId")
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("TeachingFormat")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Title")
                         .HasMaxLength(255)
@@ -313,6 +325,61 @@ namespace DataLayer.Migrations
                     b.HasIndex("ClassRequestId");
 
                     b.ToTable("ClassRequestSchedule", (string)null);
+                });
+
+            modelBuilder.Entity("DataLayer.Entities.ClassSchedule", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ClassId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("(getdate())");
+
+                    b.Property<string>("DayOfWeek")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EndTime")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Session")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Slot")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("StartTime")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("(getdate())");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClassId");
+
+                    b.ToTable("ClassSchedule", (string)null);
                 });
 
             modelBuilder.Entity("DataLayer.Entities.EducationLevel", b =>
@@ -1176,6 +1243,18 @@ namespace DataLayer.Migrations
                     b.Navigation("ClassRequest");
                 });
 
+            modelBuilder.Entity("DataLayer.Entities.ClassSchedule", b =>
+                {
+                    b.HasOne("DataLayer.Entities.Class", "Class")
+                        .WithMany("ClassSchedules")
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_ClassSchedule_Class");
+
+                    b.Navigation("Class");
+                });
+
             modelBuilder.Entity("DataLayer.Entities.Feedback", b =>
                 {
                     b.HasOne("DataLayer.Entities.User", "FromUser")
@@ -1417,6 +1496,8 @@ namespace DataLayer.Migrations
             modelBuilder.Entity("DataLayer.Entities.Class", b =>
                 {
                     b.Navigation("ClassAssigns");
+
+                    b.Navigation("ClassSchedules");
 
                     b.Navigation("LearningMaterials");
 
