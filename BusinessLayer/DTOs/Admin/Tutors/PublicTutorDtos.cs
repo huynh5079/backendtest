@@ -20,6 +20,7 @@ namespace BusinessLayer.DTOs.Admin.Tutors
     public class PublicTutorDetailDto
     {
         public string TutorId { get; set; } = default!;
+        public string TutorProfileId { get; set; } = default!;
         public string? Username { get; set; }
         public string Email { get; set; } = default!;
         public string? AvatarUrl { get; set; }

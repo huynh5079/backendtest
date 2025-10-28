@@ -41,6 +41,7 @@ namespace BusinessLayer.Service
             return new PublicTutorDetailDto
             {
                 TutorId = u.Id,
+                TutorProfileId = tp.Id,
                 Username = u.UserName,
                 Email = u.Email!,
                 AvatarUrl = u.AvatarUrl,
