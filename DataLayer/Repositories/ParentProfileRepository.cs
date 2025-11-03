@@ -28,33 +28,33 @@ namespace DataLayer.Repositories
             return (parent, stu, stu?.User);
         }
 
-        public async Task<IReadOnlyList<(ParentProfile, StudentProfile, User, EducationLevel?)>> GetChildrenByParentAsync(string parentUserId)
-        {
-            var q = _dbSet.Where(p => p.UserId == parentUserId)
-                          .Join(_context.StudentProfiles.Include(s => s.User).Include(s => s.EducationLevel),
-                            p => p.LinkedStudentId,
-                            s => s.Id,
-                            (p, s) => new { p, s, u = s.User!, edu = s.EducationLevel });
+        //public async Task<IReadOnlyList<(ParentProfile, StudentProfile, User, EducationLevel?)>> GetChildrenByParentAsync(string parentUserId)
+        //{
+        //    var q = _dbSet.Where(p => p.UserId == parentUserId)
+        //                  .Join(_context.StudentProfiles.Include(s => s.User).Include(s => s.EducationLevel),
+        //                    p => p.LinkedStudentId,
+        //                    s => s.Id,
+        //                    (p, s) => new { p, s, u = s.User!, edu = s.EducationLevel });
 
-            var list = await q.ToListAsync();
-            return list.Select(x => (x.p, x.s, x.u, x.edu)).ToList();
-        }
+        //    var list = await q.ToListAsync();
+        //    return list.Select(x => (x.p, x.s, x.u, x.edu)).ToList();
+        //}
 
-        public async Task<PaginationResult<(ParentProfile, StudentProfile, User, EducationLevel?)>> GetChildrenPagedAsync(string parentUserId, int page, int pageSize)
-        {
-            var q = _dbSet.Where(p => p.UserId == parentUserId)
-                          .Join(_context.StudentProfiles.Include(s => s.User).Include(s => s.EducationLevel),
-                            p => p.LinkedStudentId,
-                            s => s.Id,
-                            (p, s) => new { p, s, u = s.User!, edu = s.EducationLevel })
-                          .OrderByDescending(x => x.s.CreatedAt);
+        //public async Task<PaginationResult<(ParentProfile, StudentProfile, User, EducationLevel?)>> GetChildrenPagedAsync(string parentUserId, int page, int pageSize)
+        //{
+        //    var q = _dbSet.Where(p => p.UserId == parentUserId)
+        //                  .Join(_context.StudentProfiles.Include(s => s.User).Include(s => s.EducationLevel),
+        //                    p => p.LinkedStudentId,
+        //                    s => s.Id,
+        //                    (p, s) => new { p, s, u = s.User!, edu = s.EducationLevel })
+        //                  .OrderByDescending(x => x.s.CreatedAt);
 
-            var total = await q.CountAsync();
-            var items = await q.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        //    var total = await q.CountAsync();
+        //    var items = await q.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
 
-            var data = items.Select(x => (x.p, x.s, x.u, x.edu)).ToList();
-            return new PaginationResult<(ParentProfile, StudentProfile, User, EducationLevel?)>(data, total, page, pageSize);
-        }
+        //    var data = items.Select(x => (x.p, x.s, x.u, x.edu)).ToList();
+        //    return new PaginationResult<(ParentProfile, StudentProfile, User, EducationLevel?)>(data, total, page, pageSize);
+        //}
 
         public async Task<ParentProfile?> GetLinkAsync(string parentUserId, string studentId)
             => await _dbSet.FirstOrDefaultAsync(x => x.UserId == parentUserId && x.LinkedStudentId == studentId);

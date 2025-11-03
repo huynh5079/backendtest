@@ -64,7 +64,7 @@ namespace BusinessLayer.Service
                 var sp = await _uow.StudentProfiles.GetByUserIdAsync(userId);
                 if (sp != null)
                 {
-                    res.StudentEducationLevel = sp.EducationLevelId;
+                    //res.StudentEducationLevel = sp.EducationLevelId;
                     res.StudentPreferredSubjects = sp.PreferredSubjects;
                 }
             }
@@ -129,7 +129,7 @@ namespace BusinessLayer.Service
             await _uow.Users.UpdateAsync(user);
 
             var sp = await _uow.StudentProfiles.GetByUserIdAsync(userId) ?? new StudentProfile { UserId = userId };
-            if (dto.EducationLevelId != null) sp.EducationLevelId = dto.EducationLevelId;
+            //if (dto.EducationLevelId != null) sp.EducationLevelId = dto.EducationLevelId;
             if (dto.PreferredSubjects != null) sp.PreferredSubjects = dto.PreferredSubjects;
 
             if (string.IsNullOrEmpty(sp.Id))

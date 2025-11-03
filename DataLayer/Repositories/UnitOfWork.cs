@@ -21,8 +21,8 @@ namespace DataLayer.Repositories
         public IParentProfileRepository ParentProfiles { get; }
         public ITutorProfileRepository TutorProfiles { get; }
         public IMediaRepository Media { get; }
-        public ISubjectRepository Subjects { get; }
-        public IEducationLevelRepository EducationLevels { get; }
+        //public ISubjectRepository Subjects { get; }
+        //public IEducationLevelRepository EducationLevels { get; }
         public IClassRepository Classes { get; }
         public IClassScheduleRepository ClassSchedules { get; }
 
@@ -33,8 +33,8 @@ namespace DataLayer.Repositories
                           IParentProfileRepository parentProfiles,
                           ITutorProfileRepository tutorProfiles,
                           IMediaRepository media,
-                          IEducationLevelRepository educationLevels,
-                          ISubjectRepository subjects,
+                          //IEducationLevelRepository educationLevels,
+                          //ISubjectRepository subjects,
                           IClassRepository classes,
                           IClassScheduleRepository classSchedules)
         {
@@ -45,8 +45,8 @@ namespace DataLayer.Repositories
             ParentProfiles = parentProfiles;
             TutorProfiles = tutorProfiles;
             Media = media;
-            EducationLevels = educationLevels;
-            Subjects = subjects;
+            //EducationLevels = educationLevels;
+            //Subjects = subjects;
             Classes = classes;
             ClassSchedules = classSchedules;
         }

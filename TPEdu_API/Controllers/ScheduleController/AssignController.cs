@@ -6,7 +6,7 @@ using TPEdu_API.Common.Extensions; // RequireUserId()
 using Microsoft.AspNetCore.Http;
 using System;
 using System.Threading.Tasks;
-using BusinessLayer.DTOs.Schedule.RecurringSchedule;
+using BusinessLayer.DTOs.Schedule.ClassSchedule;
 using Microsoft.AspNetCore.Authorization;
 
 namespace TPEdu_API.Controllers.ScheduleController
@@ -38,12 +38,7 @@ namespace TPEdu_API.Controllers.ScheduleController
         /// Assign student to a recurring class
         /// </summary>
         [HttpPost("recurring-class")] // Route: POST /tpedu/v1/assigns/recurring-class
-        [ProducesResponseType(typeof(ClassDto), StatusCodes.Status200OK)]
-        [ProducesResponseType(typeof(object), StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(typeof(object), StatusCodes.Status401Unauthorized)]
-        [ProducesResponseType(typeof(object), StatusCodes.Status403Forbidden)]
-        [ProducesResponseType(typeof(object), StatusCodes.Status409Conflict)]
-        [ProducesResponseType(typeof(object), StatusCodes.Status500InternalServerError)]
+        
         public async Task<IActionResult> AssignRecurringClass([FromBody] AssignRecurringClassDto assignDto)
         {
             try

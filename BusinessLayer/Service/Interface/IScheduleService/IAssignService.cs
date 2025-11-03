@@ -1,4 +1,4 @@
-﻿using BusinessLayer.DTOs.Schedule.RecurringSchedule;
+﻿using BusinessLayer.DTOs.Schedule.ClassSchedule;
 using System;
 using System.Collections.Generic;
 using System.Linq;
