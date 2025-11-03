@@ -1,4 +1,4 @@
-﻿using BusinessLayer.DTOs.Schedule.RecurringSchedule;
+﻿using BusinessLayer.DTOs.Schedule.ClassSchedule;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using Microsoft.AspNetCore.Authorization;
@@ -11,13 +11,13 @@ namespace TPEdu_API.Controllers.ScheduleController
     [Route("tpedu/v1/recurringclass")]
     [ApiController]
     [Authorize(Roles = "Tutor")]
-    public class RecurringClassController : ControllerBase
+    public class ClassScheduleController : ControllerBase
     {
-        private readonly IRecurringClassService _recurringClassService;
+        private readonly IClassScheduleService _recurringClassService;
         private readonly ITutorProfileService _tutorProfileService;
 
-        public RecurringClassController(
-                    IRecurringClassService recurringClassService,
+        public ClassScheduleController(
+                    IClassScheduleService recurringClassService,
                     ITutorProfileService tutorProfileService)
         {
             _recurringClassService = recurringClassService;
@@ -35,7 +35,7 @@ namespace TPEdu_API.Controllers.ScheduleController
         /// Create a class wwith recurring schedule (no assign).
         /// </summary>
         [HttpPost]
-        public async Task<IActionResult> CreateRecurringClass([FromBody] CreateRecurringClassDto createDto)
+        public async Task<IActionResult> CreateRecurringClass([FromBody] CreateClassScheduleDto createDto)
         {
             try
             {
@@ -47,7 +47,7 @@ namespace TPEdu_API.Controllers.ScheduleController
                 }
 
                 // Call with corect TutorProfile.Id
-                var createdClass = await _recurringClassService.CreateRecurringClassAsync(tutorProfileId, createDto);
+                var createdClass = await _recurringClassService.CreateRecurringClassScheduleAsync(tutorProfileId, createDto);
 
                 return CreatedAtAction(nameof(GetClassById_Placeholder), new { id = createdClass.Id }, createdClass);
             }

@@ -77,12 +77,12 @@ builder.Services.AddScoped<ITutorProfileApprovalService, TutorProfileApprovalSer
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IAdminDirectoryService, AdminDirectoryService>();
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
-builder.Services.AddScoped<IRecurringClassService, RecurringClassService>();
+builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
 builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
-builder.Services.AddScoped<ISubjectService, SubjectService>();
-builder.Services.AddScoped<IEducationLevelService, EducationLevelService>();
+//builder.Services.AddScoped<ISubjectService, SubjectService>();
+//builder.Services.AddScoped<IEducationLevelService, EducationLevelService>();
 builder.Services.AddScoped<IPublicTutorService, PublicTutorService>();
-builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
+//builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
 
 // NEW: giữ cả hai phía khi merge
 builder.Services.AddScoped<IClassService, ClassService>();
@@ -101,8 +101,6 @@ builder.Services.AddScoped<IStudentProfileRepository, StudentProfileRepository>(
 builder.Services.AddScoped<IParentProfileRepository, ParentProfileRepository>();
 builder.Services.AddScoped<ITutorProfileRepository, TutorProfileRepository>();
 builder.Services.AddScoped<IMediaRepository, MediaRepository>();
-builder.Services.AddScoped<IEducationLevelRepository, EducationLevelRepository>();
-builder.Services.AddScoped<ISubjectRepository, SubjectRepository>();
 builder.Services.AddScoped<IClassRepository, ClassRepository>();
 builder.Services.AddScoped<IClassScheduleRepository, ClassScheduleRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();

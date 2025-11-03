@@ -4,17 +4,15 @@ namespace DataLayer.Entities;
 
 public partial class ClassSchedule : BaseEntity
 {
+    //public string Id { get; set; } = null!;
+
     public string ClassId { get; set; } = null!;
 
-    public string DayOfWeek { get; set; } = null!;
+    public byte DayOfWeek { get; set; }
 
-    public string Session { get; set; } = null!;
+    public TimeOnly StartTime { get; set; }
 
-    public string Slot { get; set; } = null!;
-
-    public string StartTime { get; set; } = null!;
-
-    public string EndTime { get; set; } = null!;
+    public TimeOnly EndTime { get; set; }
 
     public virtual Class Class { get; set; } = null!;
 }

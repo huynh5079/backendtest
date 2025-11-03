@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace BusinessLayer.DTOs.Schedule.RecurringSchedule
+namespace BusinessLayer.DTOs.Schedule.ClassSchedule
 {
     public class ClassDto
     {

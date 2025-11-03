@@ -14,23 +14,23 @@ public class ClassRequestService : IClassRequestService
     private readonly IGenericRepository<ClassRequest> _classRequestRepository;
     private readonly IGenericRepository<StudentProfile> _studentRepository;
     private readonly IGenericRepository<TutorProfile> _tutorRepository;
-    private readonly IGenericRepository<Subject> _subjectRepository;
-    private readonly IGenericRepository<EducationLevel> _educationLevelRepository;
+    //private readonly IGenericRepository<Subject> _subjectRepository;
+    //private readonly IGenericRepository<EducationLevel> _educationLevelRepository;
     private readonly TpeduContext _context;
 
     public ClassRequestService(
         IGenericRepository<ClassRequest> classRequestRepository,
         IGenericRepository<StudentProfile> studentRepository,
         IGenericRepository<TutorProfile> tutorRepository,
-        IGenericRepository<Subject> subjectRepository,
-        IGenericRepository<EducationLevel> educationLevelRepository,
+        //IGenericRepository<Subject> subjectRepository,
+        //IGenericRepository<EducationLevel> educationLevelRepository,
         TpeduContext context)
     {
         _classRequestRepository = classRequestRepository;
         _studentRepository = studentRepository;
         _tutorRepository = tutorRepository;
-        _subjectRepository = subjectRepository;
-        _educationLevelRepository = educationLevelRepository;
+        //_subjectRepository = subjectRepository;
+        //_educationLevelRepository = educationLevelRepository;
         _context = context;
     }
 
@@ -74,30 +74,30 @@ public class ClassRequestService : IClassRequestService
                 return null;
             }
 
-            var subject = await _subjectRepository.GetByIdAsync(dto.SubjectId);
-            if (subject == null)
-            {
-                Console.WriteLine($"Subject with ID {dto.SubjectId} not found");
-                return null;
-            }
+            //var subject = await _subjectRepository.GetByIdAsync(dto.SubjectId);
+            //if (subject == null)
+            //{
+            //    Console.WriteLine($"Subject with ID {dto.SubjectId} not found");
+            //    return null;
+            //}
 
-            var educationLevel = await _educationLevelRepository.GetByIdAsync(dto.EducationLevelId);
-            if (educationLevel == null)
-            {
-                Console.WriteLine($"EducationLevel with ID {dto.EducationLevelId} not found");
-                return null;
-            }
+            //var educationLevel = await _educationLevelRepository.GetByIdAsync(dto.EducationLevelId);
+            //if (educationLevel == null)
+            //{
+            //    Console.WriteLine($"EducationLevel with ID {dto.EducationLevelId} not found");
+            //    return null;
+            //}
 
             var classRequest = new ClassRequest
             {
                 Id = Guid.NewGuid().ToString(),
                 StudentId = dto.StudentId,
                 TutorId = dto.TutorId,
-                SubjectId = dto.SubjectId,
-                EducationLevelId = dto.EducationLevelId,
+                //SubjectId = dto.SubjectId,
+                //EducationLevelId = dto.EducationLevelId,
                 Description = dto.Description,
                 Location = dto.Location,
-                SessionCount = dto.SessionCount,
+                //SessionCount = dto.SessionCount,
                 SpecialRequirements = dto.SpecialRequirements,
                 Budget = dto.Budget,
                 Status = dto.Status ?? "Pending", // Cho phép sửa/hủy trước khi admin duyệt
@@ -244,11 +244,11 @@ public class ClassRequestService : IClassRequestService
             if (!string.IsNullOrEmpty(tutorId))
                 query = query.Where(cr => cr.TutorId == tutorId);
 
-            if (!string.IsNullOrEmpty(subjectId))
-                query = query.Where(cr => cr.SubjectId == subjectId);
+            //if (!string.IsNullOrEmpty(subjectId))
+            //    query = query.Where(cr => cr.SubjectId == subjectId);
 
-            if (!string.IsNullOrEmpty(educationLevelId))
-                query = query.Where(cr => cr.EducationLevelId == educationLevelId);
+            //if (!string.IsNullOrEmpty(educationLevelId))
+            //    query = query.Where(cr => cr.EducationLevelId == educationLevelId);
 
             if (!string.IsNullOrEmpty(mode))
                 query = query.Where(cr => cr.Mode == mode);
@@ -305,16 +305,16 @@ public class ClassRequestService : IClassRequestService
                 classRequest.StudentId = dto.StudentId;
             if (!string.IsNullOrEmpty(dto.TutorId))
                 classRequest.TutorId = dto.TutorId;
-            if (!string.IsNullOrEmpty(dto.SubjectId))
-                classRequest.SubjectId = dto.SubjectId;
-            if (!string.IsNullOrEmpty(dto.EducationLevelId))
-                classRequest.EducationLevelId = dto.EducationLevelId;
+            //if (!string.IsNullOrEmpty(dto.SubjectId))
+            //    classRequest.SubjectId = dto.SubjectId;
+            //if (!string.IsNullOrEmpty(dto.EducationLevelId))
+            //    classRequest.EducationLevelId = dto.EducationLevelId;
             if (!string.IsNullOrEmpty(dto.Description))
                 classRequest.Description = dto.Description;
             if (!string.IsNullOrEmpty(dto.Location))
                 classRequest.Location = dto.Location;
-            if (dto.SessionCount.HasValue)
-                classRequest.SessionCount = dto.SessionCount.Value;
+            //if (dto.SessionCount.HasValue)
+            //    classRequest.SessionCount = dto.SessionCount.Value;
             if (!string.IsNullOrEmpty(dto.SpecialRequirements))
                 classRequest.SpecialRequirements = dto.SpecialRequirements;
             if (dto.Budget.HasValue)
@@ -512,7 +512,7 @@ public class ClassRequestService : IClassRequestService
             Id = classRequest.Id,
             Description = classRequest.Description ?? string.Empty,
             Location = classRequest.Location ?? string.Empty,
-            SessionCount = classRequest.SessionCount,
+            //SessionCount = classRequest.SessionCount,
             SpecialRequirements = classRequest.SpecialRequirements,
             Budget = classRequest.Budget ?? 0,
             Status = classRequest.Status ?? string.Empty,
@@ -522,8 +522,8 @@ public class ClassRequestService : IClassRequestService
             UpdatedAt = classRequest.UpdatedAt,
             StudentName = classRequest.Student?.User?.UserName ?? "N/A",
             TutorName = classRequest.Tutor?.User?.UserName ?? "N/A",
-            SubjectName = classRequest.Subject?.SubjectName ?? "N/A",
-            EducationLevelName = classRequest.EducationLevel?.LevelName ?? "N/A"
+            //SubjectName = classRequest.Subject?.SubjectName ?? "N/A",
+            //EducationLevelName = classRequest.EducationLevel?.LevelName ?? "N/A"
         };
     }
 }

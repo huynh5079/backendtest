@@ -5,9 +5,9 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace BusinessLayer.DTOs.Schedule.RecurringSchedule
+namespace BusinessLayer.DTOs.Schedule.ClassSchedule
 {
-    public class CreateRecurringClassDto
+    public class CreateClassScheduleDto
     {
         [Required(ErrorMessage = "Tiêu đề lớp học là bắt buộc.")]
         [MaxLength(255)]

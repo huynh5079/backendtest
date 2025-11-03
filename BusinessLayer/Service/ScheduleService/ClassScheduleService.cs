@@ -1,4 +1,4 @@
-﻿using BusinessLayer.DTOs.Schedule.RecurringSchedule;
+﻿using BusinessLayer.DTOs.Schedule.ClassSchedule;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using DataLayer.Entities;
@@ -11,22 +11,19 @@ using System.Threading.Tasks;
 
 namespace BusinessLayer.Service.ScheduleService
 {
-    public class RecurringClassService : IRecurringClassService
+    public class ClassScheduleService : IClassScheduleService
     {
         private readonly TpeduContext _context;
         // (Bạn có thể inject IGenericRepository<Subject> nếu cần check SubjectId tồn tại)
-        private readonly IGenericRepository<Subject> _subjectRepository;
-        private readonly IGenericRepository<EducationLevel> _educationLevelService;
-        private readonly ITutorProfileService _tutorProfileService;
 
-        public RecurringClassService(TpeduContext context, IGenericRepository<Subject> subjectRepository, IGenericRepository<EducationLevel> educationLevelService)
+        //private readonly ITutorProfileService _tutorProfileService;
+
+        public ClassScheduleService(TpeduContext context)
         {
             _context = context;
-            _subjectRepository = subjectRepository;
-            _educationLevelService = educationLevelService;
         }
 
-        public async Task<ClassDto> CreateRecurringClassAsync(string tutorId, CreateRecurringClassDto createDto)
+        public async Task<ClassDto> CreateRecurringClassScheduleAsync(string tutorId, CreateClassScheduleDto createDto)
         {
             // Validation
             foreach (var rule in createDto.ScheduleRules)
@@ -35,20 +32,6 @@ namespace BusinessLayer.Service.ScheduleService
                 {
                     throw new ArgumentException($"Lịch học {rule.DayOfWeek} có giờ kết thúc sớm hơn giờ bắt đầu.");
                 }
-            }
-            // Check SubjectId, level
-            var subject = await _subjectRepository.GetAsync(s => s.Id == createDto.SubjectId);
-            if (subject == null)
-            {
-                Console.WriteLine("SubjectId not found: " + createDto.SubjectId);
-                throw new ArgumentException("Môn học (Subject) không tồn tại.");
-            }
-
-            var level = await _educationLevelService.GetAsync(s => s.Id == createDto.EducationLevelId);
-            if (level == null)
-            {
-                Console.WriteLine("EducationLevelId not found: " + createDto.EducationLevelId);
-                throw new ArgumentException("Cáp học (EducationLevel) này không tồn tại.");
             }
 
             // Transaction start
@@ -60,11 +43,8 @@ namespace BusinessLayer.Service.ScheduleService
                 TutorId = tutorId,
                 Title = createDto.Title,
                 Description = createDto.Description,
-                SubjectId = createDto.SubjectId,
-                TotalSessions = createDto.TotalSessions,
                 Status = "PENDING", // Status wait for student
 
-                EducationLevelId = createDto.EducationLevelId,
                 Price = createDto.Price,
 
                 CreatedAt = DateTime.UtcNow,
@@ -76,7 +56,7 @@ namespace BusinessLayer.Service.ScheduleService
             // Create RecurringSchedule
             foreach (var ruleDto in createDto.ScheduleRules)
             {
-                var newScheduleRule = new RecurringSchedule
+                var newScheduleRule = new ClassSchedule
                 {
                     Id = Guid.NewGuid().ToString(),
                     ClassId = newClass.Id,
@@ -91,7 +71,7 @@ namespace BusinessLayer.Service.ScheduleService
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
                 };
-                await _context.RecurringSchedules.AddAsync(newScheduleRule);
+                await _context.ClassSchedules.AddAsync(newScheduleRule);
             }
 
             // Save all
@@ -104,10 +84,6 @@ namespace BusinessLayer.Service.ScheduleService
                 TutorId = newClass.TutorId,
                 Title = newClass.Title,
                 Description = newClass.Description,
-                SubjectId = newClass.SubjectId,
-                TotalSessions = newClass.TotalSessions,
-
-                EducationLevelId = newClass.EducationLevelId,
                 Price = newClass.Price ?? 0,
 
                 Status = newClass.Status,

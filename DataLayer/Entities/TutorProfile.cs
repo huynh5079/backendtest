@@ -1,4 +1,5 @@
 ﻿using DataLayer.Enum;
+using DataLayer.Entities;
 using System;
 using System.Collections.Generic;
 
@@ -38,4 +39,6 @@ public partial class TutorProfile : BaseEntity
     public virtual ICollection<Class> Classes { get; set; } = new List<Class>();
     public virtual ICollection<Media> Certificates { get; set; } = new List<Media>();
     public virtual ICollection<ScheduleEntry> ScheduleEntries { get; set; } = new List<ScheduleEntry>();
+    public virtual ICollection<TutorApplication> TutorApplications { get; set; } = new List<TutorApplication>();
+
 }

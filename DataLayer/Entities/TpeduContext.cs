@@ -1,7 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using DataLayer.Enum;
+﻿using DataLayer.Enum;
 using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
 
 namespace DataLayer.Entities;
 
@@ -30,8 +30,6 @@ public partial class TpeduContext : DbContext
 
     public virtual DbSet<ClassRequestSchedule> ClassRequestSchedules { get; set; }
 
-    public virtual DbSet<EducationLevel> EducationLevels { get; set; }
-
     public virtual DbSet<Feedback> Feedbacks { get; set; }
 
     public virtual DbSet<LearningMaterial> LearningMaterials { get; set; }
@@ -46,8 +44,6 @@ public partial class TpeduContext : DbContext
 
     public virtual DbSet<ParentProfile> ParentProfiles { get; set; }
 
-    public virtual DbSet<RecurringSchedule> RecurringSchedules { get; set; }
-
     public virtual DbSet<Report> Reports { get; set; }
 
     public virtual DbSet<Role> Roles { get; set; }
@@ -56,9 +52,9 @@ public partial class TpeduContext : DbContext
 
     public virtual DbSet<StudentProfile> StudentProfiles { get; set; }
 
-    public virtual DbSet<Subject> Subjects { get; set; }
-
     public virtual DbSet<Transaction> Transactions { get; set; }
+
+    public virtual DbSet<TutorApplication> TutorApplications { get; set; }
 
     public virtual DbSet<TutorProfile> TutorProfiles { get; set; }
 
@@ -71,6 +67,10 @@ public partial class TpeduContext : DbContext
         modelBuilder.Entity<Attendance>(entity =>
         {
             entity.ToTable("Attendance");
+
+            entity.HasIndex(e => e.LessonId, "IX_Attendance_LessonID");
+
+            entity.HasIndex(e => e.StudentId, "IX_Attendance_StudentID");
 
             entity.Property(e => e.LessonId)
                 .HasMaxLength(450)
@@ -96,6 +96,8 @@ public partial class TpeduContext : DbContext
         {
             entity.ToTable("AvailabilityBlock");
 
+            entity.HasIndex(e => e.TutorId, "IX_AvailabilityBlock_TutorID");
+
             entity.Property(e => e.Title).HasMaxLength(1000);
             entity.Property(e => e.TutorId)
                 .HasMaxLength(450)
@@ -113,20 +115,14 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("Class");
 
+            entity.HasIndex(e => e.TutorId, "IX_Class_TutorId");
+
             entity.Property(e => e.Description).HasMaxLength(1000);
+            entity.Property(e => e.EducationLevel).HasMaxLength(450);
             entity.Property(e => e.Price).HasColumnType("decimal(18, 0)");
             entity.Property(e => e.Status).HasMaxLength(255);
+            entity.Property(e => e.Subject).HasMaxLength(1000);
             entity.Property(e => e.Title).HasMaxLength(255);
-
-            entity.HasOne(d => d.EducationLevel).WithMany(p => p.Classes)
-                .HasForeignKey(d => d.EducationLevelId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("FK__Class__Education__09A971A2");
-
-            entity.HasOne(d => d.Subject).WithMany(p => p.Classes)
-                .HasForeignKey(d => d.SubjectId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("FK__Class__SubjectId__08B54D69");
 
             entity.HasOne(d => d.Tutor).WithMany(p => p.Classes)
                 .HasForeignKey(d => d.TutorId)
@@ -136,6 +132,10 @@ public partial class TpeduContext : DbContext
         modelBuilder.Entity<ClassAssign>(entity =>
         {
             entity.ToTable("ClassAssign");
+
+            entity.HasIndex(e => e.ClassId, "IX_ClassAssign_ClassId");
+
+            entity.HasIndex(e => e.StudentId, "IX_ClassAssign_StudentId");
 
             entity.Property(e => e.ApprovalStatus)
               .HasMaxLength(50)
@@ -164,18 +164,13 @@ public partial class TpeduContext : DbContext
         {
             entity.ToTable("ClassSchedule");
 
-            entity.Property(e => e.ClassId).HasMaxLength(450);
-            entity.Property(e => e.DayOfWeek).HasMaxLength(50);
-            entity.Property(e => e.Session).HasMaxLength(50);
-            entity.Property(e => e.Slot).HasMaxLength(50);
-            entity.Property(e => e.StartTime).HasMaxLength(20);
-            entity.Property(e => e.EndTime).HasMaxLength(20);
-            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
-            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(getdate())");
+            entity.HasIndex(e => e.ClassId, "IX_ClassSchedule_ClassID");
+
+            entity.Property(e => e.ClassId).HasColumnName("ClassID");
 
             entity.HasOne(d => d.Class).WithMany(p => p.ClassSchedules)
                 .HasForeignKey(d => d.ClassId)
-                .OnDelete(DeleteBehavior.Cascade)
+                .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_ClassSchedule_Class");
         });
 
@@ -185,48 +180,33 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("ClassRequest");
 
+            entity.HasIndex(e => e.StudentId, "IX_ClassRequest_StudentId");
+
+            entity.HasIndex(e => e.TutorId, "IX_ClassRequest_TutorId");
+
             entity.Property(e => e.Budget).HasColumnType("decimal(18, 0)");
-            entity.Property(e => e.EducationLevelId).HasMaxLength(450);
+            entity.Property(e => e.EducationLevel).HasMaxLength(450);
             entity.Property(e => e.Status).HasMaxLength(255);
-            entity.Property(e => e.StudentId).HasMaxLength(450);
-            entity.Property(e => e.SubjectId).HasMaxLength(450);
-            entity.Property(e => e.TutorId).HasMaxLength(450);
+            entity.Property(e => e.Subject).HasMaxLength(1000);
 
             entity.HasOne(d => d.Student).WithMany(p => p.ClassRequests)
                 .HasForeignKey(d => d.StudentId)
                 .HasConstraintName("FK__ClassRequ__Stude__0A9D95DB");
 
-            entity.HasOne(d => d.Subject).WithMany(p => p.ClassRequests)
-                .HasForeignKey(d => d.SubjectId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("FK__ClassRequ__Subje__0C85DE4D");
-
             entity.HasOne(d => d.Tutor).WithMany(p => p.ClassRequests)
                 .HasForeignKey(d => d.TutorId)
                 .HasConstraintName("FK__ClassRequ__Tutor__0B91BA14");
-            entity.HasOne(d => d.EducationLevel).WithMany(p => p.ClassRequests)
-                .HasForeignKey(d => d.EducationLevelId)
-                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ClassRequestSchedule>(entity =>
         {
             entity.ToTable("ClassRequestSchedule");
 
-            entity.Property(e => e.ClassRequestId).HasMaxLength(450);
+            entity.HasIndex(e => e.ClassRequestId, "IX_ClassRequestSchedule_ClassRequestId");
 
             entity.HasOne(d => d.ClassRequest).WithMany(p => p.ClassRequestSchedules)
                 .HasForeignKey(d => d.ClassRequestId)
                 .HasConstraintName("FK_ClassRequestSchedule_ClassRequest");
-        });
-
-        modelBuilder.Entity<EducationLevel>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PK__Educatio__6F6237CDB26778B5");
-
-            entity.ToTable("EducationLevel");
-
-            entity.Property(e => e.LevelName).HasMaxLength(450);
         });
 
         modelBuilder.Entity<Feedback>(entity =>
@@ -234,6 +214,12 @@ public partial class TpeduContext : DbContext
             entity.HasKey(e => e.Id).HasName("PK__Feedback__6A4BEDD6F1A4F2BB");
 
             entity.ToTable("Feedback");
+
+            entity.HasIndex(e => e.FromUserId, "IX_Feedback_FromUserId");
+
+            entity.HasIndex(e => e.LessonId, "IX_Feedback_LessonId");
+
+            entity.HasIndex(e => e.ToUserId, "IX_Feedback_ToUserId");
 
             entity.Property(e => e.Comment).HasMaxLength(1000);
 
@@ -256,6 +242,8 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("LearningMaterial");
 
+            entity.HasIndex(e => e.ClassId, "IX_LearningMaterial_ClassId");
+
             entity.Property(e => e.FileUrl).HasMaxLength(500);
             entity.Property(e => e.Title).HasMaxLength(1000);
             entity.Property(e => e.Type).HasMaxLength(500);
@@ -269,7 +257,8 @@ public partial class TpeduContext : DbContext
         {
             entity.ToTable("Lesson");
 
-            entity.Property(e => e.ClassId).HasMaxLength(450);
+            entity.HasIndex(e => e.ClassId, "IX_Lesson_ClassId");
+
             entity.Property(e => e.Status).HasMaxLength(500);
             entity.Property(e => e.Title).HasMaxLength(1000);
 
@@ -281,6 +270,12 @@ public partial class TpeduContext : DbContext
         modelBuilder.Entity<Media>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__Media__B2C2B5CF88789472");
+
+            entity.HasIndex(e => e.LessonId, "IX_Media_LessonId");
+
+            entity.HasIndex(e => e.OwnerUserId, "IX_Media_OwnerUserId");
+
+            entity.HasIndex(e => e.TutorProfileId, "IX_Media_TutorProfileId");
 
             entity.Property(e => e.FileUrl).HasMaxLength(1024);
             entity.Property(e => e.FileName).IsRequired().HasMaxLength(1000);
@@ -312,6 +307,10 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("Message");
 
+            entity.HasIndex(e => e.ReceiverId, "IX_Message_ReceiverId");
+
+            entity.HasIndex(e => e.SenderId, "IX_Message_SenderId");
+
             entity.Property(e => e.Content).HasMaxLength(1000);
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.Status).HasMaxLength(255);
@@ -331,6 +330,8 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("Notification");
 
+            entity.HasIndex(e => e.UserId, "IX_Notification_UserId");
+
             entity.Property(e => e.Message).HasMaxLength(1000);
             entity.Property(e => e.Status).HasMaxLength(255);
             entity.Property(e => e.Title).HasMaxLength(1000);
@@ -346,6 +347,10 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("ParentProfile");
 
+            entity.HasIndex(e => e.LinkedStudentId, "IX_ParentProfile_LinkedStudentId");
+
+            entity.HasIndex(e => e.UserId, "IX_ParentProfile_UserId");
+
             entity.Property(e => e.Relationship).HasMaxLength(500);
 
             entity.HasOne(d => d.LinkedStudent).WithMany(p => p.ParentProfiles)
@@ -357,25 +362,17 @@ public partial class TpeduContext : DbContext
                 .HasConstraintName("FK__ParentPro__UserI__04E4BC85");
         });
 
-        modelBuilder.Entity<RecurringSchedule>(entity =>
-        {
-            entity.ToTable("RecurringSchedule");
-
-            entity.Property(e => e.ClassId)
-                .HasMaxLength(450)
-                .HasColumnName("ClassID");
-
-            entity.HasOne(d => d.Class).WithMany(p => p.RecurringSchedules)
-                .HasForeignKey(d => d.ClassId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("FK_RecurringSchedule_Class");
-        });
-
         modelBuilder.Entity<Report>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__Report__D5BD48055AA94599");
 
             entity.ToTable("Report");
+
+            entity.HasIndex(e => e.ReporterId, "IX_Report_ReporterId");
+
+            entity.HasIndex(e => e.TargetLessonId, "IX_Report_TargetLessonId");
+
+            entity.HasIndex(e => e.TargetUserId, "IX_Report_TargetUserId");
 
             entity.Property(e => e.Description).HasMaxLength(1000);
             entity.Property(e => e.Status).HasMaxLength(255);
@@ -405,6 +402,10 @@ public partial class TpeduContext : DbContext
         modelBuilder.Entity<ScheduleEntry>(entity =>
         {
             entity.ToTable("ScheduleEntry");
+
+            entity.HasIndex(e => e.BlockId, "IX_ScheduleEntry_BlockID");
+
+            entity.HasIndex(e => e.LessonId, "IX_ScheduleEntry_LessonID");
 
             entity.HasIndex(e => new { e.TutorId, e.StartTime }, "UQ_ScheduleEntry_Tutor_StartTime").IsUnique();
 
@@ -437,25 +438,14 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("StudentProfile");
 
-            entity.Property(e => e.PreferredSubjects).HasMaxLength(1000);
+            entity.HasIndex(e => e.UserId, "IX_StudentProfile_UserId");
 
-            entity.HasOne(d => d.EducationLevel).WithMany(p => p.StudentProfiles)
-                .HasForeignKey(d => d.EducationLevelId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("FK__StudentPr__Educa__03F0984C");
+            entity.Property(e => e.EducationLevel).HasMaxLength(450);
+            entity.Property(e => e.PreferredSubjects).HasMaxLength(1000);
 
             entity.HasOne(d => d.User).WithMany(p => p.StudentProfiles)
                 .HasForeignKey(d => d.UserId)
                 .HasConstraintName("FK__StudentPr__UserI__02FC7413");
-        });
-
-        modelBuilder.Entity<Subject>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PK__Subject__AC1BA3A8ED7AD384");
-
-            entity.ToTable("Subject");
-
-            entity.Property(e => e.SubjectName).HasMaxLength(1000);
         });
 
         modelBuilder.Entity<Transaction>(entity =>
@@ -463,6 +453,8 @@ public partial class TpeduContext : DbContext
             entity.HasKey(e => e.Id).HasName("PK__Transact__55433A6BD42E289E");
 
             entity.ToTable("Transaction");
+
+            entity.HasIndex(e => e.WalletId, "IX_Transaction_WalletId");
 
             entity.Property(e => e.Amount).HasColumnType("decimal(18, 0)");
             entity.Property(e => e.Status).HasMaxLength(500);
@@ -473,11 +465,37 @@ public partial class TpeduContext : DbContext
                 .HasConstraintName("FK__Transacti__Walle__1CBC4616");
         });
 
+        modelBuilder.Entity<TutorApplication>(entity =>
+        {
+            entity.HasKey(e => e.ApplicationId).HasName("PK__TutorApp__C93A4C990407478F");
+
+            entity.ToTable("TutorApplication");
+
+            entity.Property(e => e.AppliedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.ClassRequestId).HasMaxLength(450);
+            entity.Property(e => e.Status)
+                .HasMaxLength(50)
+                .HasDefaultValue("Pending");
+            entity.Property(e => e.TutorId).HasMaxLength(450);
+
+            entity.HasOne(d => d.ClassRequest).WithMany(p => p.TutorApplications)
+                .HasForeignKey(d => d.ClassRequestId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Application_Request");
+
+            entity.HasOne(d => d.Tutor).WithMany(p => p.TutorApplications)
+                .HasForeignKey(d => d.TutorId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Application_Tutor");
+        });
+
         modelBuilder.Entity<TutorProfile>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__TutorPro__77C70FE2F53C4D03");
 
             entity.ToTable("TutorProfile");
+
+            entity.HasIndex(e => e.UserId, "IX_TutorProfile_UserId");
 
             entity.Property(e => e.Bio).HasMaxLength(1000);
             entity.Property(e => e.ExperienceDetails).HasMaxLength(1000);
@@ -495,7 +513,11 @@ public partial class TpeduContext : DbContext
 
             entity.ToTable("User");
 
-            entity.HasIndex(e => e.Email, "UQ__User__A9D105343AB23C97").IsUnique();
+            entity.HasIndex(e => e.RoleId, "IX_User_RoleId");
+
+            entity.HasIndex(e => e.Email, "UQ__User__A9D105343AB23C97")
+                .IsUnique()
+                .HasFilter("([Email] IS NOT NULL)");
 
             entity.Property(e => e.Address).HasMaxLength(1000);
             entity.Property(e => e.Email).HasMaxLength(255);
@@ -516,6 +538,8 @@ public partial class TpeduContext : DbContext
             entity.HasKey(e => e.Id).HasName("PK__Wallet__84D4F90EC6481D7E");
 
             entity.ToTable("Wallet");
+
+            entity.HasIndex(e => e.UserId, "IX_Wallet_UserId");
 
             entity.Property(e => e.Balance).HasColumnType("decimal(18, 0)");
 

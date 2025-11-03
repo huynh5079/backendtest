@@ -82,15 +82,15 @@ namespace BusinessLayer.Service
 
             // Lấy tên bậc học (ưu tiên navigation)
             string? eduName = null;
-            if (sp?.EducationLevelId != null)
-            {
-                eduName = sp.EducationLevel?.LevelName;
-                if (eduName == null)
-                {
-                    var edu = await _uow.EducationLevels.GetByIdAsync(sp.EducationLevelId);
-                    eduName = edu?.LevelName;
-                }
-            }
+            //if (sp?.EducationLevelId != null)
+            //{
+            //    eduName = sp.EducationLevel?.LevelName;
+            //    if (eduName == null)
+            //    {
+            //        var edu = await _uow.EducationLevels.GetByIdAsync(sp.EducationLevelId);
+            //        eduName = edu?.LevelName;
+            //    }
+            //}
 
             // Identity documents (nếu có)
             var idDocs = await _uow.Media.GetByOwnerAndContextAsync(userId, UploadContext.IdentityDocument);
@@ -122,7 +122,7 @@ namespace BusinessLayer.Service
                 BannedUntil = u.BannedUntil,
                 BannedReason = u.BannedReason,
 
-                EducationLevelId = sp?.EducationLevelId,
+                //EducationLevelId = sp?.EducationLevelId,
                 EducationLevelName = eduName,
                 PreferredSubjects = sp?.PreferredSubjects,
 
