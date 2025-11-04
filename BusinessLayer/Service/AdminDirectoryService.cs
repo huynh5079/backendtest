@@ -135,7 +135,8 @@ namespace BusinessLayer.Service
             var u = await _uow.Users.GetDetailByIdAsync(userId);
             if (u == null || u.RoleName != "Parent") return null;
 
-            var (parent, linkedStu, linkedStuUser) = await _uow.ParentProfiles.GetWithLinkedStudentAsync(userId);
+            // Lấy tất cả con của parent
+            var children = await _uow.ParentProfiles.GetChildrenAllAsync(userId);
 
             // Identity documents (nếu có)
             var idDocs = await _uow.Media.GetByOwnerAndContextAsync(userId, UploadContext.IdentityDocument);
@@ -148,7 +149,7 @@ namespace BusinessLayer.Service
                 FileSize = m.FileSize
             }).ToList();
 
-            return new AdminParentDetailDto
+            var dto = new AdminParentDetailDto
             {
                 ParentId = u.Id,
                 Username = u.UserName,
@@ -167,13 +168,23 @@ namespace BusinessLayer.Service
                 BannedUntil = u.BannedUntil,
                 BannedReason = u.BannedReason,
 
-                Relationship = parent?.Relationship,
-                LinkedStudentId = linkedStu?.Id,
-                LinkedStudentUsername = linkedStuUser?.UserName,
-                LinkedStudentEmail = linkedStuUser?.Email,
+                // ✅ map mảng Children
+                Children = children.Select(x => new AdminChildBriefDto
+                {
+                    StudentId = x.stu.Id,
+                    StudentUserId = x.childUser.Id,
+                    Username = x.childUser.UserName,
+                    Email = x.childUser.Email!,
+                    AvatarUrl = x.childUser.AvatarUrl,
+                    CreateDate = x.stu.CreatedAt,
+                    Relationship = x.link.Relationship,
+                    EducationLevel = x.stu.EducationLevel      // chuỗi
+                }).ToList(),
 
                 IdentityDocuments = idDocDtos
             };
+
+            return dto;
         }
     }
 }

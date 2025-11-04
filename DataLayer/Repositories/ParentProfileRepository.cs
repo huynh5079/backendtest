@@ -52,5 +52,18 @@ namespace DataLayer.Repositories
             var data = items.Select(x => (x.p, x.s, x.u)).ToList();
             return new PaginationResult<(ParentProfile, StudentProfile, User)>(data, total, page, pageSize);
         }
+
+        public async Task<IReadOnlyList<(ParentProfile link, StudentProfile stu, User childUser)>> GetChildrenAllAsync(string parentUserId)
+        {
+            var q = _dbSet.Where(p => p.UserId == parentUserId)
+                          .Join(_context.StudentProfiles.Include(s => s.User),
+                                p => p.LinkedStudentId,
+                                s => s.Id,
+                                (p, s) => new { p, s, u = s.User! })
+                          .OrderByDescending(x => x.s.CreatedAt);
+
+            var rows = await q.ToListAsync();
+            return rows.Select(x => (x.p, x.s, x.u)).ToList();
+        }
     }
 }
