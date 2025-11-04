@@ -65,6 +65,18 @@ namespace BusinessLayer.DTOs.Admin.Directory
             public List<MediaItemDto> IdentityDocuments { get; set; } = new();
         }
 
+        public class AdminChildBriefDto
+        {
+            public string StudentId { get; set; } = default!;
+            public string StudentUserId { get; set; } = default!;
+            public string? Username { get; set; }
+            public string Email { get; set; } = default!;
+            public string? AvatarUrl { get; set; }
+            public DateTime CreateDate { get; set; }
+
+            public string? Relationship { get; set; }      // từ ParentProfile.Relationship
+            public string? EducationLevel { get; set; }    // chuỗi (VD: "Tiểu học")
+        }
 
         public class AdminParentDetailDto
         {
@@ -84,15 +96,7 @@ namespace BusinessLayer.DTOs.Admin.Directory
             public DateTime? BannedAt { get; set; }
             public DateTime? BannedUntil { get; set; }
             public string? BannedReason { get; set; }
-
-            // Parent profile
-            public string? Relationship { get; set; }
-
-            // Linked student info (nếu có)
-            public string? LinkedStudentId { get; set; }
-            public string? LinkedStudentUsername { get; set; }
-            public string? LinkedStudentEmail { get; set; }
-
+            public List<AdminChildBriefDto> Children { get; set; } = new();
             // Media: giấy tờ định danh (nếu có)
             public List<MediaItemDto> IdentityDocuments { get; set; } = new();
         }

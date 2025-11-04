@@ -59,9 +59,10 @@ namespace BusinessLayer.Service
             if (u.RoleName != nameof(RoleEnum.Parent))
                 throw new InvalidOperationException("user không phải Parent");
 
-            var (parent, linkedStu, linkedStuUser) = await _uow.ParentProfiles.GetWithLinkedStudentAsync(userId);
+            // ✅ Lấy toàn bộ con của parent
+            var children = await _uow.ParentProfiles.GetChildrenAllAsync(userId);
 
-            return new ParentProfileDto
+            var dto = new ParentProfileDto
             {
                 Username = u.UserName,
                 Email = u.Email,
@@ -71,10 +72,21 @@ namespace BusinessLayer.Service
                 DateOfBirth = u.DateOfBirth,
                 AvatarUrl = u.AvatarUrl,
 
-                /*Relationship = parent?.Relationship,
-                LinkedStudentId = linkedStu?.Id,
-                LinkedStudentUsername = linkedStuUser?.UserName*/
+                // ✅ Map mảng children
+                Children = children.Select(x => new ParentChildBriefDto
+                {
+                    StudentId = x.stu.Id,
+                    StudentUserId = x.childUser.Id,
+                    Username = x.childUser.UserName,
+                    Email = x.childUser.Email!,
+                    AvatarUrl = x.childUser.AvatarUrl,
+                    CreateDate = x.stu.CreatedAt,
+                    Relationship = x.link.Relationship,
+                    EducationLevel = x.stu.EducationLevel   // lưu dạng chuỗi
+                }).ToList()
             };
+
+            return dto;
         }
 
         public async Task<TutorProfileDto> GetTutorProfileAsync(string userId)

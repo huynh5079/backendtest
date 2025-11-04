@@ -25,12 +25,22 @@ namespace BusinessLayer.DTOs.Profile
         public string? PreferredSubjects { get; set; }
     }
 
+    public class ParentChildBriefDto
+    {
+        public string StudentId { get; set; } = default!;
+        public string StudentUserId { get; set; } = default!;
+        public string? Username { get; set; }
+        public string Email { get; set; } = default!;
+        public string? AvatarUrl { get; set; }
+        public DateTime CreateDate { get; set; }
+
+        public string? Relationship { get; set; }
+        public string? EducationLevel { get; set; }
+    }
+
     public class ParentProfileDto : UserBasicDto
     {
-        /*public string? Relationship { get; set; }
-        // thông tin con đang liên kết (nếu có)
-        public string? LinkedStudentId { get; set; }
-        public string? LinkedStudentUsername { get; set; }*/
+        public List<ParentChildBriefDto> Children { get; set; } = new();
     }
 
     public class TutorProfileDto : UserBasicDto

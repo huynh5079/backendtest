@@ -15,5 +15,6 @@ namespace DataLayer.Repositories.Abstraction
         Task<ParentProfile?> GetLinkAsync(string parentUserId, string studentId);
         Task<bool> ExistsLinkAsync(string parentUserId, string studentId);
         Task<PaginationResult<(ParentProfile link, StudentProfile stu, User childUser)>> GetChildrenPagedAsync(string parentUserId, int page, int pageSize);
+        Task<IReadOnlyList<(ParentProfile link, StudentProfile stu, User childUser)>> GetChildrenAllAsync(string parentUserId);
     }
 }
