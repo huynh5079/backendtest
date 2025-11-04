@@ -79,10 +79,8 @@ builder.Services.AddScoped<IAdminDirectoryService, AdminDirectoryService>();
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
 builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
 builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
-//builder.Services.AddScoped<ISubjectService, SubjectService>();
-//builder.Services.AddScoped<IEducationLevelService, EducationLevelService>();
 builder.Services.AddScoped<IPublicTutorService, PublicTutorService>();
-//builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
+builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
 
 // NEW: giữ cả hai phía khi merge
 builder.Services.AddScoped<IClassService, ClassService>();

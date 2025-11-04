@@ -33,8 +33,6 @@ namespace DataLayer.Repositories
                           IParentProfileRepository parentProfiles,
                           ITutorProfileRepository tutorProfiles,
                           IMediaRepository media,
-                          //IEducationLevelRepository educationLevels,
-                          //ISubjectRepository subjects,
                           IClassRepository classes,
                           IClassScheduleRepository classSchedules)
         {
@@ -45,8 +43,6 @@ namespace DataLayer.Repositories
             ParentProfiles = parentProfiles;
             TutorProfiles = tutorProfiles;
             Media = media;
-            //EducationLevels = educationLevels;
-            //Subjects = subjects;
             Classes = classes;
             ClassSchedules = classSchedules;
         }

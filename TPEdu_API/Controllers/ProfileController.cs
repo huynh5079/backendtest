@@ -18,16 +18,34 @@ namespace TPEdu_API.Controllers
 
         public ProfileController(IProfileService svc) => _svc = svc;
 
-        [HttpGet]
-        public async Task<IActionResult> GetMine()
+        [HttpGet("student")]
+        [Authorize(Roles = "Student")]
+        public async Task<IActionResult> GetStudent()
         {
-            var uid = User.RequireUserId(); // nếu thiếu => 401 do middleware map
-            var dto = await _svc.GetMyProfileAsync(uid);
-            if (dto == null) throw new KeyNotFoundException("không tìm thấy hồ sơ");
-            return Ok(ApiResponse<object>.Ok(dto, "xem thông tin thành công"));
+            var uid = User.RequireUserId();
+            var dto = await _svc.GetStudentProfileAsync(uid);
+            return Ok(ApiResponse<object>.Ok(dto, "xem hồ sơ học sinh thành công"));
         }
 
-        [HttpPut("student")]
+        [HttpGet("parent")]
+        [Authorize(Roles = "Parent")]
+        public async Task<IActionResult> GetParent()
+        {
+            var uid = User.RequireUserId();
+            var dto = await _svc.GetParentProfileAsync(uid);
+            return Ok(ApiResponse<object>.Ok(dto, "xem hồ sơ phụ huynh thành công"));
+        }
+
+        [HttpGet("tutor")]
+        [Authorize(Roles = "Tutor")]
+        public async Task<IActionResult> GetTutor()
+        {
+            var uid = User.RequireUserId();
+            var dto = await _svc.GetTutorProfileAsync(uid);
+            return Ok(ApiResponse<object>.Ok(dto, "xem hồ sơ gia sư thành công"));
+        }
+
+        [HttpPut("update/student")]
         public async Task<IActionResult> UpdateStudent([FromBody] UpdateStudentProfileRequest req)
         {
             if (!ModelState.IsValid)
@@ -38,7 +56,7 @@ namespace TPEdu_API.Controllers
             return Ok(ApiResponse<object>.Ok(new { }, "cập nhật thành công"));
         }
 
-        [HttpPut("parent")]
+        [HttpPut("update/parent")]
         public async Task<IActionResult> UpdateParent([FromBody] UpdateParentProfileRequest req)
         {
             if (!ModelState.IsValid)
@@ -49,7 +67,7 @@ namespace TPEdu_API.Controllers
             return Ok(ApiResponse<object>.Ok(new { }, "cập nhật thành công"));
         }
 
-        [HttpPut("tutor")]
+        [HttpPut("update/tutor")]
         [Consumes("multipart/form-data")]
         [RequestSizeLimit(200_000_000)]
         public async Task<IActionResult> UpdateTutor([FromForm] UpdateTutorProfileRequest req, CancellationToken ct)

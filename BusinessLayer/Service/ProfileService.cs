@@ -28,26 +28,101 @@ namespace BusinessLayer.Service
             _media = media;
         }
 
-        public async Task<MyProfileDto> GetMyProfileAsync(string userId)
+        public async Task<StudentProfileDto> GetStudentProfileAsync(string userId)
         {
-            var user = await _uow.Users.FindWithRoleByIdAsync(userId)
-                       ?? throw new InvalidOperationException("User không tồn tại");
+            var u = await _uow.Users.GetByIdAsync(userId)
+                    ?? throw new KeyNotFoundException("không tìm thấy user");
+            if (u.RoleName != nameof(RoleEnum.Student))
+                throw new InvalidOperationException("user không phải Student");
 
-            var res = new MyProfileDto
+            var sp = await _uow.StudentProfiles.GetByUserIdAsync(userId);
+            // sp có thể null nếu chưa provision – vẫn trả user basic
+            return new StudentProfileDto
             {
-                Username = user.UserName,
-                Email = user.Email,
-                Phone = user.Phone,
-                Gender = user.Gender?.ToString().ToLowerInvariant(),
-                DateOfBirth = user.DateOfBirth?.ToString("dd-MM-yyyy"),
-                Address = user.Address,
-                Role = user.RoleName,
-                AvatarUrl = user.AvatarUrl
+                Username = u.UserName,
+                Email = u.Email,
+                Phone = u.Phone,
+                Gender = u.Gender?.ToString().ToLowerInvariant(),
+                Address = u.Address,
+                DateOfBirth = u.DateOfBirth,
+                AvatarUrl = u.AvatarUrl,
+
+                EducationLevel = sp?.EducationLevel,
+                PreferredSubjects = sp?.PreferredSubjects
+            };
+        }
+
+        public async Task<ParentProfileDto> GetParentProfileAsync(string userId)
+        {
+            var u = await _uow.Users.GetByIdAsync(userId)
+                    ?? throw new KeyNotFoundException("không tìm thấy user");
+            if (u.RoleName != nameof(RoleEnum.Parent))
+                throw new InvalidOperationException("user không phải Parent");
+
+            var (parent, linkedStu, linkedStuUser) = await _uow.ParentProfiles.GetWithLinkedStudentAsync(userId);
+
+            return new ParentProfileDto
+            {
+                Username = u.UserName,
+                Email = u.Email,
+                Phone = u.Phone,
+                Gender = u.Gender?.ToString().ToLowerInvariant(),
+                Address = u.Address,
+                DateOfBirth = u.DateOfBirth,
+                AvatarUrl = u.AvatarUrl,
+
+                /*Relationship = parent?.Relationship,
+                LinkedStudentId = linkedStu?.Id,
+                LinkedStudentUsername = linkedStuUser?.UserName*/
+            };
+        }
+
+        public async Task<TutorProfileDto> GetTutorProfileAsync(string userId)
+        {
+            var u = await _uow.Users.GetByIdAsync(userId)
+                    ?? throw new KeyNotFoundException("không tìm thấy user");
+            if (u.RoleName != nameof(RoleEnum.Tutor))
+                throw new InvalidOperationException("user không phải Tutor");
+
+            var tp = await _uow.TutorProfiles.GetByUserIdAsync(userId);
+
+            var dto = new TutorProfileDto
+            {
+                Username = u.UserName,
+                Email = u.Email,
+                Phone = u.Phone,
+                Gender = u.Gender?.ToString().ToLowerInvariant(),
+                Address = u.Address,
+                DateOfBirth = u.DateOfBirth,
+                AvatarUrl = u.AvatarUrl,
+
+                Bio = tp?.Bio,
+                EducationLevel = tp?.EducationLevel,
+                University = tp?.University,
+                Major = tp?.Major,
+                TeachingExperienceYears = tp?.TeachingExperienceYears,
+                TeachingSubjects = tp?.TeachingSubjects,
+                TeachingLevel = tp?.TeachingLevel,
+                SpecialSkills = tp?.SpecialSkills,
+                Rating = tp?.Rating
             };
 
-            // Media
-            var medias = await _uow.Media.GetByOwnerAsync(userId);
-            res.IdentityDocuments = medias
+            // Media (nếu cần)
+            if (tp != null)
+            {
+                var certs = await _uow.Media.GetCertificatesByTutorProfileAsync(tp.Id!);
+                dto.Certificates = certs.Select(m => new MediaItemDto
+                {
+                    Id = m.Id,
+                    Url = m.FileUrl,
+                    FileName = m.FileName,
+                    ContentType = m.MediaType,
+                    FileSize = m.FileSize
+                }).ToList();
+            }
+
+            var identityDocs = await _uow.Media.GetByOwnerAsync(userId);
+            dto.IdentityDocuments = identityDocs
                 .Where(m => m.Context == UploadContext.IdentityDocument)
                 .Select(m => new MediaItemDto
                 {
@@ -58,52 +133,7 @@ namespace BusinessLayer.Service
                     FileSize = m.FileSize
                 }).ToList();
 
-            // Role-specific
-            if (user.RoleName == nameof(RoleEnum.Student))
-            {
-                var sp = await _uow.StudentProfiles.GetByUserIdAsync(userId);
-                if (sp != null)
-                {
-                    //res.StudentEducationLevel = sp.EducationLevelId;
-                    res.StudentPreferredSubjects = sp.PreferredSubjects;
-                }
-            }
-            else if (user.RoleName == nameof(RoleEnum.Parent))
-            {
-                var (parent, linkedStu, linkedStuUser) = await _uow.ParentProfiles.GetWithLinkedStudentAsync(userId);
-                if (parent != null)
-                {
-                    res.ParentRelationship = parent.Relationship;
-                    res.LinkedStudentUsername = linkedStuUser?.UserName;
-                }
-            }
-            else if (user.RoleName == nameof(RoleEnum.Tutor))
-            {
-                var tp = await _uow.TutorProfiles.GetByUserIdAsync(userId);
-                if (tp != null)
-                {
-                    res.TutorBio = tp.Bio;
-                    res.TutorEducationLevel = tp.EducationLevel;
-                    res.TutorUniversity = tp.University;
-                    res.TutorMajor = tp.Major;
-                    res.TutorExperienceYears = tp.TeachingExperienceYears;
-                    res.TutorTeachingSubjects = tp.TeachingSubjects;
-                    res.TutorTeachingLevel = tp.TeachingLevel;
-                    res.TutorSpecialSkills = tp.SpecialSkills;
-
-                    var certs = await _uow.Media.GetCertificatesByTutorProfileAsync(tp.Id!);
-                    res.Certificates = certs.Select(m => new MediaItemDto
-                    {
-                        Id = m.Id,
-                        Url = m.FileUrl,
-                        FileName = m.FileName,
-                        ContentType = m.MediaType,
-                        FileSize = m.FileSize
-                    }).ToList();
-                }
-            }
-
-            return res;
+            return dto;
         }
 
         public async Task UpdateStudentAsync(string userId, UpdateStudentProfileRequest dto)

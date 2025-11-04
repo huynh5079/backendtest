@@ -8,20 +8,19 @@ namespace BusinessLayer.DTOs.Admin.Parent
 {
     public class CreateChildRequest
     {
-        public string? Username { get; set; }         // Tên hiển thị cho con
+        public string? Username { get; set; }
         public string? Email { get; set; }            // optional
         public string? Phone { get; set; }            // optional
         public string? Address { get; set; }          // optional
-        public string? EducationLevelId { get; set; } // optional
-        public string? PreferredSubjects { get; set; }// optional
-        public string? Relationship { get; set; }     // "Con"
-        public string? InitialPassword { get; set; }  // optional: nếu không, auto-gen
+        public string? EducationLevel { get; set; }   // ✅ đổi: lưu chuỗi trực tiếp
+        public string? PreferredSubjects { get; set; }// optional (chuỗi)
+        public string? Relationship { get; set; }     // "Con" | "Cha/Con"...
+        public string? InitialPassword { get; set; }  // optional
     }
 
     public class LinkExistingChildRequest
     {
-        // public string? StudentUserId { get; set; } // Ưu tiên link theo Id
-        public string? StudentEmail { get; set; }  // hoặc theo Email
+        public string? StudentEmail { get; set; }
         public string? Relationship { get; set; }
     }
 
@@ -30,8 +29,8 @@ namespace BusinessLayer.DTOs.Admin.Parent
         public string? Username { get; set; }
         public string? Phone { get; set; }
         public string? Address { get; set; }
-        public string? EducationLevelId { get; set; }
-        public string? PreferredSubjects { get; set; }
+        public string? EducationLevel { get; set; }   // ✅ đổi
+        public string? PreferredSubjects { get; set; }// ✅ vẫn là chuỗi
     }
 
     public class ChildListItemDto
@@ -43,8 +42,7 @@ namespace BusinessLayer.DTOs.Admin.Parent
         public string? AvatarUrl { get; set; }
         public DateTime CreateDate { get; set; }
         public string? Relationship { get; set; }
-        public string? EducationLevelId { get; set; }
-        public string? EducationLevelName { get; set; }
+        public string? EducationLevel { get; set; }   // ✅ gọn còn một field
     }
 
     public class ChildDetailDto
@@ -59,8 +57,7 @@ namespace BusinessLayer.DTOs.Admin.Parent
         public string? Gender { get; set; }
         public DateOnly? DateOfBirth { get; set; }
 
-        public string? EducationLevelId { get; set; }
-        public string? EducationLevelName { get; set; }
+        public string? EducationLevel { get; set; }   // ✅ gọn còn một field
         public string? PreferredSubjects { get; set; }
 
         public string? Relationship { get; set; }

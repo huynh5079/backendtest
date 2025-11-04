@@ -17,8 +17,6 @@ namespace DataLayer.Repositories.Abstraction
         IParentProfileRepository ParentProfiles { get; }
         ITutorProfileRepository TutorProfiles { get; }
         IMediaRepository Media { get; }
-        //IEducationLevelRepository EducationLevels { get; }
-        //ISubjectRepository Subjects { get; }
         IClassRepository Classes { get; }
         IClassScheduleRepository ClassSchedules { get; }
 
