@@ -12,18 +12,25 @@ namespace DataLayer.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
-                name: "EducationLevel",
+                name: "Escrow",
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
-                    LevelName = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
+                    ClassId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
+                    PayerUserId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
+                    TutorUserId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
+                    GrossAmount = table.Column<decimal>(type: "decimal(18,2)", nullable: false),
+                    CommissionRate = table.Column<decimal>(type: "decimal(5,2)", nullable: false),
+                    Status = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
+                    ReleasedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    RefundedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK__Educatio__6F6237CDB26778B5", x => x.Id);
+                    table.PrimaryKey("PK__Escrow__Id", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -39,21 +46,6 @@ namespace DataLayer.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK__Role__8AFACE1A59C340B0", x => x.Id);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "Subject",
-                columns: table => new
-                {
-                    Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
-                    SubjectName = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK__Subject__AC1BA3A8ED7AD384", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -74,7 +66,8 @@ namespace DataLayer.Migrations
                     BannedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     BannedUntil = table.Column<DateTime>(type: "datetime2", nullable: true),
                     BannedReason = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    Gender = table.Column<int>(type: "int", nullable: true),
+                    Gender = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: true),
+                    DateOfBirth = table.Column<DateOnly>(type: "date", nullable: true),
                     Address = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -98,7 +91,7 @@ namespace DataLayer.Migrations
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     SenderId = table.Column<string>(type: "nvarchar(450)", nullable: true),
                     ReceiverId = table.Column<string>(type: "nvarchar(450)", nullable: true),
-                    Content = table.Column<string>(type: "text", nullable: true),
+                    Content = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime", nullable: true),
                     Status = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -125,8 +118,8 @@ namespace DataLayer.Migrations
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     UserId = table.Column<string>(type: "nvarchar(450)", nullable: true),
-                    Title = table.Column<string>(type: "text", nullable: true),
-                    Message = table.Column<string>(type: "text", nullable: true),
+                    Title = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
+                    Message = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     Status = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -148,8 +141,8 @@ namespace DataLayer.Migrations
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     UserId = table.Column<string>(type: "nvarchar(450)", nullable: true),
-                    EducationLevelId = table.Column<string>(type: "nvarchar(450)", nullable: true),
                     PreferredSubjects = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
+                    EducationLevel = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
@@ -157,11 +150,6 @@ namespace DataLayer.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK__StudentP__32C52B9926DD24AA", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK__StudentPr__Educa__03F0984C",
-                        column: x => x.EducationLevelId,
-                        principalTable: "EducationLevel",
-                        principalColumn: "Id");
                     table.ForeignKey(
                         name: "FK__StudentPr__UserI__02FC7413",
                         column: x => x.UserId,
@@ -175,14 +163,14 @@ namespace DataLayer.Migrations
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     UserId = table.Column<string>(type: "nvarchar(450)", nullable: true),
-                    Bio = table.Column<string>(type: "text", nullable: true),
+                    Bio = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     Rating = table.Column<double>(type: "float", nullable: true),
                     ApprovedByAdmin = table.Column<bool>(type: "bit", nullable: true),
                     EducationLevel = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     University = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     Major = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     TeachingExperienceYears = table.Column<int>(type: "int", nullable: true),
-                    ExperienceDetails = table.Column<string>(type: "text", nullable: true),
+                    ExperienceDetails = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     TeachingSubjects = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     TeachingLevel = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     SpecialSkills = table.Column<string>(type: "nvarchar(max)", nullable: true),
@@ -209,16 +197,19 @@ namespace DataLayer.Migrations
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     UserId = table.Column<string>(type: "nvarchar(450)", nullable: true),
-                    Balance = table.Column<decimal>(type: "decimal(18,0)", nullable: true),
+                    Balance = table.Column<decimal>(type: "decimal(18,2)", nullable: false, defaultValue: 0m),
+                    Currency = table.Column<string>(type: "nvarchar(10)", maxLength: 10, nullable: false, defaultValue: "VND"),
+                    IsFrozen = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
+                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK__Wallet__84D4F90EC6481D7E", x => x.Id);
+                    table.PrimaryKey("PK__Wallet__84D4F90E", x => x.Id);
                     table.ForeignKey(
-                        name: "FK__Wallet__UserId__1BC821DD",
+                        name: "FK_Wallet_User",
                         column: x => x.UserId,
                         principalTable: "User",
                         principalColumn: "Id");
@@ -257,7 +248,7 @@ namespace DataLayer.Migrations
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     TutorID = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
-                    Title = table.Column<string>(type: "text", nullable: false),
+                    Title = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: false),
                     StartTime = table.Column<DateTime>(type: "datetime2", nullable: false),
                     EndTime = table.Column<DateTime>(type: "datetime2", nullable: false),
                     Notes = table.Column<string>(type: "nvarchar(max)", nullable: true),
@@ -283,12 +274,17 @@ namespace DataLayer.Migrations
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     TutorId = table.Column<string>(type: "nvarchar(450)", nullable: true),
                     Title = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true),
-                    SubjectId = table.Column<string>(type: "nvarchar(450)", nullable: true),
-                    EducationLevelId = table.Column<string>(type: "nvarchar(450)", nullable: true),
-                    Description = table.Column<string>(type: "text", nullable: true),
+                    Description = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     Price = table.Column<decimal>(type: "decimal(18,0)", nullable: true),
                     Status = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true),
-                    TotalSessions = table.Column<int>(type: "int", nullable: false),
+                    Location = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    CurrentStudentCount = table.Column<int>(type: "int", nullable: false),
+                    StudentLimit = table.Column<int>(type: "int", nullable: false),
+                    Mode = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    Subject = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
+                    EducationLevel = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
+                    ClassStartDate = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    OnlineStudyLink = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
@@ -296,16 +292,6 @@ namespace DataLayer.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK__Class__CB1927C08608731F", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK__Class__Education__09A971A2",
-                        column: x => x.EducationLevelId,
-                        principalTable: "EducationLevel",
-                        principalColumn: "Id");
-                    table.ForeignKey(
-                        name: "FK__Class__SubjectId__08B54D69",
-                        column: x => x.SubjectId,
-                        principalTable: "Subject",
-                        principalColumn: "Id");
                     table.ForeignKey(
                         name: "FK__Class__TutorId__07C12930",
                         column: x => x.TutorId,
@@ -318,14 +304,19 @@ namespace DataLayer.Migrations
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
-                    StudentId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
-                    TutorId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
-                    SubjectId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
-                    EducationLevelId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
+                    StudentId = table.Column<string>(type: "nvarchar(450)", nullable: true),
+                    TutorId = table.Column<string>(type: "nvarchar(450)", nullable: true),
                     Budget = table.Column<decimal>(type: "decimal(18,0)", nullable: true),
                     Status = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true),
                     Mode = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     ExpiryDate = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    Description = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    Location = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    SpecialRequirements = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    Subject = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
+                    EducationLevel = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
+                    ClassStartDate = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    OnlineStudyLink = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
@@ -334,19 +325,9 @@ namespace DataLayer.Migrations
                 {
                     table.PrimaryKey("PK__ClassReq__33A8517A858CC078", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_ClassRequest_EducationLevel_EducationLevelId",
-                        column: x => x.EducationLevelId,
-                        principalTable: "EducationLevel",
-                        principalColumn: "Id");
-                    table.ForeignKey(
                         name: "FK__ClassRequ__Stude__0A9D95DB",
                         column: x => x.StudentId,
                         principalTable: "StudentProfile",
-                        principalColumn: "Id");
-                    table.ForeignKey(
-                        name: "FK__ClassRequ__Subje__0C85DE4D",
-                        column: x => x.SubjectId,
-                        principalTable: "Subject",
                         principalColumn: "Id");
                     table.ForeignKey(
                         name: "FK__ClassRequ__Tutor__0B91BA14",
@@ -361,18 +342,20 @@ namespace DataLayer.Migrations
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     WalletId = table.Column<string>(type: "nvarchar(450)", nullable: true),
-                    Type = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
-                    Amount = table.Column<decimal>(type: "decimal(18,0)", nullable: true),
-                    Status = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
+                    Type = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
+                    Status = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
+                    Amount = table.Column<decimal>(type: "decimal(18,2)", nullable: false),
+                    Note = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true),
+                    CounterpartyUserId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK__Transact__55433A6BD42E289E", x => x.Id);
+                    table.PrimaryKey("PK__Transact__55433A6B", x => x.Id);
                     table.ForeignKey(
-                        name: "FK__Transacti__Walle__1CBC4616",
+                        name: "FK_Transaction_Wallet",
                         column: x => x.WalletId,
                         principalTable: "Wallet",
                         principalColumn: "Id");
@@ -385,8 +368,8 @@ namespace DataLayer.Migrations
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     ClassId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
                     StudentId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
-                    PaymentStatus = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
-                    ApprovalStatus = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: true, defaultValue: "Pending"),
+                    PaymentStatus = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false, defaultValue: "Pending"),
+                    ApprovalStatus = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false, defaultValue: "Pending"),
                     EnrolledAt = table.Column<DateTime>(type: "datetime2", nullable: true, defaultValueSql: "(getdate())"),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "(getdate())"),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "(getdate())"),
@@ -408,12 +391,35 @@ namespace DataLayer.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "ClassSchedule",
+                columns: table => new
+                {
+                    Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                    ClassID = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                    DayOfWeek = table.Column<byte>(type: "tinyint", nullable: false),
+                    StartTime = table.Column<TimeOnly>(type: "time", nullable: false),
+                    EndTime = table.Column<TimeOnly>(type: "time", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ClassSchedule", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_ClassSchedule_Class",
+                        column: x => x.ClassID,
+                        principalTable: "Class",
+                        principalColumn: "Id");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "LearningMaterial",
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     ClassId = table.Column<string>(type: "nvarchar(450)", nullable: true),
-                    Title = table.Column<string>(type: "text", nullable: true),
+                    Title = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     FileUrl = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
                     Type = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -435,8 +441,8 @@ namespace DataLayer.Migrations
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
-                    ClassId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
-                    Title = table.Column<string>(type: "text", nullable: true),
+                    ClassId = table.Column<string>(type: "nvarchar(450)", nullable: true),
+                    Title = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     Status = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -453,37 +459,14 @@ namespace DataLayer.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "RecurringSchedule",
-                columns: table => new
-                {
-                    Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
-                    ClassID = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
-                    DayOfWeek = table.Column<byte>(type: "tinyint", nullable: false),
-                    StartTime = table.Column<TimeOnly>(type: "time", nullable: false),
-                    EndTime = table.Column<TimeOnly>(type: "time", nullable: false),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_RecurringSchedule", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_RecurringSchedule_Class",
-                        column: x => x.ClassID,
-                        principalTable: "Class",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "ClassRequestSchedule",
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
-                    ClassRequestId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
-                    StartTime = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    EndTime = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    ClassRequestId = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                    DayOfWeek = table.Column<byte>(type: "tinyint", nullable: true),
+                    StartTime = table.Column<TimeSpan>(type: "time", nullable: false),
+                    EndTime = table.Column<TimeSpan>(type: "time", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
@@ -500,14 +483,43 @@ namespace DataLayer.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "TutorApplication",
+                columns: table => new
+                {
+                    ApplicationId = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                    ClassRequestId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
+                    TutorId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
+                    Status = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false, defaultValue: "Pending"),
+                    AppliedAt = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "(getdate())"),
+                    Id = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK__TutorApp__C93A4C990407478F", x => x.ApplicationId);
+                    table.ForeignKey(
+                        name: "FK_Application_Request",
+                        column: x => x.ClassRequestId,
+                        principalTable: "ClassRequest",
+                        principalColumn: "Id");
+                    table.ForeignKey(
+                        name: "FK_Application_Tutor",
+                        column: x => x.TutorId,
+                        principalTable: "TutorProfile",
+                        principalColumn: "Id");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "Attendance",
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     LessonID = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
                     StudentID = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
-                    Status = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false),
-                    Notes = table.Column<string>(type: "text", nullable: true),
+                    Status = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: false),
+                    Notes = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
@@ -538,7 +550,7 @@ namespace DataLayer.Migrations
                     ToUserId = table.Column<string>(type: "nvarchar(450)", nullable: true),
                     LessonId = table.Column<string>(type: "nvarchar(450)", nullable: true),
                     Rating = table.Column<float>(type: "real", nullable: true),
-                    Comment = table.Column<string>(type: "text", nullable: true),
+                    Comment = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     DeletedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
@@ -609,7 +621,7 @@ namespace DataLayer.Migrations
                     ReporterId = table.Column<string>(type: "nvarchar(450)", nullable: true),
                     TargetUserId = table.Column<string>(type: "nvarchar(450)", nullable: true),
                     TargetLessonId = table.Column<string>(type: "nvarchar(450)", nullable: true),
-                    Description = table.Column<string>(type: "text", nullable: true),
+                    Description = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     Status = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -682,19 +694,15 @@ namespace DataLayer.Migrations
                 column: "StudentID");
 
             migrationBuilder.CreateIndex(
+                name: "UQ_Attendance_Lesson_Student",
+                table: "Attendance",
+                columns: new[] { "LessonID", "StudentID" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_AvailabilityBlock_TutorID",
                 table: "AvailabilityBlock",
                 column: "TutorID");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Class_EducationLevelId",
-                table: "Class",
-                column: "EducationLevelId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Class_SubjectId",
-                table: "Class",
-                column: "SubjectId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Class_TutorId",
@@ -712,19 +720,9 @@ namespace DataLayer.Migrations
                 column: "StudentId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_ClassRequest_EducationLevelId",
-                table: "ClassRequest",
-                column: "EducationLevelId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_ClassRequest_StudentId",
                 table: "ClassRequest",
                 column: "StudentId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_ClassRequest_SubjectId",
-                table: "ClassRequest",
-                column: "SubjectId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_ClassRequest_TutorId",
@@ -735,6 +733,16 @@ namespace DataLayer.Migrations
                 name: "IX_ClassRequestSchedule_ClassRequestId",
                 table: "ClassRequestSchedule",
                 column: "ClassRequestId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ClassSchedule_ClassID",
+                table: "ClassSchedule",
+                column: "ClassID");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Escrow_ClassId",
+                table: "Escrow",
+                column: "ClassId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Feedback_FromUserId",
@@ -802,11 +810,6 @@ namespace DataLayer.Migrations
                 column: "UserId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_RecurringSchedule_ClassID",
-                table: "RecurringSchedule",
-                column: "ClassID");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_Report_ReporterId",
                 table: "Report",
                 column: "ReporterId");
@@ -832,15 +835,15 @@ namespace DataLayer.Migrations
                 column: "LessonID");
 
             migrationBuilder.CreateIndex(
+                name: "IX_ScheduleEntry_Tutor_TimeRange",
+                table: "ScheduleEntry",
+                columns: new[] { "TutorID", "StartTime", "EndTime" });
+
+            migrationBuilder.CreateIndex(
                 name: "UQ_ScheduleEntry_Tutor_StartTime",
                 table: "ScheduleEntry",
                 columns: new[] { "TutorID", "StartTime" },
                 unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_StudentProfile_EducationLevelId",
-                table: "StudentProfile",
-                column: "EducationLevelId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_StudentProfile_UserId",
@@ -851,6 +854,16 @@ namespace DataLayer.Migrations
                 name: "IX_Transaction_WalletId",
                 table: "Transaction",
                 column: "WalletId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_TutorApplication_ClassRequestId",
+                table: "TutorApplication",
+                column: "ClassRequestId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_TutorApplication_TutorId",
+                table: "TutorApplication",
+                column: "TutorId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_TutorProfile_UserId",
@@ -867,12 +880,14 @@ namespace DataLayer.Migrations
                 table: "User",
                 column: "Email",
                 unique: true,
-                filter: "[Email] IS NOT NULL");
+                filter: "([Email] IS NOT NULL)");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Wallet_UserId",
+                name: "UQ_Wallet_UserId",
                 table: "Wallet",
-                column: "UserId");
+                column: "UserId",
+                unique: true,
+                filter: "[UserId] IS NOT NULL");
         }
 
         /// <inheritdoc />
@@ -886,6 +901,12 @@ namespace DataLayer.Migrations
 
             migrationBuilder.DropTable(
                 name: "ClassRequestSchedule");
+
+            migrationBuilder.DropTable(
+                name: "ClassSchedule");
+
+            migrationBuilder.DropTable(
+                name: "Escrow");
 
             migrationBuilder.DropTable(
                 name: "Feedback");
@@ -906,9 +927,6 @@ namespace DataLayer.Migrations
                 name: "ParentProfile");
 
             migrationBuilder.DropTable(
-                name: "RecurringSchedule");
-
-            migrationBuilder.DropTable(
                 name: "Report");
 
             migrationBuilder.DropTable(
@@ -918,7 +936,7 @@ namespace DataLayer.Migrations
                 name: "Transaction");
 
             migrationBuilder.DropTable(
-                name: "ClassRequest");
+                name: "TutorApplication");
 
             migrationBuilder.DropTable(
                 name: "AvailabilityBlock");
@@ -930,16 +948,13 @@ namespace DataLayer.Migrations
                 name: "Wallet");
 
             migrationBuilder.DropTable(
-                name: "StudentProfile");
+                name: "ClassRequest");
 
             migrationBuilder.DropTable(
                 name: "Class");
 
             migrationBuilder.DropTable(
-                name: "EducationLevel");
-
-            migrationBuilder.DropTable(
-                name: "Subject");
+                name: "StudentProfile");
 
             migrationBuilder.DropTable(
                 name: "TutorProfile");

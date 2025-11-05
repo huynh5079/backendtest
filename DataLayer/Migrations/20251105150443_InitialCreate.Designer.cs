@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace DataLayer.Migrations
 {
     [DbContext(typeof(TpeduContext))]
-    [Migration("20251105112845_Escrow_Initial")]
-    partial class Escrow_Initial
+    [Migration("20251105150443_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -48,8 +48,8 @@ namespace DataLayer.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
 
                     b.Property<string>("StudentId")
                         .IsRequired()
@@ -61,6 +61,10 @@ namespace DataLayer.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LessonId", "StudentId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_Attendance_Lesson_Student");
 
                     b.HasIndex(new[] { "LessonId" }, "IX_Attendance_LessonID");
 
@@ -811,6 +815,9 @@ namespace DataLayer.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TutorId", "StartTime", "EndTime")
+                        .HasDatabaseName("IX_ScheduleEntry_Tutor_TimeRange");
 
                     b.HasIndex(new[] { "BlockId" }, "IX_ScheduleEntry_BlockID");
 

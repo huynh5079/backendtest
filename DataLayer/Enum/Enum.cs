@@ -61,6 +61,7 @@ namespace DataLayer.Enum
         Late,          // Đi trễ
         Absent,        // Vắng
         Excused        // Vắng có phép
+    }
 
     public enum TransactionStatus
     {

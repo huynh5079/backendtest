@@ -37,7 +37,7 @@ namespace DataLayer.Repositories
                           IMediaRepository media,
                           IClassRepository classes,
                           IClassScheduleRepository classSchedules,
-                          IAttendanceRepository attendances)
+                          IAttendanceRepository attendances,
                           IWalletRepository wallets,
                           ITransactionRepository transactions,
                           IEscrowRepository escrows)
