@@ -1,4 +1,4 @@
-﻿using DataLayer.Entities;
+using DataLayer.Entities;
 using DataLayer.Repositories.Abstraction;
 using DataLayer.Repositories.GenericType.Abstraction;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -24,6 +24,9 @@ namespace DataLayer.Repositories
         public IClassRepository Classes { get; }
         public IClassScheduleRepository ClassSchedules { get; }
         public IAttendanceRepository Attendances { get; }
+        public IWalletRepository Wallets { get; }
+        public ITransactionRepository Transactions { get; }
+        public IEscrowRepository Escrows { get; }
 
         public UnitOfWork(TpeduContext ctx,
                           IUserRepository users,
@@ -35,6 +38,9 @@ namespace DataLayer.Repositories
                           IClassRepository classes,
                           IClassScheduleRepository classSchedules,
                           IAttendanceRepository attendances)
+                          IWalletRepository wallets,
+                          ITransactionRepository transactions,
+                          IEscrowRepository escrows)
         {
             _ctx = ctx;
             Users = users;
@@ -46,6 +52,9 @@ namespace DataLayer.Repositories
             Classes = classes;
             ClassSchedules = classSchedules;
             Attendances = attendances;
+            Wallets = wallets;
+            Transactions = transactions;
+            Escrows = escrows;
         }
 
         public Task<int> SaveChangesAsync() => _ctx.SaveChangesAsync();
