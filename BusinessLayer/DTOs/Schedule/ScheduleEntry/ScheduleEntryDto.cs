@@ -1,4 +1,5 @@
-﻿using System;
+﻿using DataLayer.Enum;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -12,7 +13,6 @@ namespace BusinessLayer.DTOs.Schedule.ScheduleEntry
         public string TutorId { get; set; } = null!;
         public DateTime StartTime { get; set; }
         public DateTime EndTime { get; set; }
-        public string EntryType { get; set; } = null!; // "LESSON" or "BLOCK"
-        // public string? RelatedId { get; set; } // Tùy chọn: return LessonId or BlockId
+        public EntryType EntryType { get; set; } // "LESSON" or "BLOCK"
     }
 }

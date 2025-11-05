@@ -17,10 +17,10 @@ namespace BusinessLayer.DTOs.Schedule.AvailabilityBlock
         public string Title { get; set; } = null!;
 
         [Required]
-        public DateTime StartTime { get; set; }
+        public TimeSpan StartTime { get; set; }
 
         [Required]
-        public DateTime EndTime { get; set; }
+        public TimeSpan EndTime { get; set; }
 
         public string? Notes { get; set; }
 

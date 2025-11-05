@@ -41,7 +41,7 @@ namespace BusinessLayer.Service.ScheduleService
                 TutorId = se.TutorId,
                 StartTime = se.StartTime, // Return to UTC
                 EndTime = se.EndTime,     // Return to UTC
-                EntryType = se.EntryType.ToString(),
+                EntryType = se.EntryType,
                 // RelatedId = se.EntryType == "LESSON" ? se.LessonId : se.BlockId
             });
         }
