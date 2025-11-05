@@ -1,4 +1,5 @@
 ﻿using DataLayer.Entities;
+using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
 using DataLayer.Repositories.GenericType;
 using Microsoft.EntityFrameworkCore;
@@ -40,7 +41,7 @@ namespace DataLayer.Repositories
                             on l.Id equals a.LessonId into gj
                         from a in gj.DefaultIfEmpty()
                         where se.DeletedAt == null
-                           && se.EntryType == "LESSON"
+                           && se.EntryType == EntryType.LESSON
                            && se.StartTime < toUtc
                            && se.EndTime > fromUtc
                         select a;
@@ -53,7 +54,7 @@ namespace DataLayer.Repositories
             // Trả về từng (entry, lesson, attendance?) – attendance có thể null nếu chưa điểm danh
             var query = from se in _context.ScheduleEntries
                         where se.TutorId == tutorId
-                           && se.EntryType == "LESSON"
+                           && se.EntryType == EntryType.LESSON
                            && se.DeletedAt == null
                            && se.StartTime < toUtc
                            && se.EndTime > fromUtc

@@ -1,4 +1,5 @@
 ﻿using DataLayer.Entities;
+using DataLayer.Enum;
 using System;
 using System.Collections.Generic;
 
@@ -12,7 +13,7 @@ public partial class TutorApplication : BaseEntity
 
     public string TutorId { get; set; } = null!;
 
-    public string Status { get; set; } = null!;
+    public ApplicationStatus Status { get; set; }
 
     public DateTime AppliedAt { get; set; }
 

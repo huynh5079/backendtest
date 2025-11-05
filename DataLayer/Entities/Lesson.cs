@@ -1,4 +1,5 @@
-﻿using System;
+﻿using DataLayer.Enum;
+using System;
 using System.Collections.Generic;
 
 namespace DataLayer.Entities;
@@ -11,7 +12,7 @@ public partial class Lesson : BaseEntity
 
     public string? Title { get; set; }
 
-    public string? Status { get; set; }
+    public LessonStatus Status { get; set; }
 
     public virtual ICollection<Attendance> Attendances { get; set; } = new List<Attendance>();
 

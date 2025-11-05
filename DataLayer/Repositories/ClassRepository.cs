@@ -1,4 +1,5 @@
 using DataLayer.Entities;
+using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
 using DataLayer.Repositories.GenericType;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +29,7 @@ public class ClassRepository : GenericRepository<Class>, IClassRepository
             .Include(c => c.Subject)
             .Include(c => c.EducationLevel)
             .Include(c => c.ClassSchedules)
-            .Where(c => c.Status == "Active" && c.CurrentStudentCount < c.StudentLimit)
+            .Where(c => c.Status == ClassStatus.Active && c.CurrentStudentCount < c.StudentLimit)
             .OrderByDescending(c => c.CreatedAt)
             .ToListAsync();
     }
