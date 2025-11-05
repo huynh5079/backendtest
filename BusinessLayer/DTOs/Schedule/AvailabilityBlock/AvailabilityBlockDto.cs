@@ -11,8 +11,8 @@ namespace BusinessLayer.DTOs.Schedule.AvailabilityBlock
         public string Id { get; set; } = null!;
         public string TutorId { get; set; } = null!;
         public string Title { get; set; } = null!;
-        public DateTime StartTime { get; set; }
-        public DateTime EndTime { get; set; }
+        public TimeSpan StartTime { get; set; }
+        public TimeSpan EndTime { get; set; }
         public string? Notes { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }

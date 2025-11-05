@@ -1,5 +1,7 @@
 using BusinessLayer.Options;
 using BusinessLayer.Service;
+using BusinessLayer.Service;           
+using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using BusinessLayer.Service.ScheduleService;
@@ -7,16 +9,16 @@ using BusinessLayer.Storage;
 using DataLayer.Entities;
 using DataLayer.Repositories;
 using DataLayer.Repositories.Abstraction;
+using DataLayer.Repositories.Abstraction.Schedule;
 using DataLayer.Repositories.GenericType;
 using DataLayer.Repositories.GenericType.Abstraction;
+using DataLayer.Repositories.Schedule;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using StackExchange.Redis;
 using System.Text;
-using BusinessLayer.Service;           
-using BusinessLayer.Service.Interface;
 using System.Text.Json.Serialization;
 using TPEdu_API.Common.Errors;
 
@@ -112,6 +114,14 @@ builder.Services.AddScoped<IWalletRepository, WalletRepository>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IEscrowRepository, EscrowRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+// Schedule Transactions
+builder.Services.AddScoped<IClassRequestRepository, ClassRequestRepository>();
+builder.Services.AddScoped<ITutorApplicationRepository, TutorApplicationRepository>();
+builder.Services.AddScoped<IClassAssignRepository, ClassAssignRepository>();
+builder.Services.AddScoped<ILessonRepository, LessonRepository>();
+builder.Services.AddScoped<IScheduleEntryRepository, ScheduleEntryRepository>();
+builder.Services.AddScoped<IAvailabilityBlockRepository, AvailabilityBlockRepository>();
+builder.Services.AddScoped<IScheduleUnitOfWork, ScheduleUnitOfWork>();
 
 // Options
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));
