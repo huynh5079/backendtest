@@ -1,28 +1,29 @@
 using DataLayer.Entities;
 using DataLayer.Enum;
 
-namespace BusinessLayer.DTOs.ClassRequest;
-
-public class ClassRequestResponseDto
+namespace BusinessLayer.DTOs.Schedule.ClassRequest
 {
-    public string Id { get; set; } = string.Empty;
-    public string Description { get; set; } 
-    public string Location { get; set; } 
-    public string? SpecialRequirements { get; set; }
-    public decimal Budget { get; set; }
-    public string? OnlineStudyLink { get; set; }
-    public ClassStatus Status { get; set; }
-    public ClassMode Mode { get; set; }
-    public DateTime? ClassStartDate { get; set; }
-    public DateTime? ExpiryDate { get; set; }
-    public DateTime CreatedAt { get; set; }
+    public class ClassRequestResponseDto
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Description { get; set; }
+        public string Location { get; set; }
+        public string? SpecialRequirements { get; set; }
+        public decimal Budget { get; set; }
+        public string? OnlineStudyLink { get; set; }
+        public ClassStatus Status { get; set; }
+        public ClassMode Mode { get; set; }
+        public DateTime? ClassStartDate { get; set; }
+        public DateTime? ExpiryDate { get; set; }
+        public DateTime CreatedAt { get; set; }
 
-    // join info
-    public string? StudentName { get; set; }
-    public string? TutorName { get; set; }
-    public string Subject { get; set; }
-    public string EducationLevel { get; set; }
+        // join info
+        public string? StudentName { get; set; }
+        public string? TutorName { get; set; }
+        public string Subject { get; set; }
+        public string EducationLevel { get; set; }
 
-    // return schedules
-    public List<ClassRequestSchedule> Schedules { get; set; } = new();
+        // return schedules
+        public List<ClassRequestSchedule> Schedules { get; set; } = new();
+    }
 }
