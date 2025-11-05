@@ -1,4 +1,5 @@
 ﻿using DataLayer.Entities;
+using DataLayer.Enum;
 using System;
 using System.Collections.Generic;
 
@@ -14,9 +15,9 @@ public partial class ClassRequest : BaseEntity
 
     public decimal? Budget { get; set; }
 
-    public string? Status { get; set; }
+    public ClassRequestStatus Status { get; set; }
 
-    public string? Mode { get; set; }
+    public ClassMode Mode { get; set; }
 
     public DateTime? ExpiryDate { get; set; }
 

@@ -1,4 +1,5 @@
-﻿using System;
+﻿using DataLayer.Enum;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -16,7 +17,7 @@ namespace DataLayer.Entities
 
         public DateTime EndTime { get; set; }
 
-        public string EntryType { get; set; } = null!;
+        public EntryType EntryType { get; set; }
 
         public string? LessonId { get; set; }
 

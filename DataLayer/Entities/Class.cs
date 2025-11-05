@@ -1,4 +1,5 @@
-﻿using System;
+﻿using DataLayer.Enum;
+using System;
 using System.Collections.Generic;
 
 namespace DataLayer.Entities;
@@ -15,7 +16,7 @@ public partial class Class : BaseEntity
 
     public decimal? Price { get; set; }
 
-    public string? Status { get; set; }
+    public ClassStatus? Status { get; set; }
 
     public string? Location { get; set; }
 
@@ -23,7 +24,7 @@ public partial class Class : BaseEntity
 
     public int StudentLimit { get; set; }
 
-    public string? Mode { get; set; }
+    public ClassMode Mode { get; set; }
 
     public string? Subject { get; set; }
 

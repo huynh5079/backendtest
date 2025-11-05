@@ -73,23 +73,23 @@ builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddSingleton<StoragePathResolver>();
 builder.Services.AddScoped<IFileStorageService, CloudinaryStorageService>();
 builder.Services.AddScoped<IMediaService, MediaService>();
-builder.Services.AddScoped<IClassRequestService, ClassRequestService>();
+//builder.Services.AddScoped<IClassRequestService, ClassRequestService>();
 builder.Services.AddScoped<IProfileService, ProfileService>();
 builder.Services.AddScoped<ITutorProfileApprovalService, TutorProfileApprovalService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IAdminDirectoryService, AdminDirectoryService>();
-builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
-builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
+//builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
+//builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
 builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
 builder.Services.AddScoped<IPublicTutorService, PublicTutorService>();
 builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
-builder.Services.AddScoped<IAttendanceService, AttendanceService>();
+//builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 builder.Services.AddScoped<IWalletService, WalletService>();
 builder.Services.AddScoped<IEscrowService, EscrowService>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 
 // NEW: giữ cả hai phía khi merge
-builder.Services.AddScoped<IClassService, ClassService>();
+//builder.Services.AddScoped<IClassService, ClassService>();
 builder.Services.AddScoped<IScheduleViewService, ScheduleViewService>();
 builder.Services.AddScoped<IAssignService, AssignService>();
 builder.Services.AddScoped<IStudentProfileService, StudentProfileService>();

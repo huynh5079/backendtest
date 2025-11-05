@@ -92,4 +92,58 @@ namespace DataLayer.Enum
         Released,  // đã giải ngân cho tutor (đã ghi nhận hoa hồng)
         Refunded   // đã hoàn trả lại payer (chỉ khi còn Held)
     }
+
+    // Dùng cho cả Class và ClassRequest
+    public enum ClassMode
+    {
+        Online,
+        Offline
+    }
+
+    // Trạng thái cho ClassRequest
+    public enum ClassRequestStatus
+    {
+        Pending,    // Mới tạo, học sinh có thể sửa/hủy
+        Active,     // Đã duyệt, hiển thị cho gia sư
+        Cancelled,  // Học sinh tự hủy
+        Expired,    // Hết hạn (do background job)
+        Matched,    // Đã khớp gia sư (nhưng chờ thanh toán)
+        Ongoing,    // ĐÃ THANH TOÁN, ĐANG HỌC
+        Completed,  // Đã hoàn thành
+        Rejected    // Bị từ chối (ví dụ: gia sư từ chối direct request)
+    }
+
+    // Trạng thái cho TutorApplication
+    public enum ApplicationStatus
+    {
+        Pending,    // Gia sư mới ứng tuyển
+        Accepted,   // Học sinh đã chấp nhận (-> trigger thanh toán)
+        Rejected    // Học sinh đã từ chối
+    }
+
+    // Dùng cho Bảng Lesson
+    public enum LessonStatus
+    {
+        SCHEDULED,  // Đã lên lịch (mặc định)
+        COMPLETED,  // Đã hoàn thành
+        CANCELLED,  // Đã bị hủy
+        STUDENT_ABSENT, // Học sinh vắng
+        TUTOR_ABSENT    // Gia sư vắng
+    }
+
+    // Trạng thái cho Class (Lớp học)
+    public enum ClassStatus
+    {
+        Pending,    // Chờ học sinh ghi danh (do Gia sư tạo)
+        Active,     // Lớp đang hoạt động (nhưng chưa đủ học sinh)
+        Ongoing,    // Lớp đang học (được tạo từ Request, hoặc đã đủ học sinh)
+        Completed,  // Lớp đã kết thúc
+        Cancelled   // Lớp đã bị hủy
+    }
+    //Schedule Entry Type  
+    public enum EntryType
+    {
+        LESSON,
+        BLOCK
+    }
 }
