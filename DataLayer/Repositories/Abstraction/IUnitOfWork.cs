@@ -1,4 +1,4 @@
-﻿using DataLayer.Entities;
+using DataLayer.Entities;
 using DataLayer.Repositories.GenericType.Abstraction;
 using Microsoft.EntityFrameworkCore.Storage;
 using System;
@@ -19,9 +19,11 @@ namespace DataLayer.Repositories.Abstraction
         IMediaRepository Media { get; }
         IClassRepository Classes { get; }
         IClassScheduleRepository ClassSchedules { get; }
+        IAttendanceRepository Attendances { get; }
         IWalletRepository Wallets { get; }
         ITransactionRepository Transactions { get; }
         IEscrowRepository Escrows { get; }
+
         Task<int> SaveChangesAsync();
         Task<IDbContextTransaction> BeginTransactionAsync();
     }

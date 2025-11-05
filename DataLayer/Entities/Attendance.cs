@@ -1,4 +1,5 @@
-﻿using System;
+﻿using DataLayer.Enum;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -14,7 +15,7 @@ namespace DataLayer.Entities
 
         public string StudentId { get; set; } = null!;
 
-        public string Status { get; set; } = null!;
+        public AttendanceStatus Status { get; set; }
 
         public string? Notes { get; set; }
 

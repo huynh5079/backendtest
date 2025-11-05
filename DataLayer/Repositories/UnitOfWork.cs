@@ -1,4 +1,4 @@
-﻿using DataLayer.Entities;
+using DataLayer.Entities;
 using DataLayer.Repositories.Abstraction;
 using DataLayer.Repositories.GenericType.Abstraction;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -21,10 +21,9 @@ namespace DataLayer.Repositories
         public IParentProfileRepository ParentProfiles { get; }
         public ITutorProfileRepository TutorProfiles { get; }
         public IMediaRepository Media { get; }
-        //public ISubjectRepository Subjects { get; }
-        //public IEducationLevelRepository EducationLevels { get; }
         public IClassRepository Classes { get; }
         public IClassScheduleRepository ClassSchedules { get; }
+        public IAttendanceRepository Attendances { get; }
         public IWalletRepository Wallets { get; }
         public ITransactionRepository Transactions { get; }
         public IEscrowRepository Escrows { get; }
@@ -38,6 +37,7 @@ namespace DataLayer.Repositories
                           IMediaRepository media,
                           IClassRepository classes,
                           IClassScheduleRepository classSchedules,
+                          IAttendanceRepository attendances)
                           IWalletRepository wallets,
                           ITransactionRepository transactions,
                           IEscrowRepository escrows)
@@ -51,6 +51,7 @@ namespace DataLayer.Repositories
             Media = media;
             Classes = classes;
             ClassSchedules = classSchedules;
+            Attendances = attendances;
             Wallets = wallets;
             Transactions = transactions;
             Escrows = escrows;
