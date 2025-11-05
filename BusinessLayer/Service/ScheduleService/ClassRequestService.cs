@@ -7,7 +7,7 @@
 //using Microsoft.EntityFrameworkCore;
 //using System.Linq.Expressions;
 
-//namespace BusinessLayer.Service;
+//namespace BusinessLayer.Service.ScheduleService;
 
 //public class ClassRequestService : IClassRequestService
 //{
