@@ -89,6 +89,8 @@ builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
 builder.Services.AddScoped<IWalletService, WalletService>();
 builder.Services.AddScoped<IEscrowService, EscrowService>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
+builder.Services.AddScoped<IScheduleGenerationService, ScheduleGenerationService>();
+
 
 // NEW: giữ cả hai phía khi merge
 //builder.Services.AddScoped<IClassService, ClassService>();
