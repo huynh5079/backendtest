@@ -54,4 +54,12 @@ namespace DataLayer.Enum
         Pending,
         Approved
     }
+
+    public enum AttendanceStatus
+    {
+        Present,       // Có mặt
+        Late,          // Đi trễ
+        Absent,        // Vắng
+        Excused        // Vắng có phép
+    }
 }

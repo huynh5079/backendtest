@@ -19,6 +19,7 @@ namespace DataLayer.Repositories.Abstraction
         IMediaRepository Media { get; }
         IClassRepository Classes { get; }
         IClassScheduleRepository ClassSchedules { get; }
+        IAttendanceRepository Attendances { get; }
 
         Task<int> SaveChangesAsync();
         Task<IDbContextTransaction> BeginTransactionAsync();

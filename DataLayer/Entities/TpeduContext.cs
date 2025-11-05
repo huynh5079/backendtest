@@ -68,6 +68,10 @@ public partial class TpeduContext : DbContext
         {
             entity.ToTable("Attendance");
 
+            entity.HasIndex(e => new { e.LessonId, e.StudentId })
+                  .IsUnique()
+                  .HasDatabaseName("UQ_Attendance_Lesson_Student");
+
             entity.HasIndex(e => e.LessonId, "IX_Attendance_LessonID");
 
             entity.HasIndex(e => e.StudentId, "IX_Attendance_StudentID");
@@ -76,7 +80,7 @@ public partial class TpeduContext : DbContext
                 .HasMaxLength(450)
                 .HasColumnName("LessonID");
             entity.Property(e => e.Notes).HasMaxLength(1000);
-            entity.Property(e => e.Status).HasMaxLength(500);
+            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(255);
             entity.Property(e => e.StudentId)
                 .HasMaxLength(450)
                 .HasColumnName("StudentID");
@@ -402,6 +406,9 @@ public partial class TpeduContext : DbContext
         modelBuilder.Entity<ScheduleEntry>(entity =>
         {
             entity.ToTable("ScheduleEntry");
+
+            entity.HasIndex(e => new { e.TutorId, e.StartTime, e.EndTime })
+                  .HasDatabaseName("IX_ScheduleEntry_Tutor_TimeRange");
 
             entity.HasIndex(e => e.BlockId, "IX_ScheduleEntry_BlockID");
 

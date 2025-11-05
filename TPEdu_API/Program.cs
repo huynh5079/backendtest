@@ -81,6 +81,7 @@ builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
 builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
 builder.Services.AddScoped<IPublicTutorService, PublicTutorService>();
 builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
+builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 
 // NEW: giữ cả hai phía khi merge
 builder.Services.AddScoped<IClassService, ClassService>();
@@ -101,6 +102,7 @@ builder.Services.AddScoped<ITutorProfileRepository, TutorProfileRepository>();
 builder.Services.AddScoped<IMediaRepository, MediaRepository>();
 builder.Services.AddScoped<IClassRepository, ClassRepository>();
 builder.Services.AddScoped<IClassScheduleRepository, ClassScheduleRepository>();
+builder.Services.AddScoped<IAttendanceRepository, AttendanceRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // Options
