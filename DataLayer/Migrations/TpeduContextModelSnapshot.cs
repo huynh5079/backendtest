@@ -59,9 +59,9 @@ namespace DataLayer.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("LessonId");
+                    b.HasIndex(new[] { "LessonId" }, "IX_Attendance_LessonID");
 
-                    b.HasIndex("StudentId");
+                    b.HasIndex(new[] { "StudentId" }, "IX_Attendance_StudentID");
 
                     b.ToTable("Attendance", (string)null);
                 });
@@ -102,7 +102,7 @@ namespace DataLayer.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TutorId");
+                    b.HasIndex(new[] { "TutorId" }, "IX_AvailabilityBlock_TutorID");
 
                     b.ToTable("AvailabilityBlock", (string)null);
                 });
@@ -112,8 +112,8 @@ namespace DataLayer.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
 
-                    b.Property<string>("Address")
-                        .HasColumnType("nvarchar(max)");
+                    b.Property<DateTime?>("ClassStartDate")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -128,8 +128,18 @@ namespace DataLayer.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
-                    b.Property<string>("EducationLevelId")
+                    b.Property<string>("EducationLevel")
+                        .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Location")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Mode")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("OnlineStudyLink")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal?>("Price")
                         .HasColumnType("decimal(18, 0)");
@@ -141,18 +151,13 @@ namespace DataLayer.Migrations
                     b.Property<int>("StudentLimit")
                         .HasColumnType("int");
 
-                    b.Property<string>("SubjectId")
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<string>("TeachingFormat")
-                        .HasColumnType("nvarchar(max)");
+                    b.Property<string>("Subject")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<string>("Title")
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
-
-                    b.Property<int>("TotalSessions")
-                        .HasColumnType("int");
 
                     b.Property<string>("TutorId")
                         .HasColumnType("nvarchar(450)");
@@ -163,11 +168,7 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__Class__CB1927C08608731F");
 
-                    b.HasIndex("EducationLevelId");
-
-                    b.HasIndex("SubjectId");
-
-                    b.HasIndex("TutorId");
+                    b.HasIndex(new[] { "TutorId" }, "IX_Class_TutorId");
 
                     b.ToTable("Class", (string)null);
                 });
@@ -219,9 +220,9 @@ namespace DataLayer.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClassId");
+                    b.HasIndex(new[] { "ClassId" }, "IX_ClassAssign_ClassId");
 
-                    b.HasIndex("StudentId");
+                    b.HasIndex(new[] { "StudentId" }, "IX_ClassAssign_StudentId");
 
                     b.ToTable("ClassAssign", (string)null);
                 });
@@ -234,6 +235,9 @@ namespace DataLayer.Migrations
                     b.Property<decimal?>("Budget")
                         .HasColumnType("decimal(18, 0)");
 
+                    b.Property<DateTime?>("ClassStartDate")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -243,7 +247,7 @@ namespace DataLayer.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("EducationLevelId")
+                    b.Property<string>("EducationLevel")
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
@@ -256,8 +260,8 @@ namespace DataLayer.Migrations
                     b.Property<string>("Mode")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int?>("SessionCount")
-                        .HasColumnType("int");
+                    b.Property<string>("OnlineStudyLink")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("SpecialRequirements")
                         .HasColumnType("nvarchar(max)");
@@ -267,15 +271,13 @@ namespace DataLayer.Migrations
                         .HasColumnType("nvarchar(255)");
 
                     b.Property<string>("StudentId")
-                        .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
-                    b.Property<string>("SubjectId")
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
+                    b.Property<string>("Subject")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<string>("TutorId")
-                        .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<DateTime>("UpdatedAt")
@@ -284,13 +286,9 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__ClassReq__33A8517A858CC078");
 
-                    b.HasIndex("EducationLevelId");
+                    b.HasIndex(new[] { "StudentId" }, "IX_ClassRequest_StudentId");
 
-                    b.HasIndex("StudentId");
-
-                    b.HasIndex("SubjectId");
-
-                    b.HasIndex("TutorId");
+                    b.HasIndex(new[] { "TutorId" }, "IX_ClassRequest_TutorId");
 
                     b.ToTable("ClassRequest", (string)null);
                 });
@@ -302,27 +300,29 @@ namespace DataLayer.Migrations
 
                     b.Property<string>("ClassRequestId")
                         .IsRequired()
-                        .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<byte?>("DayOfWeek")
+                        .HasColumnType("tinyint");
+
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<DateTime>("EndTime")
-                        .HasColumnType("datetime2");
+                    b.Property<TimeSpan>("EndTime")
+                        .HasColumnType("time");
 
-                    b.Property<DateTime>("StartTime")
-                        .HasColumnType("datetime2");
+                    b.Property<TimeSpan>("StartTime")
+                        .HasColumnType("time");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClassRequestId");
+                    b.HasIndex(new[] { "ClassRequestId" }, "IX_ClassRequestSchedule_ClassRequestId");
 
                     b.ToTable("ClassRequestSchedule", (string)null);
                 });
@@ -334,76 +334,32 @@ namespace DataLayer.Migrations
 
                     b.Property<string>("ClassId")
                         .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
+                        .HasColumnType("nvarchar(450)")
+                        .HasColumnName("ClassID");
 
                     b.Property<DateTime>("CreatedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("datetime2")
-                        .HasDefaultValueSql("(getdate())");
+                        .HasColumnType("datetime2");
 
-                    b.Property<string>("DayOfWeek")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
+                    b.Property<byte>("DayOfWeek")
+                        .HasColumnType("tinyint");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("EndTime")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time");
 
-                    b.Property<string>("Session")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("Slot")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("StartTime")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time");
 
                     b.Property<DateTime>("UpdatedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("datetime2")
-                        .HasDefaultValueSql("(getdate())");
+                        .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClassId");
+                    b.HasIndex(new[] { "ClassId" }, "IX_ClassSchedule_ClassID");
 
                     b.ToTable("ClassSchedule", (string)null);
-                });
-
-            modelBuilder.Entity("DataLayer.Entities.EducationLevel", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("LevelName")
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("Id")
-                        .HasName("PK__Educatio__6F6237CDB26778B5");
-
-                    b.ToTable("EducationLevel", (string)null);
                 });
 
             modelBuilder.Entity("DataLayer.Entities.Feedback", b =>
@@ -439,11 +395,11 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__Feedback__6A4BEDD6F1A4F2BB");
 
-                    b.HasIndex("FromUserId");
+                    b.HasIndex(new[] { "FromUserId" }, "IX_Feedback_FromUserId");
 
-                    b.HasIndex("LessonId");
+                    b.HasIndex(new[] { "LessonId" }, "IX_Feedback_LessonId");
 
-                    b.HasIndex("ToUserId");
+                    b.HasIndex(new[] { "ToUserId" }, "IX_Feedback_ToUserId");
 
                     b.ToTable("Feedback", (string)null);
                 });
@@ -480,7 +436,7 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__Learning__C50610F7D00FA71A");
 
-                    b.HasIndex("ClassId");
+                    b.HasIndex(new[] { "ClassId" }, "IX_LearningMaterial_ClassId");
 
                     b.ToTable("LearningMaterial", (string)null);
                 });
@@ -491,7 +447,6 @@ namespace DataLayer.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("ClassId")
-                        .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<DateTime>("CreatedAt")
@@ -513,7 +468,7 @@ namespace DataLayer.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClassId");
+                    b.HasIndex(new[] { "ClassId" }, "IX_Lesson_ClassId");
 
                     b.ToTable("Lesson", (string)null);
                 });
@@ -572,11 +527,11 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__Media__B2C2B5CF88789472");
 
-                    b.HasIndex("LessonId");
+                    b.HasIndex(new[] { "LessonId" }, "IX_Media_LessonId");
 
-                    b.HasIndex("OwnerUserId");
+                    b.HasIndex(new[] { "OwnerUserId" }, "IX_Media_OwnerUserId");
 
-                    b.HasIndex("TutorProfileId");
+                    b.HasIndex(new[] { "TutorProfileId" }, "IX_Media_TutorProfileId");
 
                     b.ToTable("Media");
                 });
@@ -612,9 +567,9 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__Message__C87C0C9C8E34634D");
 
-                    b.HasIndex("ReceiverId");
+                    b.HasIndex(new[] { "ReceiverId" }, "IX_Message_ReceiverId");
 
-                    b.HasIndex("SenderId");
+                    b.HasIndex(new[] { "SenderId" }, "IX_Message_SenderId");
 
                     b.ToTable("Message", (string)null);
                 });
@@ -651,7 +606,7 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__Notifica__20CF2E120CBDEB29");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex(new[] { "UserId" }, "IX_Notification_UserId");
 
                     b.ToTable("Notification", (string)null);
                 });
@@ -683,47 +638,11 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__ParentPr__D339516FB6AE405F");
 
-                    b.HasIndex("LinkedStudentId");
+                    b.HasIndex(new[] { "LinkedStudentId" }, "IX_ParentProfile_LinkedStudentId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex(new[] { "UserId" }, "IX_ParentProfile_UserId");
 
                     b.ToTable("ParentProfile", (string)null);
-                });
-
-            modelBuilder.Entity("DataLayer.Entities.RecurringSchedule", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<string>("ClassId")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)")
-                        .HasColumnName("ClassID");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<byte>("DayOfWeek")
-                        .HasColumnType("tinyint");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<TimeOnly>("EndTime")
-                        .HasColumnType("time");
-
-                    b.Property<TimeOnly>("StartTime")
-                        .HasColumnType("time");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ClassId");
-
-                    b.ToTable("RecurringSchedule", (string)null);
                 });
 
             modelBuilder.Entity("DataLayer.Entities.Report", b =>
@@ -760,11 +679,11 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__Report__D5BD48055AA94599");
 
-                    b.HasIndex("ReporterId");
+                    b.HasIndex(new[] { "ReporterId" }, "IX_Report_ReporterId");
 
-                    b.HasIndex("TargetLessonId");
+                    b.HasIndex(new[] { "TargetLessonId" }, "IX_Report_TargetLessonId");
 
-                    b.HasIndex("TargetUserId");
+                    b.HasIndex(new[] { "TargetUserId" }, "IX_Report_TargetUserId");
 
                     b.ToTable("Report", (string)null);
                 });
@@ -836,9 +755,9 @@ namespace DataLayer.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BlockId");
+                    b.HasIndex(new[] { "BlockId" }, "IX_ScheduleEntry_BlockID");
 
-                    b.HasIndex("LessonId");
+                    b.HasIndex(new[] { "LessonId" }, "IX_ScheduleEntry_LessonID");
 
                     b.HasIndex(new[] { "TutorId", "StartTime" }, "UQ_ScheduleEntry_Tutor_StartTime")
                         .IsUnique();
@@ -857,7 +776,8 @@ namespace DataLayer.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("EducationLevelId")
+                    b.Property<string>("EducationLevel")
+                        .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("PreferredSubjects")
@@ -873,35 +793,9 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__StudentP__32C52B9926DD24AA");
 
-                    b.HasIndex("EducationLevelId");
-
-                    b.HasIndex("UserId");
+                    b.HasIndex(new[] { "UserId" }, "IX_StudentProfile_UserId");
 
                     b.ToTable("StudentProfile", (string)null);
-                });
-
-            modelBuilder.Entity("DataLayer.Entities.Subject", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("SubjectName")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("Id")
-                        .HasName("PK__Subject__AC1BA3A8ED7AD384");
-
-                    b.ToTable("Subject", (string)null);
                 });
 
             modelBuilder.Entity("DataLayer.Entities.Transaction", b =>
@@ -909,8 +803,12 @@ namespace DataLayer.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
 
-                    b.Property<decimal?>("Amount")
-                        .HasColumnType("decimal(18, 0)");
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("CounterpartyUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -918,13 +816,17 @@ namespace DataLayer.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("Note")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
                     b.Property<string>("Status")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.Property<string>("Type")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -933,11 +835,60 @@ namespace DataLayer.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id")
-                        .HasName("PK__Transact__55433A6BD42E289E");
+                        .HasName("PK__Transact__55433A6B");
 
-                    b.HasIndex("WalletId");
+                    b.HasIndex(new[] { "WalletId" }, "IX_Transaction_WalletId");
 
                     b.ToTable("Transaction", (string)null);
+                });
+
+            modelBuilder.Entity("DataLayer.Entities.TutorApplication", b =>
+                {
+                    b.Property<string>("ApplicationId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("AppliedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("(getdate())");
+
+                    b.Property<string>("ClassRequestId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasDefaultValue("Pending");
+
+                    b.Property<string>("TutorId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("ApplicationId")
+                        .HasName("PK__TutorApp__C93A4C990407478F");
+
+                    b.HasIndex("ClassRequestId");
+
+                    b.HasIndex("TutorId");
+
+                    b.ToTable("TutorApplication", (string)null);
                 });
 
             modelBuilder.Entity("DataLayer.Entities.TutorProfile", b =>
@@ -1006,7 +957,7 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__TutorPro__77C70FE2F53C4D03");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex(new[] { "UserId" }, "IX_TutorProfile_UserId");
 
                     b.ToTable("TutorProfile", (string)null);
                 });
@@ -1086,11 +1037,11 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__User__1788CC4C79B935BF");
 
-                    b.HasIndex("RoleId");
+                    b.HasIndex(new[] { "RoleId" }, "IX_User_RoleId");
 
                     b.HasIndex(new[] { "Email" }, "UQ__User__A9D105343AB23C97")
                         .IsUnique()
-                        .HasFilter("[Email] IS NOT NULL");
+                        .HasFilter("([Email] IS NOT NULL)");
 
                     b.ToTable("User", (string)null);
                 });
@@ -1100,14 +1051,34 @@ namespace DataLayer.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
 
-                    b.Property<decimal?>("Balance")
-                        .HasColumnType("decimal(18, 0)");
+                    b.Property<decimal>("Balance")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasDefaultValue("VND");
+
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsFrozen")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -1116,9 +1087,11 @@ namespace DataLayer.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id")
-                        .HasName("PK__Wallet__84D4F90EC6481D7E");
+                        .HasName("PK__Wallet__84D4F90E");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex(new[] { "UserId" }, "UQ_Wallet_UserId")
+                        .IsUnique()
+                        .HasFilter("[UserId] IS NOT NULL");
 
                     b.ToTable("Wallet", (string)null);
                 });
@@ -1158,26 +1131,10 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.Class", b =>
                 {
-                    b.HasOne("DataLayer.Entities.EducationLevel", "EducationLevel")
-                        .WithMany("Classes")
-                        .HasForeignKey("EducationLevelId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("FK__Class__Education__09A971A2");
-
-                    b.HasOne("DataLayer.Entities.Subject", "Subject")
-                        .WithMany("Classes")
-                        .HasForeignKey("SubjectId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("FK__Class__SubjectId__08B54D69");
-
                     b.HasOne("DataLayer.Entities.TutorProfile", "Tutor")
                         .WithMany("Classes")
                         .HasForeignKey("TutorId")
                         .HasConstraintName("FK__Class__TutorId__07C12930");
-
-                    b.Navigation("EducationLevel");
-
-                    b.Navigation("Subject");
 
                     b.Navigation("Tutor");
                 });
@@ -1201,32 +1158,17 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.ClassRequest", b =>
                 {
-                    b.HasOne("DataLayer.Entities.EducationLevel", "EducationLevel")
-                        .WithMany("ClassRequests")
-                        .HasForeignKey("EducationLevelId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("DataLayer.Entities.StudentProfile", "Student")
                         .WithMany("ClassRequests")
                         .HasForeignKey("StudentId")
                         .HasConstraintName("FK__ClassRequ__Stude__0A9D95DB");
-
-                    b.HasOne("DataLayer.Entities.Subject", "Subject")
-                        .WithMany("ClassRequests")
-                        .HasForeignKey("SubjectId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("FK__ClassRequ__Subje__0C85DE4D");
 
                     b.HasOne("DataLayer.Entities.TutorProfile", "Tutor")
                         .WithMany("ClassRequests")
                         .HasForeignKey("TutorId")
                         .HasConstraintName("FK__ClassRequ__Tutor__0B91BA14");
 
-                    b.Navigation("EducationLevel");
-
                     b.Navigation("Student");
-
-                    b.Navigation("Subject");
 
                     b.Navigation("Tutor");
                 });
@@ -1248,7 +1190,6 @@ namespace DataLayer.Migrations
                     b.HasOne("DataLayer.Entities.Class", "Class")
                         .WithMany("ClassSchedules")
                         .HasForeignKey("ClassId")
-                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_ClassSchedule_Class");
 
@@ -1366,18 +1307,6 @@ namespace DataLayer.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("DataLayer.Entities.RecurringSchedule", b =>
-                {
-                    b.HasOne("DataLayer.Entities.Class", "Class")
-                        .WithMany("RecurringSchedules")
-                        .HasForeignKey("ClassId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("FK_RecurringSchedule_Class");
-
-                    b.Navigation("Class");
-                });
-
             modelBuilder.Entity("DataLayer.Entities.Report", b =>
                 {
                     b.HasOne("DataLayer.Entities.User", "Reporter")
@@ -1430,18 +1359,10 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.StudentProfile", b =>
                 {
-                    b.HasOne("DataLayer.Entities.EducationLevel", "EducationLevel")
-                        .WithMany("StudentProfiles")
-                        .HasForeignKey("EducationLevelId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("FK__StudentPr__Educa__03F0984C");
-
                     b.HasOne("DataLayer.Entities.User", "User")
                         .WithMany("StudentProfiles")
                         .HasForeignKey("UserId")
                         .HasConstraintName("FK__StudentPr__UserI__02FC7413");
-
-                    b.Navigation("EducationLevel");
 
                     b.Navigation("User");
                 });
@@ -1451,9 +1372,28 @@ namespace DataLayer.Migrations
                     b.HasOne("DataLayer.Entities.Wallet", "Wallet")
                         .WithMany("Transactions")
                         .HasForeignKey("WalletId")
-                        .HasConstraintName("FK__Transacti__Walle__1CBC4616");
+                        .HasConstraintName("FK_Transaction_Wallet");
 
                     b.Navigation("Wallet");
+                });
+
+            modelBuilder.Entity("DataLayer.Entities.TutorApplication", b =>
+                {
+                    b.HasOne("DataLayer.Entities.ClassRequest", "ClassRequest")
+                        .WithMany("TutorApplications")
+                        .HasForeignKey("ClassRequestId")
+                        .IsRequired()
+                        .HasConstraintName("FK_Application_Request");
+
+                    b.HasOne("DataLayer.Entities.TutorProfile", "Tutor")
+                        .WithMany("TutorApplications")
+                        .HasForeignKey("TutorId")
+                        .IsRequired()
+                        .HasConstraintName("FK_Application_Tutor");
+
+                    b.Navigation("ClassRequest");
+
+                    b.Navigation("Tutor");
                 });
 
             modelBuilder.Entity("DataLayer.Entities.TutorProfile", b =>
@@ -1483,7 +1423,7 @@ namespace DataLayer.Migrations
                     b.HasOne("DataLayer.Entities.User", "User")
                         .WithMany("Wallets")
                         .HasForeignKey("UserId")
-                        .HasConstraintName("FK__Wallet__UserId__1BC821DD");
+                        .HasConstraintName("FK_Wallet_User");
 
                     b.Navigation("User");
                 });
@@ -1502,22 +1442,13 @@ namespace DataLayer.Migrations
                     b.Navigation("LearningMaterials");
 
                     b.Navigation("Lessons");
-
-                    b.Navigation("RecurringSchedules");
                 });
 
             modelBuilder.Entity("DataLayer.Entities.ClassRequest", b =>
                 {
                     b.Navigation("ClassRequestSchedules");
-                });
 
-            modelBuilder.Entity("DataLayer.Entities.EducationLevel", b =>
-                {
-                    b.Navigation("ClassRequests");
-
-                    b.Navigation("Classes");
-
-                    b.Navigation("StudentProfiles");
+                    b.Navigation("TutorApplications");
                 });
 
             modelBuilder.Entity("DataLayer.Entities.Lesson", b =>
@@ -1549,13 +1480,6 @@ namespace DataLayer.Migrations
                     b.Navigation("ParentProfiles");
                 });
 
-            modelBuilder.Entity("DataLayer.Entities.Subject", b =>
-                {
-                    b.Navigation("ClassRequests");
-
-                    b.Navigation("Classes");
-                });
-
             modelBuilder.Entity("DataLayer.Entities.TutorProfile", b =>
                 {
                     b.Navigation("AvailabilityBlocks");
@@ -1567,6 +1491,8 @@ namespace DataLayer.Migrations
                     b.Navigation("Classes");
 
                     b.Navigation("ScheduleEntries");
+
+                    b.Navigation("TutorApplications");
                 });
 
             modelBuilder.Entity("DataLayer.Entities.User", b =>
