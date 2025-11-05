@@ -84,6 +84,7 @@ builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
 builder.Services.AddScoped<IPublicTutorService, PublicTutorService>();
 builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
 builder.Services.AddScoped<IWalletService, WalletService>();
+builder.Services.AddScoped<IEscrowService, EscrowService>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 
 // NEW: giữ cả hai phía khi merge
@@ -107,6 +108,7 @@ builder.Services.AddScoped<IClassRepository, ClassRepository>();
 builder.Services.AddScoped<IClassScheduleRepository, ClassScheduleRepository>();
 builder.Services.AddScoped<IWalletRepository, WalletRepository>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
+builder.Services.AddScoped<IEscrowRepository, EscrowRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // Options

@@ -21,6 +21,7 @@ namespace DataLayer.Repositories.Abstraction
         IClassScheduleRepository ClassSchedules { get; }
         IWalletRepository Wallets { get; }
         ITransactionRepository Transactions { get; }
+        IEscrowRepository Escrows { get; }
         Task<int> SaveChangesAsync();
         Task<IDbContextTransaction> BeginTransactionAsync();
     }

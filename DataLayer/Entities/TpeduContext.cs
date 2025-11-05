@@ -33,6 +33,7 @@ public partial class TpeduContext : DbContext
     public virtual DbSet<TutorProfile> TutorProfiles { get; set; }
     public virtual DbSet<User> Users { get; set; }
     public virtual DbSet<Wallet> Wallets { get; set; }
+    public virtual DbSet<Escrow> Escrows { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -389,14 +390,27 @@ public partial class TpeduContext : DbContext
             entity.HasIndex(e => e.WalletId, "IX_Transaction_WalletId");
 
             entity.Property(e => e.Amount).HasColumnType("decimal(18,2)");   
-            entity.Property(e => e.Status).HasMaxLength(32);                 
-            entity.Property(e => e.Type).HasMaxLength(32);                   
+            entity.Property(e => e.Status).HasMaxLength(32).HasConversion<string>();                 
+            entity.Property(e => e.Type).HasMaxLength(32).HasConversion<string>();                   
             entity.Property(e => e.Note).HasMaxLength(256);                  
             entity.Property(e => e.CounterpartyUserId).HasMaxLength(450);    
 
             entity.HasOne(d => d.Wallet).WithMany(p => p.Transactions)
                 .HasForeignKey(d => d.WalletId)
                 .HasConstraintName("FK_Transaction_Wallet");
+        });
+        
+        modelBuilder.Entity<Escrow>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PK__Escrow__Id");
+            entity.ToTable("Escrow");
+            entity.Property(e => e.GrossAmount).HasColumnType("decimal(18,2)");
+            entity.Property(e => e.CommissionRate).HasColumnType("decimal(5,2)");
+            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(50);
+            entity.Property(e => e.ClassId).HasMaxLength(450);
+            entity.Property(e => e.PayerUserId).HasMaxLength(450);
+            entity.Property(e => e.TutorUserId).HasMaxLength(450);
+            entity.HasIndex(e => e.ClassId);
         });
         
 

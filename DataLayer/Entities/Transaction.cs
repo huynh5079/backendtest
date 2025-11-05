@@ -1,4 +1,6 @@
-﻿namespace DataLayer.Entities
+﻿using DataLayer.Enum;
+
+namespace DataLayer.Entities
 {
    
     public partial class Transaction : BaseEntity
@@ -6,8 +8,8 @@
         public string? WalletId { get; set; }
 
         
-        public string? Type { get; set; }
-        public string? Status { get; set; }
+        public TransactionType Type { get; set; }
+        public TransactionStatus Status { get; set; }
 
         public decimal Amount { get; set; } 
 

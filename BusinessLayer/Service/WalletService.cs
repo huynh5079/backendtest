@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using BusinessLayer.DTOs.Wallet;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
+using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,8 +54,8 @@ namespace BusinessLayer.Service
             await _uow.Transactions.AddAsync(new Transaction
             {
                 WalletId = wallet.Id,
-                Type = "Credit",
-                Status = "Succeeded",
+                Type = TransactionType.Credit,
+                Status = TransactionStatus.Succeeded,
                 Amount = amount,
                 Note = note
             }, ct);
@@ -86,8 +87,8 @@ namespace BusinessLayer.Service
             await _uow.Transactions.AddAsync(new Transaction
             {
                 WalletId = wallet.Id,
-                Type = "Debit",
-                Status = "Succeeded",
+                Type = TransactionType.Debit,
+                Status = TransactionStatus.Succeeded,
                 Amount = amount,
                 Note = note
             }, ct);
@@ -124,8 +125,8 @@ namespace BusinessLayer.Service
             await _uow.Transactions.AddAsync(new Transaction
             {
                 WalletId = from.Id,
-                Type = "TransferOut",
-                Status = "Succeeded",
+                Type = TransactionType.TransferOut,
+                Status = TransactionStatus.Succeeded,
                 Amount = amount,
                 Note = note,
                 CounterpartyUserId = toUserId
@@ -134,8 +135,8 @@ namespace BusinessLayer.Service
             await _uow.Transactions.AddAsync(new Transaction
             {
                 WalletId = to.Id,
-                Type = "TransferIn",
-                Status = "Succeeded",
+                Type = TransactionType.TransferIn,
+                Status = TransactionStatus.Succeeded,
                 Amount = amount,
                 Note = note,
                 CounterpartyUserId = fromUserId
@@ -167,8 +168,8 @@ namespace BusinessLayer.Service
             await _uow.Transactions.AddAsync(new Transaction
             {
                 WalletId = studentWallet.Id,
-                Type = "Credit",
-                Status = "Succeeded",
+                Type = TransactionType.Credit,
+                Status = TransactionStatus.Succeeded,
                 Amount = amount,
                 Note = string.IsNullOrWhiteSpace(note) ? $"Topup by parent {payerUserId}" : note,
                 CounterpartyUserId = payerUserId
