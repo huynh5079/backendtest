@@ -90,6 +90,8 @@ builder.Services.AddScoped<IWalletService, WalletService>();
 builder.Services.AddScoped<IEscrowService, EscrowService>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IScheduleGenerationService, ScheduleGenerationService>();
+// Schedule Transactions
+builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
 
 
 // NEW: giữ cả hai phía khi merge
