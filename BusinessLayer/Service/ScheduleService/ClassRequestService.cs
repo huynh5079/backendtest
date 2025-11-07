@@ -54,7 +54,7 @@ public class ClassRequestService : IClassRequestService
                     StudentId = studentProfileId,
                     TutorId = dto.TutorId, // null -> "Marketplace", ID -> "Direct"
                     Budget = dto.Budget,
-                    Status = ClassRequestStatus.Active, // Pending
+                    Status = ClassRequestStatus.Pending, // Pending
                     Mode = dto.Mode,
                     ExpiryDate = DateTime.Now.AddDays(7), // set 7 days
                     Description = dto.Description,
@@ -310,7 +310,7 @@ public class ClassRequestService : IClassRequestService
         if (!string.IsNullOrEmpty(status))
             query = query.Where(cr => cr.Status == statusEnum);
         else // Mặc định chỉ lấy Active
-            query = query.Where(cr => cr.Status == ClassRequestStatus.Active);
+            query = query.Where(cr => cr.Status == ClassRequestStatus.Pending);
 
         if (!string.IsNullOrEmpty(subject))
             query = query.Where(cr => cr.Subject != null && cr.Subject.Contains(subject));
