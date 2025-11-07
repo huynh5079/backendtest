@@ -11,7 +11,8 @@ namespace BusinessLayer.DTOs.Schedule.ClassRequest
         public string? SpecialRequirements { get; set; }
         public decimal Budget { get; set; }
         public string? OnlineStudyLink { get; set; }
-        public ClassStatus Status { get; set; }
+
+        public ClassRequestStatus Status { get; set; }
         public ClassMode Mode { get; set; }
         public DateTime? ClassStartDate { get; set; }
         public DateTime? ExpiryDate { get; set; }
@@ -24,6 +25,6 @@ namespace BusinessLayer.DTOs.Schedule.ClassRequest
         public string EducationLevel { get; set; }
 
         // return schedules
-        public List<ClassRequestSchedule> Schedules { get; set; } = new();
+        public List<ClassRequestScheduleDto> Schedules { get; set; } = new();
     }
 }
