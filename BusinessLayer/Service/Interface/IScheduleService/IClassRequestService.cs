@@ -5,28 +5,31 @@ namespace BusinessLayer.Service.Interface.IScheduleService
 {
     public interface IClassRequestService
     {
-        Task<ClassRequestResponseDto?> CreateClassRequestAsync(CreateClassRequestDto dto);
+        // --- STUDENT's Actions ---
+        Task<ClassRequestResponseDto?> CreateClassRequestAsync(string studentUserId, CreateClassRequestDto dto);
+        Task<ClassRequestResponseDto?> UpdateClassRequestAsync(string studentUserId, string requestId, UpdateClassRequestDto dto);
+        Task<bool> UpdateClassRequestScheduleAsync(string studentUserId, string requestId, List<ClassRequestScheduleDto> scheduleDtos);
+        Task<bool> CancelClassRequestAsync(string studentUserId, string requestId);
+        Task<IEnumerable<ClassRequestResponseDto>> GetMyClassRequestsAsync(string studentUserId);
+
+        // --- TUTOR's Actions ---
+        Task<IEnumerable<ClassRequestResponseDto>> GetDirectRequestsAsync(string tutorUserId);
+        Task<bool> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept);
+
+        // --- PUBLIC/SHARED Actions ---
         Task<ClassRequestResponseDto?> GetClassRequestByIdAsync(string id);
-        Task<IEnumerable<ClassRequestResponseDto>> GetAllClassRequestsAsync();
-        Task<IEnumerable<ClassRequestResponseDto>> GetClassRequestsByStudentIdAsync(string studentId);
-        Task<IEnumerable<ClassRequestResponseDto>> GetClassRequestsByTutorIdAsync(string tutorId);
-        Task<(IEnumerable<ClassRequestResponseDto> Data, int TotalCount)> GetClassRequestsWithPaginationAsync(
-            int page,
-            int pageSize,
-            string? status = null,
-            string? studentId = null,
-            string? tutorId = null,
-            string? subjectId = null,
-            string? educationLevelId = null,
-            string? mode = null,
-            string? scheduleContains = null,
-            string? locationContains = null);
-        Task<ClassRequestResponseDto?> UpdateClassRequestAsync(UpdateClassRequestDto dto);
-        Task<bool> DeleteClassRequestAsync(string id);
-        Task<bool> UpdateClassRequestStatusAsync(string id, string status);
-        Task<bool> CancelClassRequestAsync(string id);
-        Task<(bool Success, string Message)> ValidateEditPermissionAsync(string id);
-        Task<(bool Success, string Message)> ValidateCancelPermissionAsync(string id);
+        Task<(IEnumerable<ClassRequestResponseDto> Data, int TotalCount)> GetMarketplaceRequestsAsync(
+            int page, 
+            int pageSize, 
+            string? status = null, 
+            string? subject = null,
+            string? educationLevel = null, 
+            string? mode = null, 
+            string? locationContains = null); 
+
+        // --- ADMIN/SYSTEM Actions ---
+        Task<bool> UpdateClassRequestStatusAsync(string id, UpdateStatusDto dto);
         Task<int> ExpireClassRequestsAsync();
+        Task<bool> DeleteClassRequestAsync(string id);
     }
 }
