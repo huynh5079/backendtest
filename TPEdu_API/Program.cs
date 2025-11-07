@@ -133,6 +133,7 @@ builder.Services.Configure<CloudinaryOptions>(builder.Configuration.GetSection("
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection("Storage"));
 builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("EmailSettings"));
 builder.Services.Configure<OtpOptions>(builder.Configuration.GetSection("Otp"));
+builder.Services.Configure<SystemWalletOptions>(builder.Configuration.GetSection("SystemWallet"));
 
 // Redis (Azure Cache for Redis)
 builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>

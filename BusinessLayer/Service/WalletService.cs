@@ -50,6 +50,9 @@ namespace BusinessLayer.Service
             if (wallet.IsFrozen) return new OperationResult { Status = "Fail", Message = "Wallet is frozen" };
 
             wallet.Balance += amount;
+            
+            // Attach wallet để EF track changes (vì GetByUserIdAsync dùng AsNoTracking)
+            await _uow.Wallets.Update(wallet);
 
             await _uow.Transactions.AddAsync(new Transaction
             {
@@ -83,6 +86,9 @@ namespace BusinessLayer.Service
             if (wallet.Balance < amount) return new OperationResult { Status = "Fail", Message = "Insufficient balance" };
 
             wallet.Balance -= amount;
+            
+            // Attach wallet để EF track changes
+            await _uow.Wallets.Update(wallet);
 
             await _uow.Transactions.AddAsync(new Transaction
             {
@@ -121,6 +127,10 @@ namespace BusinessLayer.Service
 
             from.Balance -= amount;
             to.Balance += amount;
+            
+            // Attach wallets để EF track changes
+            await _uow.Wallets.Update(from);
+            await _uow.Wallets.Update(to);
 
             await _uow.Transactions.AddAsync(new Transaction
             {
@@ -164,6 +174,9 @@ namespace BusinessLayer.Service
             if (studentWallet.IsFrozen) return new OperationResult { Status = "Fail", Message = "Student wallet is frozen" };
 
             studentWallet.Balance += amount;
+            
+            // Attach wallet để EF track changes
+            await _uow.Wallets.Update(studentWallet);
 
             await _uow.Transactions.AddAsync(new Transaction
             {

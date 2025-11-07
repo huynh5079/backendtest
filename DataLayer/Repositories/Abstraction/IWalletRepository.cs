@@ -8,6 +8,7 @@ namespace DataLayer.Repositories.Abstraction
     public interface IWalletRepository : IGenericRepository<WalletEntity>
     {
         Task<WalletEntity?> GetByUserIdAsync(string userId, CancellationToken ct = default);
-        Task AddAsync(WalletEntity entity, CancellationToken ct = default); // 👈 thêm
+        Task AddAsync(WalletEntity entity, CancellationToken ct = default);
+        Task Update(WalletEntity entity);
     }
 }

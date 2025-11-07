@@ -22,6 +22,14 @@ namespace DataLayer.Repositories
             => _context.Wallets.AsNoTracking().SingleOrDefaultAsync(w => w.UserId == userId, ct);
 
         public Task AddAsync(WalletEntity entity, CancellationToken ct = default)
-            => _context.Wallets.AddAsync(entity, ct).AsTask(); // 👈 AddAsync cụ thể
+            => _context.Wallets.AddAsync(entity, ct).AsTask(); 
+
+        
+        public new Task Update(WalletEntity entity)
+        {
+            _context.Wallets.Attach(entity);
+            _context.Entry(entity).State = EntityState.Modified;
+            return Task.CompletedTask;
+        }
     }
 }
