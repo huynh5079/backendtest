@@ -420,8 +420,33 @@ public partial class TpeduContext : DbContext
             entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(255);
             entity.Property(e => e.ClassId).HasMaxLength(450);
             entity.Property(e => e.PayerUserId).HasMaxLength(450);
-            entity.Property(e => e.TutorUserId).HasMaxLength(450);
+            entity.Property(e => e.TutorUserId)
+                  .HasMaxLength(450)
+                  .IsRequired(false);
+
+            entity.HasIndex(e => e.TutorUserId);
+            entity.HasOne(e => e.TutorUser)
+                  .WithMany()
+                  .HasForeignKey(e => e.TutorUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
             entity.HasIndex(e => e.ClassId);
+            entity.HasOne(e => e.Class)
+                  .WithMany()
+                  .HasForeignKey(e => e.ClassId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.PayerUser)
+                  .WithMany()
+                  .HasForeignKey(e => e.PayerUserId)
+                  .OnDelete(DeleteBehavior.Restrict)
+                  .HasConstraintName("FK_Escrow_PayerUser");
+
+            entity.HasOne(e => e.TutorUser)
+                  .WithMany()
+                  .HasForeignKey(e => e.TutorUserId)
+                  .OnDelete(DeleteBehavior.Restrict)
+                  .HasConstraintName("FK_Escrow_TutorUser");
         });
         
 

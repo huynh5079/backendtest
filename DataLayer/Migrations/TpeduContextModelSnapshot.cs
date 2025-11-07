@@ -410,7 +410,6 @@ namespace DataLayer.Migrations
                         .HasColumnType("nvarchar(255)");
 
                     b.Property<string>("TutorUserId")
-                        .IsRequired()
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
@@ -421,6 +420,10 @@ namespace DataLayer.Migrations
                         .HasName("PK__Escrow__Id");
 
                     b.HasIndex("ClassId");
+
+                    b.HasIndex("PayerUserId");
+
+                    b.HasIndex("TutorUserId");
 
                     b.ToTable("Escrow", (string)null);
                 });
@@ -1261,6 +1264,34 @@ namespace DataLayer.Migrations
                         .HasConstraintName("FK_ClassSchedule_Class");
 
                     b.Navigation("Class");
+                });
+
+            modelBuilder.Entity("DataLayer.Entities.Escrow", b =>
+                {
+                    b.HasOne("DataLayer.Entities.Class", "Class")
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DataLayer.Entities.User", "PayerUser")
+                        .WithMany()
+                        .HasForeignKey("PayerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_Escrow_PayerUser");
+
+                    b.HasOne("DataLayer.Entities.User", "TutorUser")
+                        .WithMany()
+                        .HasForeignKey("TutorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Escrow_TutorUser");
+
+                    b.Navigation("Class");
+
+                    b.Navigation("PayerUser");
+
+                    b.Navigation("TutorUser");
                 });
 
             modelBuilder.Entity("DataLayer.Entities.Feedback", b =>

@@ -2,17 +2,36 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using BusinessLayer.DTOs.Wallet;
+using BusinessLayer.Options;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
+using Microsoft.Extensions.Options;
 
 namespace BusinessLayer.Service
 {
     public class EscrowService : IEscrowService
     {
         private readonly IUnitOfWork _uow;
-        public EscrowService(IUnitOfWork uow) { _uow = uow; }
+        private readonly SystemWalletOptions _systemWalletOptions;
+        
+        public EscrowService(IUnitOfWork uow, IOptions<SystemWalletOptions> systemWalletOptions)
+        {
+            _uow = uow;
+            _systemWalletOptions = systemWalletOptions.Value;
+        }
+
+        private async Task<Wallet> GetOrCreateWalletAsync(string userId, CancellationToken ct)
+        {
+            var w = await _uow.Wallets.GetByUserIdAsync(userId, ct);
+            if (w != null) return w;
+
+            w = new Wallet { UserId = userId, Balance = 0m, Currency = "VND", IsFrozen = false };
+            await _uow.Wallets.AddAsync(w, ct);
+            await _uow.SaveChangesAsync();
+            return w;
+        }
 
         public async Task<OperationResult> PayEscrowAsync(string actorUserId, PayEscrowRequest req, CancellationToken ct = default)
         {
@@ -20,16 +39,27 @@ namespace BusinessLayer.Service
 
             using var tx = await _uow.BeginTransactionAsync();
 
+            // 1) Xác định TutorUserId từ ClassId trước khi động vào ví/tiền
+            var resolvedTutorUserId = await ResolveTutorUserIdFromClassIdAsync(req.ClassId, ct);
+            if (string.IsNullOrWhiteSpace(resolvedTutorUserId))
+            {
+                // Trường hợp phổ biến: client đã truyền ClassAssign.Id thay vì Class.Id
+                return new OperationResult { Status = "Fail", Message = "Không thể xác định gia sư từ ClassId. Vui lòng kiểm tra ID lớp (phải là Class.Id, không phải ClassAssign.Id)." };
+            }
+
             var payerUserId = string.IsNullOrWhiteSpace(req.PayerStudentUserId) ? actorUserId : req.PayerStudentUserId;
-            // Lấy ví payer và ví admin (system)
-            var payerWallet = await _uow.Wallets.GetByUserIdAsync(payerUserId, ct) ?? new Wallet { UserId = payerUserId };
-            var adminWallet = await _uow.Wallets.GetByUserIdAsync("Admin", ct) ?? new Wallet { UserId = "Admin" }; // tùy cách chỉ định System Wallet
+            // Lấy ví payer và ví admin (system) – đảm bảo tồn tại
+            var payerWallet = await GetOrCreateWalletAsync(payerUserId, ct);
+            var adminWallet = await GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
 
             if (payerWallet.IsFrozen) return new OperationResult { Status = "Fail", Message = "Ví bị khóa" };
             if (payerWallet.Balance < req.GrossAmount) return new OperationResult { Status = "Fail", Message = "Số dư không đủ" };
 
             payerWallet.Balance -= req.GrossAmount;
             adminWallet.Balance += req.GrossAmount;
+            
+            await _uow.Wallets.Update(payerWallet);
+            await _uow.Wallets.Update(adminWallet);
 
             await _uow.Transactions.AddAsync(new Transaction
             {
@@ -54,7 +84,7 @@ namespace BusinessLayer.Service
             {
                 ClassId = req.ClassId,
                 PayerUserId = payerUserId,
-                TutorUserId = string.Empty, // có thể điền khi biết tutor lớp
+                TutorUserId = resolvedTutorUserId, // Điền ngay lúc thanh toán
                 GrossAmount = req.GrossAmount,
                 CommissionRate = req.CommissionRate,
                 Status = EscrowStatus.Held
@@ -66,6 +96,16 @@ namespace BusinessLayer.Service
             return new OperationResult { Status = "Ok" };
         }
 
+        // Helper: suy TutorUserId từ ClassId nếu escrow chưa có
+        private async Task<string?> ResolveTutorUserIdFromClassIdAsync(string classId, CancellationToken ct)
+        {
+            var cls = await _uow.Classes.GetByIdAsync(classId);
+            if (cls == null || string.IsNullOrWhiteSpace(cls.TutorId)) return null;
+        
+            var tutorProfile = await _uow.TutorProfiles.GetByIdAsync(cls.TutorId);
+            return tutorProfile?.UserId;
+        }
+
         public async Task<OperationResult> ReleaseAsync(string adminUserId, ReleaseEscrowRequest req, CancellationToken ct = default)
         {
             var esc = await _uow.Escrows.GetByIdAsync(req.EscrowId, ct);
@@ -74,8 +114,20 @@ namespace BusinessLayer.Service
 
             using var tx = await _uow.BeginTransactionAsync();
 
-            var adminWallet = await _uow.Wallets.GetByUserIdAsync(adminUserId, ct) ?? throw new InvalidOperationException("Admin wallet missing");
-            var tutorWallet = await _uow.Wallets.GetByUserIdAsync(esc.TutorUserId, ct) ?? new Wallet { UserId = esc.TutorUserId };
+            // Dùng ví hệ thống – nơi giữ escrow trong Pay
+            var adminWallet = await GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
+
+            // Đảm bảo có TutorUserId, nếu chưa thì suy từ ClassId
+            var tutorUserId = string.IsNullOrWhiteSpace(esc.TutorUserId)
+                ? await ResolveTutorUserIdFromClassIdAsync(esc.ClassId, ct)
+                : esc.TutorUserId;
+
+            if (string.IsNullOrWhiteSpace(tutorUserId))
+                return new OperationResult { Status = "Fail", Message = "Escrow chưa gắn tutor" };
+
+            esc.TutorUserId = tutorUserId;
+
+            var tutorWallet = await GetOrCreateWalletAsync(tutorUserId, ct);
 
             var commission = Math.Round(esc.GrossAmount * esc.CommissionRate, 2, MidpointRounding.AwayFromZero);
             var net = esc.GrossAmount - commission;
@@ -84,6 +136,10 @@ namespace BusinessLayer.Service
 
             adminWallet.Balance -= net;
             tutorWallet.Balance += net;
+            
+            // Attach wallets để EF track changes
+            await _uow.Wallets.Update(adminWallet);
+            await _uow.Wallets.Update(tutorWallet);
 
             await _uow.Transactions.AddAsync(new Transaction
             {
@@ -132,13 +188,18 @@ namespace BusinessLayer.Service
 
             using var tx = await _uow.BeginTransactionAsync();
 
-            var adminWallet = await _uow.Wallets.GetByUserIdAsync(adminUserId, ct) ?? throw new InvalidOperationException("Admin wallet missing");
-            var payerWallet = await _uow.Wallets.GetByUserIdAsync(esc.PayerUserId, ct) ?? new Wallet { UserId = esc.PayerUserId };
+            // Rút từ ví hệ thống – nơi đang giữ escrow
+            var adminWallet = await GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
+            var payerWallet = await GetOrCreateWalletAsync(esc.PayerUserId, ct);
 
             if (adminWallet.Balance < esc.GrossAmount) return new OperationResult { Status = "Fail", Message = "Số dư admin không đủ" };
 
             adminWallet.Balance -= esc.GrossAmount;
             payerWallet.Balance += esc.GrossAmount;
+            
+            // Attach wallets để EF track changes
+            await _uow.Wallets.Update(adminWallet);
+            await _uow.Wallets.Update(payerWallet);
 
             await _uow.Transactions.AddAsync(new Transaction
             {

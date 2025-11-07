@@ -2,7 +2,7 @@ using BusinessLayer.DTOs.Wallet;
 using BusinessLayer.Service.Interface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
+using TPEdu_API.Common.Extensions;
 
 namespace TPEdu_API.Controllers
 {
@@ -18,7 +18,7 @@ namespace TPEdu_API.Controllers
         [Authorize(Roles = "Student,Parent,Admin")]
         public async Task<IActionResult> Pay([FromBody] PayEscrowRequest req)
         {
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+            var userId = User.RequireUserId();
             var res = await _svc.PayEscrowAsync(userId, req);
             if (res.Status == "Fail") return BadRequest(res);
             return Ok(res);
@@ -28,7 +28,7 @@ namespace TPEdu_API.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Release(string id)
         {
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+            var userId = User.RequireUserId();
             var res = await _svc.ReleaseAsync(userId, new ReleaseEscrowRequest { EscrowId = id });
             if (res.Status == "Fail") return BadRequest(res);
             return Ok(res);
@@ -38,7 +38,7 @@ namespace TPEdu_API.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Refund(string id)
         {
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+            var userId = User.RequireUserId();
             var res = await _svc.RefundAsync(userId, new RefundEscrowRequest { EscrowId = id });
             if (res.Status == "Fail") return BadRequest(res);
             return Ok(res);
