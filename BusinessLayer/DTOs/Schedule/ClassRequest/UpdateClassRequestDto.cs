@@ -18,7 +18,7 @@ namespace BusinessLayer.DTOs.Schedule.ClassRequest
         public decimal? Budget { get; set; }
 
         [StringLength(200, ErrorMessage = "Hình thức học (Online/Ofline) là bắt buộc")]
-        public ClassStatus? Status { get; set; }
+        public ClassRequestStatus? Status { get; set; }
         public string? OnlineStudyLink { get; set; }
         public ClassMode? Mode { get; set; }
 
