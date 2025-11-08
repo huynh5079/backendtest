@@ -65,5 +65,13 @@ namespace DataLayer.Repositories
             var rows = await q.ToListAsync();
             return rows.Select(x => (x.p, x.s, x.u)).ToList();
         }
+
+        public async Task<List<string>> GetChildrenIdsAsync(string parentUserId)
+        {
+            return await _context.ParentProfiles
+                .Where(p => p.UserId == parentUserId && p.LinkedStudentId != null)
+                .Select(p => p.LinkedStudentId!)
+                .ToListAsync();
+        }
     }
 }

@@ -83,11 +83,15 @@ builder.Services.AddScoped<IAdminDirectoryService, AdminDirectoryService>();
 builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
 builder.Services.AddScoped<IPublicTutorService, PublicTutorService>();
 builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
+builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 builder.Services.AddScoped<IWalletService, WalletService>();
 builder.Services.AddScoped<IEscrowService, EscrowService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<BusinessLayer.Service.Interface.INotificationHubService, TPEdu_API.Services.NotificationHubService>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
+builder.Services.AddScoped<IScheduleGenerationService, ScheduleGenerationService>();
+builder.Services.AddScoped<IFeedbackService, FeedbackService>();
+
 // Schedule Transactions
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
 builder.Services.AddScoped<ITutorApplicationService, TutorApplicationService>();
@@ -96,6 +100,7 @@ builder.Services.AddScoped<IClassRequestService, ClassRequestService>();
 builder.Services.AddScoped<IScheduleGenerationService, ScheduleGenerationService>();
 //builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
 //builder.Services.AddScoped<IAttendanceService, AttendanceService>();
+
 
 
 // NEW: giữ cả hai phía khi merge
@@ -121,8 +126,10 @@ builder.Services.AddScoped<IAttendanceRepository, AttendanceRepository>();
 builder.Services.AddScoped<IWalletRepository, WalletRepository>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IEscrowRepository, EscrowRepository>();
+builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+
 // Schedule Transactions
 builder.Services.AddScoped<IClassRequestRepository, ClassRequestRepository>();
 builder.Services.AddScoped<ITutorApplicationRepository, TutorApplicationRepository>();

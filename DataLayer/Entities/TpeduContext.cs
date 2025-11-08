@@ -179,10 +179,15 @@ public partial class TpeduContext : DbContext
             entity.HasKey(e => e.Id).HasName("PK__Feedback__6A4BEDD6F1A4F2BB");
             entity.ToTable("Feedback");
 
+            entity.HasIndex(e => new { e.FromUserId, e.ToUserId, e.LessonId })
+                  .IsUnique()
+                  .HasDatabaseName("UQ_Feedback_From_To_Lesson");
+
             entity.HasIndex(e => e.FromUserId, "IX_Feedback_FromUserId");
             entity.HasIndex(e => e.LessonId, "IX_Feedback_LessonId");
             entity.HasIndex(e => e.ToUserId, "IX_Feedback_ToUserId");
 
+            entity.Property(e => e.IsPublicOnTutorProfile).HasDefaultValue(false);
             entity.Property(e => e.Comment).HasMaxLength(1000);
 
             entity.HasOne(d => d.FromUser).WithMany(p => p.FeedbackFromUsers)

@@ -16,6 +16,7 @@ public partial class Feedback : BaseEntity
     public float? Rating { get; set; }
 
     public string? Comment { get; set; }
+    public bool IsPublicOnTutorProfile { get; set; } = false;
 
     public virtual User? FromUser { get; set; }
 

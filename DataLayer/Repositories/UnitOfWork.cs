@@ -27,6 +27,7 @@ namespace DataLayer.Repositories
         public IWalletRepository Wallets { get; }
         public ITransactionRepository Transactions { get; }
         public IEscrowRepository Escrows { get; }
+        public IFeedbackRepository Feedbacks { get; }
         public INotificationRepository Notifications { get; }
 
         public UnitOfWork(TpeduContext ctx,
@@ -42,6 +43,7 @@ namespace DataLayer.Repositories
                           IWalletRepository wallets,
                           ITransactionRepository transactions,
                           IEscrowRepository escrows,
+                          IFeedbackRepository feedbacks)
                           INotificationRepository notifications)
         {
             _ctx = ctx;
@@ -57,6 +59,7 @@ namespace DataLayer.Repositories
             Wallets = wallets;
             Transactions = transactions;
             Escrows = escrows;
+            Feedbacks = feedbacks;
             Notifications = notifications;
         }
 

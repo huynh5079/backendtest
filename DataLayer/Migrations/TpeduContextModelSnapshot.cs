@@ -446,6 +446,11 @@ namespace DataLayer.Migrations
                     b.Property<string>("FromUserId")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<bool>("IsPublicOnTutorProfile")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("LessonId")
                         .HasColumnType("nvarchar(450)");
 
@@ -460,6 +465,11 @@ namespace DataLayer.Migrations
 
                     b.HasKey("Id")
                         .HasName("PK__Feedback__6A4BEDD6F1A4F2BB");
+
+                    b.HasIndex("FromUserId", "ToUserId", "LessonId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_Feedback_From_To_Lesson")
+                        .HasFilter("[FromUserId] IS NOT NULL AND [ToUserId] IS NOT NULL AND [LessonId] IS NOT NULL");
 
                     b.HasIndex(new[] { "FromUserId" }, "IX_Feedback_FromUserId");
 
