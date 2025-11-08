@@ -1,7 +1,5 @@
 using BusinessLayer.Options;
 using BusinessLayer.Service;
-using BusinessLayer.Service;
-using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using BusinessLayer.Service.ScheduleService;
@@ -78,25 +76,26 @@ builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddSingleton<StoragePathResolver>();
 builder.Services.AddScoped<IFileStorageService, CloudinaryStorageService>();
 builder.Services.AddScoped<IMediaService, MediaService>();
-builder.Services.AddScoped<IClassRequestService, ClassRequestService>();
 builder.Services.AddScoped<IProfileService, ProfileService>();
 builder.Services.AddScoped<ITutorProfileApprovalService, TutorProfileApprovalService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IAdminDirectoryService, AdminDirectoryService>();
-//builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
-//builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
 builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
 builder.Services.AddScoped<IPublicTutorService, PublicTutorService>();
 builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
-//builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 builder.Services.AddScoped<IWalletService, WalletService>();
 builder.Services.AddScoped<IEscrowService, EscrowService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<BusinessLayer.Service.Interface.INotificationHubService, TPEdu_API.Services.NotificationHubService>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
-builder.Services.AddScoped<IScheduleGenerationService, ScheduleGenerationService>();
 // Schedule Transactions
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
+builder.Services.AddScoped<ITutorApplicationService, TutorApplicationService>();
+builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
+builder.Services.AddScoped<IClassRequestService, ClassRequestService>();
+builder.Services.AddScoped<IScheduleGenerationService, ScheduleGenerationService>();
+//builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
+//builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 
 
 // NEW: giữ cả hai phía khi merge
@@ -132,6 +131,8 @@ builder.Services.AddScoped<ILessonRepository, LessonRepository>();
 builder.Services.AddScoped<IScheduleEntryRepository, ScheduleEntryRepository>();
 builder.Services.AddScoped<IAvailabilityBlockRepository, AvailabilityBlockRepository>();
 builder.Services.AddScoped<IScheduleUnitOfWork, ScheduleUnitOfWork>();
+builder.Services.AddScoped<IClassRepository2, ClassRepository2>();
+
 
 // Options
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));

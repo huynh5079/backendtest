@@ -156,7 +156,7 @@ namespace TPEdu_API.Controllers
         {
             // Chỉ lấy các request "Active"
             var (data, totalCount) = await _classRequestService.GetMarketplaceRequestsAsync(
-                page, pageSize, "Active", subject, educationLevel, mode, locationContains);
+                page, pageSize, null, subject, educationLevel, mode, locationContains);
 
             return Ok(new { TotalCount = totalCount, Data = data });
         }

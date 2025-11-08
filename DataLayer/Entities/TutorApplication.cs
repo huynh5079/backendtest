@@ -7,7 +7,7 @@ namespace DataLayer.Entities;
 
 public partial class TutorApplication : BaseEntity
 {
-    public string ApplicationId { get; set; } = null!;
+    //public string ApplicationId { get; set; } = null!;
 
     public string ClassRequestId { get; set; } = null!;
 

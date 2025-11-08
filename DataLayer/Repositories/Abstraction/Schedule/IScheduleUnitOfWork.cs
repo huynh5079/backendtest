@@ -15,6 +15,7 @@ namespace DataLayer.Repositories.Abstraction.Schedule
         ILessonRepository Lessons { get; }
         IScheduleEntryRepository ScheduleEntries { get; }
         IAvailabilityBlockRepository AvailabilityBlocks { get; }
+        IClassRepository2 Classes { get; }
 
         // Save all
         Task<int> SaveChangesAsync();
