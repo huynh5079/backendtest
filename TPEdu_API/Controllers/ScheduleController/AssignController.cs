@@ -1,13 +1,14 @@
-﻿using BusinessLayer.DTOs.Schedule.ClassAssign; // AssignRecurringClassDto
+﻿using BusinessLayer.DTOs.API;
+using BusinessLayer.DTOs.Schedule.Class;
+using BusinessLayer.DTOs.Schedule.ClassAssign; // AssignRecurringClassDto
 using BusinessLayer.Service.Interface; // IStudentProfileService
-using BusinessLayer.Service.Interface.IScheduleService; 
-using Microsoft.AspNetCore.Mvc;
-using TPEdu_API.Common.Extensions; // RequireUserId()
+using BusinessLayer.Service.Interface.IScheduleService;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Threading.Tasks;
-using BusinessLayer.DTOs.Schedule.ClassSchedule;
-using Microsoft.AspNetCore.Authorization;
+using TPEdu_API.Common.Extensions; // RequireUserId()
 
 namespace TPEdu_API.Controllers.ScheduleController
 {
@@ -25,53 +26,31 @@ namespace TPEdu_API.Controllers.ScheduleController
             _assignService = assignService;
             _studentProfileService = studentProfileService;
         }
-
-        // --- helper for student id ---
-        private async Task<string?> GetStudentIdFromClaims()
+        /// <summary>
+        /// [Student] Assign the student to a class.
+        /// </summary>
+        [HttpPost]
+        public async Task<IActionResult> AssignStudentToClass([FromBody] AssignRecurringClassDto assignDto)
         {
-            var userId = User.RequireUserId(); // Take userId from claims
-            var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(userId);
-            return studentProfileId;
+            // Take userId from JWT token
+            var userId = User.RequireUserId();
+            var updatedClass = await _assignService.AssignRecurringClassAsync(userId, assignDto.ClassId);
+
+            // Return response
+            return Ok(ApiResponse<ClassDto>.Ok(updatedClass));
         }
 
         /// <summary>
-        /// Assign student to a recurring class
+        /// [Student] Withdraw from a class.
         /// </summary>
-        [HttpPost("recurring-class")] // Route: POST /tpedu/v1/assigns/recurring-class
-        
-        public async Task<IActionResult> AssignRecurringClass([FromBody] AssignRecurringClassDto assignDto)
+        [HttpDelete("{classId}")]
+        public async Task<IActionResult> WithdrawFromClass(string classId)
         {
-            try
-            {
-                var studentId = await GetStudentIdFromClaims();
-                if (string.IsNullOrEmpty(studentId))
-                {                    return StatusCode(StatusCodes.Status403Forbidden, new { message = "Tài khoản chưa có hồ sơ học sinh." });
-                }
+            var userId = User.RequireUserId();
 
-                var updatedClass = await _assignService.AssignRecurringClassAsync(studentId, assignDto.ClassId);
+            await _assignService.WithdrawFromClassAsync(userId, classId);
 
-                return Ok(updatedClass); // Return the updated ClassDto
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                return Unauthorized(new { message = ex.Message });
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Conflict(new { message = ex.Message });
-            }
-            catch (Exception ex)
-            {
-                // Fix logging 
-                Console.WriteLine($"Error assigning student to class {assignDto.ClassId}: {ex.Message} --- Inner: {ex.InnerException?.Message}");
-                // Fix logging end
-                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Đã xảy ra lỗi không mong muốn trong quá trình ghi danh." });
-            }
+            return Ok(ApiResponse<object>.Ok(null, "Rút khỏi lớp thành công."));
         }
-        // Other assignment endpoints cancel,... can be added here
     }
 }

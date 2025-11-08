@@ -1,4 +1,4 @@
-﻿using BusinessLayer.DTOs.Schedule.ClassSchedule;
+﻿using BusinessLayer.DTOs.Schedule.Class;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,6 +10,8 @@ namespace BusinessLayer.Service.Interface.IScheduleService
     public interface IAssignService
     {
         // Student assign to a recurring class
-        Task<ClassDto> AssignRecurringClassAsync(string studentId, string classId);
+        Task<ClassDto> AssignRecurringClassAsync(string studentUserId, string classId);
+
+        Task<bool> WithdrawFromClassAsync(string studentUserId, string classId);
     }
 }

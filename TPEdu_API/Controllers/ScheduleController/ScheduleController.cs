@@ -1,4 +1,5 @@
-﻿using BusinessLayer.DTOs.Schedule.ScheduleEntry;
+﻿using BusinessLayer.DTOs.API;
+using BusinessLayer.DTOs.Schedule.ScheduleEntry;
 using BusinessLayer.Service.Interface.IScheduleService;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,8 +8,7 @@ namespace TPEdu_API.Controllers.ScheduleController
 {
     [Route("tpedu/v1/schedules")]
     [ApiController]
-    //[Authorize] // Only authenticated users can access
-    [AllowAnonymous]
+    [Authorize]
     public class ScheduleController : ControllerBase
     {
         private readonly IScheduleViewService _scheduleViewService;
@@ -18,35 +18,31 @@ namespace TPEdu_API.Controllers.ScheduleController
             _scheduleViewService = scheduleViewService;
         }
 
-
-        /// <param name="startDate"> (YYYY-MM-DD).</param>
-        /// <param name="endDate"> (YYYY-MM-DD).</param>
-        [HttpGet("tutor/{tutorId}")] // Route: GET /tpedu/v1/schedules/tutor/{tutorId}?startDate=...&endDate=...
-        [ProducesResponseType(typeof(IEnumerable<ScheduleEntryDto>), StatusCodes.Status200OK)]
-        [ProducesResponseType(typeof(object), StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(typeof(object), StatusCodes.Status404NotFound)] 
-        [ProducesResponseType(typeof(object), StatusCodes.Status500InternalServerError)]
+        #region GET
+        [HttpGet("tutor/{tutorId}")]
+        [AllowAnonymous]
         public async Task<IActionResult> GetTutorSchedule(string tutorId, [FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
         {
-            // Validation cơ bản
             if (endDate < startDate)
             {
-                return BadRequest(new { message = "End date must be on or after start date." });
+                // SỬA LỖI Ở ĐÂY: Dùng BadRequest() (set 400)
+                // và .Fail() chỉ với 1 tham số làm body.
+                return BadRequest(ApiResponse<object>.Fail("Ngày kết thúc phải sau ngày bắt đầu."));
             }
-            if (tutorId == null || tutorId.Trim() == "")
-            {
-                return BadRequest(new { message = "TutorId is required." });
-            }
+
             try
             {
                 var schedule = await _scheduleViewService.GetTutorScheduleAsync(tutorId, startDate, endDate);
-                return Ok(schedule);
+                return Ok(ApiResponse<IEnumerable<ScheduleEntryDto>>.Ok(schedule));
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error getting schedule for tutor {tutorId}: {ex.Message}");
-                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An unexpected error occurred while retrieving the schedule." });
+                // SỬA LỖI Ở ĐÂY: Dùng StatusCode() để set 500
+                // và .Fail() chỉ với 1 tham số làm body.
+                return StatusCode(StatusCodes.Status500InternalServerError,
+                    ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
             }
         }
+        #endregion
     }
 }

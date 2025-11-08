@@ -98,13 +98,12 @@ builder.Services.AddScoped<ITutorApplicationService, TutorApplicationService>();
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
 builder.Services.AddScoped<IClassRequestService, ClassRequestService>();
 builder.Services.AddScoped<IScheduleGenerationService, ScheduleGenerationService>();
-//builder.Services.AddScoped<IClassScheduleService, ClassScheduleService>();
 //builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 
 
 
 // NEW: giữ cả hai phía khi merge
-//builder.Services.AddScoped<IClassService, ClassService>();
+builder.Services.AddScoped<IClassService, ClassService>();
 builder.Services.AddScoped<IScheduleViewService, ScheduleViewService>();
 builder.Services.AddScoped<IAssignService, AssignService>();
 builder.Services.AddScoped<IStudentProfileService, StudentProfileService>();
