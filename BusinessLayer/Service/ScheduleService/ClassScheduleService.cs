@@ -1,96 +1,124 @@
-﻿//using BusinessLayer.DTOs.Schedule.ClassSchedule;
-//using BusinessLayer.Service.Interface;
-//using BusinessLayer.Service.Interface.IScheduleService;
-//using DataLayer.Entities;
-//using DataLayer.Repositories.GenericType.Abstraction;
-//using System;
-//using System.Collections.Generic;
-//using System.Linq;
-//using System.Text;
-//using System.Threading.Tasks;
+﻿using BusinessLayer.DTOs.Schedule.ClassSchedule;
+using BusinessLayer.Service.Interface;
+using BusinessLayer.Service.Interface.IScheduleService;
+using DataLayer.Entities;
+using DataLayer.Enum;
+using DataLayer.Repositories.Abstraction.Schedule;
+using DataLayer.Repositories.GenericType.Abstraction;
+using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
 
-//namespace BusinessLayer.Service.ScheduleService
-//{
-//    public class ClassScheduleService : IClassScheduleService
-//    {
-//        private readonly TpeduContext _context;
-//        // (Bạn có thể inject IGenericRepository<Subject> nếu cần check SubjectId tồn tại)
+namespace BusinessLayer.Service.ScheduleService
+{
+    public class ClassScheduleService : IClassScheduleService
+    {
+        private readonly TpeduContext _context;
+        private readonly IScheduleUnitOfWork _uow;
+        public ClassScheduleService(
+            IScheduleUnitOfWork uow,
+            TpeduContext context)
+        {
+            _uow = uow;
+            _context = context;
+        }
 
-//        //private readonly ITutorProfileService _tutorProfileService;
+        public async Task<ClassDto> CreateRecurringClassScheduleAsync(string tutorId, CreateClassScheduleDto createDto)
+        {
+            // Validation
+            foreach (var rule in createDto.ScheduleRules)
+            {
+                if (rule.EndTime <= rule.StartTime)
+                {
+                    throw new InvalidOperationException($"Lịch học {rule.DayOfWeek} có giờ kết thúc sớm hơn giờ bắt đầu.");
+                }
+            }
 
-//        public ClassScheduleService(TpeduContext context)
-//        {
-//            _context = context;
-//        }
+            // Transaction start
 
-//        public async Task<ClassDto> CreateRecurringClassScheduleAsync(string tutorId, CreateClassScheduleDto createDto)
-//        {
-//            // Validation
-//            foreach (var rule in createDto.ScheduleRules)
-//            {
-//                if (rule.EndTime <= rule.StartTime)
-//                {
-//                    throw new ArgumentException($"Lịch học {rule.DayOfWeek} có giờ kết thúc sớm hơn giờ bắt đầu.");
-//                }
-//            }
+            // Create Class
+            var newClass = new Class();
+            var executionStrategy = _context.Database.CreateExecutionStrategy();
 
-//            // Transaction start
+            await executionStrategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await _context.Database.BeginTransactionAsync();
+                try
+                {
+                    newClass = new Class
+                    {
+                        Id = Guid.NewGuid().ToString(),
+                        TutorId = tutorId,
+                        Title = createDto.Title,
+                        Description = createDto.Description,
+                        Price = createDto.Price,
+                        Subject = createDto.Subject,
+                        EducationLevel = createDto.EducationLevel,
+                        Location = createDto.Location,
+                        Mode = createDto.Mode, // Enum
+                        StudentLimit = createDto.StudentLimit,
+                        ClassStartDate = createDto.ClassStartDate,
+                        OnlineStudyLink = createDto.OnlineStudyLink,
+                        Status = ClassStatus.Pending, // wait student enroll
+                        CurrentStudentCount = 0
+                    };
 
-//            // Create Class
-//            var newClass = new Class
-//            {
-//                Id = Guid.NewGuid().ToString(),
-//                TutorId = tutorId,
-//                Title = createDto.Title,
-//                Description = createDto.Description,
-//                Status = "PENDING", // Status wait for student
+                    await _uow.Classes.CreateAsync(newClass);
 
-//                Price = createDto.Price,
+                    // 3. Tạo ClassSchedule (Rules)
+                    var newSchedules = createDto.ScheduleRules.Select(ruleDto => new ClassSchedule
+                    {
+                        Id = Guid.NewGuid().ToString(),
+                        ClassId = newClass.Id,
+                        DayOfWeek = (byte)ruleDto.DayOfWeek, // Enum -> byte
+                        StartTime = ruleDto.StartTime,       // TimeSpan
+                        EndTime = ruleDto.EndTime          // TimeSpan
+                    }).ToList();
 
-//                CreatedAt = DateTime.UtcNow,
-//                UpdatedAt = DateTime.UtcNow
-//            };
+                    // Dùng context để AddRange (vì ClassSchedule không có repo riêng trong UoW)
+                    await _context.ClassSchedules.AddRangeAsync(newSchedules);
 
-//            await _context.Classes.AddAsync(newClass);
+                    // 4. Save 1 lần duy nhất
+                    await _uow.SaveChangesAsync();
+                    await transaction.CommitAsync();
+                }
+                catch
+                {
+                    await transaction.RollbackAsync();
+                    throw;
+                }
+            });
 
-//            // Create RecurringSchedule
-//            foreach (var ruleDto in createDto.ScheduleRules)
-//            {
-//                var newScheduleRule = new ClassSchedule
-//                {
-//                    Id = Guid.NewGuid().ToString(),
-//                    ClassId = newClass.Id,
+            // Transaction end
+            return MapToClassDto(newClass, createDto.ScheduleRules);
+        }
 
-//                    // enum DayOfWeek (0-6) to byte
-//                    DayOfWeek = (byte)ruleDto.DayOfWeek,
-
-//                    // Entity, DTO are TimeOnly
-//                    StartTime = ruleDto.StartTime,
-//                    EndTime = ruleDto.EndTime,
-
-//                    CreatedAt = DateTime.UtcNow,
-//                    UpdatedAt = DateTime.UtcNow
-//                };
-//                await _context.ClassSchedules.AddAsync(newScheduleRule);
-//            }
-
-//            // Save all
-//            await _context.SaveChangesAsync();
-
-//            // Return to DTO
-//            return new ClassDto
-//            {
-//                Id = newClass.Id,
-//                TutorId = newClass.TutorId,
-//                Title = newClass.Title,
-//                Description = newClass.Description,
-//                Price = newClass.Price ?? 0,
-
-//                Status = newClass.Status.ToString(),
-//                CreatedAt = newClass.CreatedAt,
-//                UpdatedAt = newClass.UpdatedAt,
-//                ScheduleRules = createDto.ScheduleRules // Return the same rules
-//            };
-//        }
-//    }
-//}
+        private ClassDto MapToClassDto(Class cls, List<RecurringScheduleRuleDto> rules)
+        {
+            // DTO ClassDto.cs dùng string Mode
+            return new ClassDto
+            {
+                Id = cls.Id,
+                TutorId = cls.TutorId,
+                Title = cls.Title,
+                Description = cls.Description,
+                Subject = cls.Subject,
+                EducationLevel = cls.EducationLevel,
+                Price = cls.Price ?? 0,
+                Status = cls.Status ?? ClassStatus.Pending,
+                CreatedAt = cls.CreatedAt,
+                UpdatedAt = cls.UpdatedAt,
+                Location = cls.Location,
+                CurrentStudentCount = cls.CurrentStudentCount,
+                StudentLimit = cls.StudentLimit,
+                Mode = cls.Mode.ToString(), // Enum -> String
+                ClassStartDate = cls.ClassStartDate,
+                OnlineStudyLink = cls.OnlineStudyLink,
+                ScheduleRules = rules // Trả về các rule đã dùng để tạo
+            };
+        }
+    } 
+}

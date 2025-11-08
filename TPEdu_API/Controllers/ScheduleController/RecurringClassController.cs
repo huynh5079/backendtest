@@ -1,6 +1,8 @@
-﻿using BusinessLayer.DTOs.Schedule.ClassSchedule;
+﻿using BusinessLayer.DTOs.API;
+using BusinessLayer.DTOs.Schedule.ClassSchedule;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
+using BusinessLayer.Service.ScheduleService;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -8,19 +10,19 @@ using TPEdu_API.Common.Extensions;
 
 namespace TPEdu_API.Controllers.ScheduleController
 {
-    [Route("tpedu/v1/recurringclass")]
+    [Route("tpedu/v1/recurring-class")]
     [ApiController]
     [Authorize(Roles = "Tutor")]
-    public class ClassScheduleController : ControllerBase
+    public class RecurringClassController : ControllerBase
     {
-        private readonly IClassScheduleService _recurringClassService;
+        private readonly IClassScheduleService _classScheduleService;
         private readonly ITutorProfileService _tutorProfileService;
 
-        public ClassScheduleController(
-                    IClassScheduleService recurringClassService,
+        public RecurringClassController(
+                    IClassScheduleService classScheduleService,
                     ITutorProfileService tutorProfileService)
         {
-            _recurringClassService = recurringClassService;
+            _classScheduleService = classScheduleService;
             _tutorProfileService = tutorProfileService;
         }
 
@@ -37,9 +39,9 @@ namespace TPEdu_API.Controllers.ScheduleController
         [HttpPost]
         public async Task<IActionResult> CreateRecurringClass([FromBody] CreateClassScheduleDto createDto)
         {
-            try
-            {
-                var tutorProfileId = await GetTutorIdFromClaims();
+                var userId = User.RequireUserId();
+                var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(userId);
+                
                 if (string.IsNullOrEmpty(tutorProfileId))
                 {
                     // User role Tutor but no profile -> 403 Forbidden
@@ -47,23 +49,12 @@ namespace TPEdu_API.Controllers.ScheduleController
                 }
 
                 // Call with corect TutorProfile.Id
-                var createdClass = await _recurringClassService.CreateRecurringClassScheduleAsync(tutorProfileId, createDto);
+                var createdClass = await _classScheduleService.CreateRecurringClassScheduleAsync(tutorProfileId, createDto);
 
-                return CreatedAtAction(nameof(GetClassById_Placeholder), new { id = createdClass.Id }, createdClass);
-            }
-            catch (UnauthorizedAccessException ex) // 401 RequireUserId()
-            {
-                return Unauthorized(new { message = ex.Message });
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Lỗi tạo máy chủ khi tạo lớp học: {ex.Message} --- InnerException: {ex.InnerException?.Message}"); // Log chi tiết hơn
-                return StatusCode(500, new { message = "Lỗi máy chủ khi tạo lớp học." });
-            }
+                return CreatedAtAction(
+                    nameof(GetClassById_Placeholder), 
+                    new { id = createdClass.Id },
+                    ApiResponse<ClassDto>.Ok(createdClass));
         }
 
         // Temporary endpoint
