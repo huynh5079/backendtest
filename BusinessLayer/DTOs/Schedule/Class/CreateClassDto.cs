@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace BusinessLayer.DTOs.Class;
+namespace BusinessLayer.DTOs.Schedule.Class;
 
 public class CreateClassDto
 {
