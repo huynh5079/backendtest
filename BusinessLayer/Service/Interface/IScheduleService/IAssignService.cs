@@ -11,5 +11,7 @@ namespace BusinessLayer.Service.Interface.IScheduleService
     {
         // Student assign to a recurring class
         Task<ClassDto> AssignRecurringClassAsync(string studentUserId, string classId);
+
+        Task<bool> WithdrawFromClassAsync(string studentUserId, string classId);
     }
 }

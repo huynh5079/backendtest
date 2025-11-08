@@ -39,5 +39,18 @@ namespace TPEdu_API.Controllers.ScheduleController
             // Return response
             return Ok(ApiResponse<ClassDto>.Ok(updatedClass));
         }
+
+        /// <summary>
+        /// [Student] Withdraw from a class.
+        /// </summary>
+        [HttpDelete("{classId}")]
+        public async Task<IActionResult> WithdrawFromClass(string classId)
+        {
+            var userId = User.RequireUserId();
+
+            await _assignService.WithdrawFromClassAsync(userId, classId);
+
+            return Ok(ApiResponse<object>.Ok(null, "Rút khỏi lớp thành công."));
+        }
     }
 }

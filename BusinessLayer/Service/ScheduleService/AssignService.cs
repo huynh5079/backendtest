@@ -134,6 +134,99 @@ namespace BusinessLayer.Service.ScheduleService
             return MapToClassDto(targetClass!); // Chắc chắn không null
         }
 
+        // ... (Hàm AssignRecurringClassAsync đã có)
+
+        /// <summary>
+        /// [TRANSACTION LÕI] Học sinh rút khỏi một lớp học.
+        /// </summary>
+        public async Task<bool> WithdrawFromClassAsync(string studentUserId, string classId)
+        {
+            var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
+            if (studentProfileId == null)
+                throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
+
+            var executionStrategy = _context.Database.CreateExecutionStrategy();
+
+            await executionStrategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await _context.Database.BeginTransactionAsync();
+                try
+                {
+                    // 1. Load ClassAssign (Bản ghi danh)
+                    var assignment = await _uow.ClassAssigns.GetAsync(
+                        a => a.StudentId == studentProfileId && a.ClassId == classId);
+
+                    if (assignment == null)
+                        throw new KeyNotFoundException("Bạn chưa ghi danh vào lớp học này.");
+
+                    // 2. Load Class (Lớp học)
+                    var targetClass = await _uow.Classes.GetByIdAsync(classId);
+                    if (targetClass == null)
+                        throw new KeyNotFoundException("Không tìm thấy lớp học."); // Lỗi lạ
+
+                    // 3. Validation (Kiểm tra trạng thái)
+                    if (targetClass.Status == ClassStatus.Pending ||
+                        targetClass.Status == ClassStatus.Completed ||
+                        targetClass.Status == ClassStatus.Cancelled)
+                    {
+                        throw new InvalidOperationException($"Không thể rút khỏi lớp học đang ở trạng thái '{targetClass.Status}'.");
+                    }
+
+                    //    VÍ (Hoàn tiền)
+                    // 
+                    //    Tại đây, bạn sẽ gọi WalletService/EscrowService để hoàn tiền
+                    //    (Ví dụ: await _paymentService.ProcessWithdrawalRefund(studentProfileId, assignment);)
+                    //
+                    //    (Tạm thời giả định là hoàn tiền thành công)
+
+                    // 5. Xóa bản ghi danh
+                    _context.ClassAssigns.Remove(assignment); // Dùng context để xóa
+
+                    // 6. Cập nhật Class
+                    targetClass.CurrentStudentCount--;
+
+                    // Nếu là học sinh cuối cùng rút lui, "reset" lớp về Pending
+                    // VÀ xóa tất cả các buổi học (Lesson/ScheduleEntry) CHƯA diễn ra
+                    if (targetClass.CurrentStudentCount == 0)
+                    {
+                        targetClass.Status = ClassStatus.Pending;
+
+                        // Tìm tất cả Lesson/ScheduleEntry TƯƠNG LAI
+                        var futureLessons = await _context.Lessons
+                            .Where(l => l.ClassId == classId && l.Status == LessonStatus.SCHEDULED)
+                            .ToListAsync();
+
+                        if (futureLessons.Any())
+                        {
+                            var futureLessonIds = futureLessons.Select(l => l.Id).ToList();
+
+                            var futureEntries = await _context.ScheduleEntries
+                                .Where(se => futureLessonIds.Contains(se.LessonId))
+                                .ToListAsync();
+
+                            // Xóa Entries trước
+                            _context.ScheduleEntries.RemoveRange(futureEntries);
+                            // Xóa Lessons sau
+                            _context.Lessons.RemoveRange(futureLessons);
+                        }
+                    }
+
+                    await _uow.Classes.UpdateAsync(targetClass); // Không save
+
+                    // 7. Save tất cả 1 lần
+                    await _uow.SaveChangesAsync();
+                    await transaction.CommitAsync();
+                }
+                catch (Exception)
+                {
+                    await transaction.RollbackAsync();
+                    throw;
+                }
+            });
+
+            return true;
+        }
+
         // --- Helper ---
         private ClassDto MapToClassDto(Class cls)
         {
