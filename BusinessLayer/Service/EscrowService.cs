@@ -15,11 +15,13 @@ namespace BusinessLayer.Service
     {
         private readonly IUnitOfWork _uow;
         private readonly SystemWalletOptions _systemWalletOptions;
+        private readonly INotificationService _notificationService;
         
-        public EscrowService(IUnitOfWork uow, IOptions<SystemWalletOptions> systemWalletOptions)
+        public EscrowService(IUnitOfWork uow, IOptions<SystemWalletOptions> systemWalletOptions, INotificationService notificationService)
         {
             _uow = uow;
             _systemWalletOptions = systemWalletOptions.Value;
+            _notificationService = notificationService;
         }
 
         private async Task<Wallet> GetOrCreateWalletAsync(string userId, CancellationToken ct)
@@ -90,8 +92,22 @@ namespace BusinessLayer.Service
                 Status = EscrowStatus.Held
             };
             await _uow.Escrows.AddAsync(esc, ct);
+            await _uow.SaveChangesAsync(); // Save escrow để có esc.Id
 
-            await _uow.SaveChangesAsync();
+            // Tạo notification sau khi save
+            var notification = await _notificationService.CreateEscrowNotificationAsync(
+                payerUserId, 
+                NotificationType.EscrowPaid, 
+                req.GrossAmount, 
+                req.ClassId, 
+                esc.Id, 
+                ct);
+            
+            await _uow.SaveChangesAsync(); // Save notification
+            
+            // Gửi real-time notification sau khi save
+            await _notificationService.SendRealTimeNotificationAsync(payerUserId, notification, ct);
+            
             await tx.CommitAsync();
             return new OperationResult { Status = "Ok" };
         }
@@ -174,8 +190,22 @@ namespace BusinessLayer.Service
 
             esc.Status = EscrowStatus.Released;
             esc.ReleasedAt = DateTime.UtcNow;
+            await _uow.SaveChangesAsync(); // Save escrow changes
 
-            await _uow.SaveChangesAsync();
+            // Tạo notification sau khi save
+            var notification = await _notificationService.CreateEscrowNotificationAsync(
+                tutorUserId, 
+                NotificationType.PayoutReceived, 
+                net, 
+                esc.ClassId, 
+                esc.Id, 
+                ct);
+            
+            await _uow.SaveChangesAsync(); // Save notification
+            
+            // Gửi real-time notification sau khi save
+            await _notificationService.SendRealTimeNotificationAsync(tutorUserId, notification, ct);
+            
             await tx.CommitAsync();
             return new OperationResult { Status = "Ok" };
         }
@@ -223,8 +253,22 @@ namespace BusinessLayer.Service
 
             esc.Status = EscrowStatus.Refunded;
             esc.RefundedAt = DateTime.UtcNow;
+            await _uow.SaveChangesAsync(); // Save escrow changes
 
-            await _uow.SaveChangesAsync();
+            // Tạo notification sau khi save
+            var notification = await _notificationService.CreateEscrowNotificationAsync(
+                esc.PayerUserId, 
+                NotificationType.EscrowRefunded, 
+                esc.GrossAmount, 
+                esc.ClassId, 
+                esc.Id, 
+                ct);
+            
+            await _uow.SaveChangesAsync(); // Save notification
+            
+            // Gửi real-time notification sau khi save
+            await _notificationService.SendRealTimeNotificationAsync(esc.PayerUserId, notification, ct);
+            
             await tx.CommitAsync();
             return new OperationResult { Status = "Ok" };
         }

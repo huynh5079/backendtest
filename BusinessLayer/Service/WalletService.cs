@@ -14,10 +14,12 @@ namespace BusinessLayer.Service
     public class WalletService : IWalletService
     {
         private readonly IUnitOfWork _uow;
+        private readonly INotificationService _notificationService;
 
-        public WalletService(IUnitOfWork uow)
+        public WalletService(IUnitOfWork uow, INotificationService notificationService)
         {
             _uow = uow;
+            _notificationService = notificationService;
         }
 
         // Controller gọi GetMyWalletAsync → alias sang GetOrCreate
@@ -54,18 +56,34 @@ namespace BusinessLayer.Service
             // Attach wallet để EF track changes (vì GetByUserIdAsync dùng AsNoTracking)
             await _uow.Wallets.Update(wallet);
 
-            await _uow.Transactions.AddAsync(new Transaction
+            var transaction = new Transaction
             {
                 WalletId = wallet.Id,
                 Type = TransactionType.Credit,
                 Status = TransactionStatus.Succeeded,
                 Amount = amount,
                 Note = note
-            }, ct);
+            };
+            await _uow.Transactions.AddAsync(transaction, ct);
 
             try
             {
-                await _uow.SaveChangesAsync();
+                await _uow.SaveChangesAsync(); // Save transaction để có transaction.Id
+                
+                // Tạo notification sau khi save (để có transaction.Id)
+                var notification = await _notificationService.CreateWalletNotificationAsync(
+                    userId, 
+                    NotificationType.WalletDeposit, 
+                    amount, 
+                    note, 
+                    transaction.Id, 
+                    ct);
+                
+                await _uow.SaveChangesAsync(); // Save notification
+                
+                // Gửi real-time notification sau khi save (notification.Id đã được set)
+                await _notificationService.SendRealTimeNotificationAsync(userId, notification, ct);
+                
                 await tx.CommitAsync();
                 return new OperationResult { Status = "Ok" };
             }
@@ -90,18 +108,34 @@ namespace BusinessLayer.Service
             // Attach wallet để EF track changes
             await _uow.Wallets.Update(wallet);
 
-            await _uow.Transactions.AddAsync(new Transaction
+            var transaction = new Transaction
             {
                 WalletId = wallet.Id,
                 Type = TransactionType.Debit,
                 Status = TransactionStatus.Succeeded,
                 Amount = amount,
                 Note = note
-            }, ct);
+            };
+            await _uow.Transactions.AddAsync(transaction, ct);
 
             try
             {
-                await _uow.SaveChangesAsync();
+                await _uow.SaveChangesAsync(); // Save transaction để có transaction.Id
+                
+                // Tạo notification sau khi save
+                var notification = await _notificationService.CreateWalletNotificationAsync(
+                    userId, 
+                    NotificationType.WalletWithdraw, 
+                    amount, 
+                    note, 
+                    transaction.Id, 
+                    ct);
+                
+                await _uow.SaveChangesAsync(); // Save notification
+                
+                // Gửi real-time notification sau khi save
+                await _notificationService.SendRealTimeNotificationAsync(userId, notification, ct);
+                
                 await tx.CommitAsync();
                 return new OperationResult { Status = "Ok" };
             }
@@ -132,7 +166,7 @@ namespace BusinessLayer.Service
             await _uow.Wallets.Update(from);
             await _uow.Wallets.Update(to);
 
-            await _uow.Transactions.AddAsync(new Transaction
+            var fromTransaction = new Transaction
             {
                 WalletId = from.Id,
                 Type = TransactionType.TransferOut,
@@ -140,9 +174,10 @@ namespace BusinessLayer.Service
                 Amount = amount,
                 Note = note,
                 CounterpartyUserId = toUserId
-            }, ct);
+            };
+            await _uow.Transactions.AddAsync(fromTransaction, ct);
 
-            await _uow.Transactions.AddAsync(new Transaction
+            var toTransaction = new Transaction
             {
                 WalletId = to.Id,
                 Type = TransactionType.TransferIn,
@@ -150,11 +185,36 @@ namespace BusinessLayer.Service
                 Amount = amount,
                 Note = note,
                 CounterpartyUserId = fromUserId
-            }, ct);
+            };
+            await _uow.Transactions.AddAsync(toTransaction, ct);
 
             try
             {
-                await _uow.SaveChangesAsync();
+                await _uow.SaveChangesAsync(); // Save transactions để có transaction.Id
+                
+                // Tạo notifications sau khi save
+                var fromNotification = await _notificationService.CreateWalletNotificationAsync(
+                    fromUserId, 
+                    NotificationType.WalletTransferOut, 
+                    amount, 
+                    note, 
+                    fromTransaction.Id, 
+                    ct);
+                
+                var toNotification = await _notificationService.CreateWalletNotificationAsync(
+                    toUserId, 
+                    NotificationType.WalletTransferIn, 
+                    amount, 
+                    note, 
+                    toTransaction.Id, 
+                    ct);
+                
+                await _uow.SaveChangesAsync(); // Save notifications
+                
+                // Gửi real-time notifications sau khi save
+                await _notificationService.SendRealTimeNotificationAsync(fromUserId, fromNotification, ct);
+                await _notificationService.SendRealTimeNotificationAsync(toUserId, toNotification, ct);
+                
                 await tx.CommitAsync();
                 return new OperationResult { Status = "Ok" };
             }
@@ -178,7 +238,7 @@ namespace BusinessLayer.Service
             // Attach wallet để EF track changes
             await _uow.Wallets.Update(studentWallet);
 
-            await _uow.Transactions.AddAsync(new Transaction
+            var transaction = new Transaction
             {
                 WalletId = studentWallet.Id,
                 Type = TransactionType.Credit,
@@ -186,11 +246,27 @@ namespace BusinessLayer.Service
                 Amount = amount,
                 Note = string.IsNullOrWhiteSpace(note) ? $"Topup by parent {payerUserId}" : note,
                 CounterpartyUserId = payerUserId
-            }, ct);
+            };
+            await _uow.Transactions.AddAsync(transaction, ct);
 
             try
             {
-                await _uow.SaveChangesAsync();
+                await _uow.SaveChangesAsync(); // Save transaction để có transaction.Id
+                
+                // Tạo notification sau khi save
+                var notification = await _notificationService.CreateWalletNotificationAsync(
+                    studentUserId, 
+                    NotificationType.WalletDeposit, 
+                    amount, 
+                    note, 
+                    transaction.Id, 
+                    ct);
+                
+                await _uow.SaveChangesAsync(); // Save notification
+                
+                // Gửi real-time notification sau khi save
+                await _notificationService.SendRealTimeNotificationAsync(studentUserId, notification, ct);
+                
                 await tx.CommitAsync();
                 return new OperationResult { Status = "Ok" };
             }

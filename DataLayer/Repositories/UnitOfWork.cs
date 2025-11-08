@@ -27,6 +27,7 @@ namespace DataLayer.Repositories
         public IWalletRepository Wallets { get; }
         public ITransactionRepository Transactions { get; }
         public IEscrowRepository Escrows { get; }
+        public INotificationRepository Notifications { get; }
 
         public UnitOfWork(TpeduContext ctx,
                           IUserRepository users,
@@ -40,7 +41,8 @@ namespace DataLayer.Repositories
                           IAttendanceRepository attendances,
                           IWalletRepository wallets,
                           ITransactionRepository transactions,
-                          IEscrowRepository escrows)
+                          IEscrowRepository escrows,
+                          INotificationRepository notifications)
         {
             _ctx = ctx;
             Users = users;
@@ -55,6 +57,7 @@ namespace DataLayer.Repositories
             Wallets = wallets;
             Transactions = transactions;
             Escrows = escrows;
+            Notifications = notifications;
         }
 
         public Task<int> SaveChangesAsync() => _ctx.SaveChangesAsync();

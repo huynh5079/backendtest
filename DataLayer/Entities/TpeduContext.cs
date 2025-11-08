@@ -287,8 +287,11 @@ public partial class TpeduContext : DbContext
             entity.HasIndex(e => e.UserId, "IX_Notification_UserId");
 
             entity.Property(e => e.Message).HasMaxLength(1000);
-            entity.Property(e => e.Status).HasMaxLength(255);
             entity.Property(e => e.Title).HasMaxLength(1000);
+
+            // Add explicit enum→string conversions and ensure columns exist
+            entity.Property(e => e.Type).HasMaxLength(255).HasConversion<string>();
+            entity.Property(e => e.Status).HasMaxLength(255).HasConversion<string>();
 
             entity.HasOne(d => d.User).WithMany(p => p.Notifications)
                 .HasForeignKey(d => d.UserId)
