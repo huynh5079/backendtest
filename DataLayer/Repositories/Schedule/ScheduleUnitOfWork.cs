@@ -19,6 +19,7 @@ namespace DataLayer.Repositories.Schedule
         public ILessonRepository Lessons { get; }
         public IScheduleEntryRepository ScheduleEntries { get; }
         public IAvailabilityBlockRepository AvailabilityBlocks { get; }
+        public IClassRepository2 Classes { get; }
 
         public ScheduleUnitOfWork(TpeduContext ctx,
             // 
@@ -27,7 +28,8 @@ namespace DataLayer.Repositories.Schedule
             IClassAssignRepository classAssigns,
             ILessonRepository lessons,
             IScheduleEntryRepository scheduleEntries,
-            IAvailabilityBlockRepository availabilityBlocks)
+            IAvailabilityBlockRepository availabilityBlocks,
+            IClassRepository2 classes)
         {
             _ctx = ctx;
 
@@ -38,10 +40,10 @@ namespace DataLayer.Repositories.Schedule
             Lessons = lessons;
             ScheduleEntries = scheduleEntries;
             AvailabilityBlocks = availabilityBlocks;
+            Classes = classes;
         }
 
         public Task<int> SaveChangesAsync() => _ctx.SaveChangesAsync();
-
         public void Dispose() => _ctx.Dispose();
     }
 

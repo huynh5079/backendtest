@@ -43,12 +43,12 @@ namespace BusinessLayer.Service.ScheduleService
             if (tutorProfileId == null)
                 throw new UnauthorizedAccessException("Tài khoản gia sư không hợp lệ.");
 
-            // Check if ClassRequest exists and is Active
+            // Check if ClassRequest exists and is Active   
             var classRequest = await _uow.ClassRequests.GetByIdAsync(dto.ClassRequestId);
             if (classRequest == null)
                 throw new KeyNotFoundException("Không tìm thấy yêu cầu lớp học.");
-            if (classRequest.Status != ClassRequestStatus.Active)
-                throw new InvalidOperationException($"Không thể ứng tuyển vào yêu cầu đang ở trạng thái '{classRequest.Status}'.");
+            //if (classRequest.Status != ClassRequestStatus.Pending)
+            //    throw new InvalidOperationException($"Không thể ứng tuyển vào yêu cầu đang ở trạng thái '{classRequest.Status}'.");
 
             // Check if have applied yet
             var existingApplication = await _uow.TutorApplications.GetAsync(

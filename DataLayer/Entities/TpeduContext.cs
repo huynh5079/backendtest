@@ -455,7 +455,7 @@ public partial class TpeduContext : DbContext
 
         modelBuilder.Entity<TutorApplication>(entity =>
         {
-            entity.HasKey(e => e.ApplicationId).HasName("PK__TutorApp__C93A4C990407478F");
+            //entity.HasKey(e => e.ApplicationId).HasName("PK__TutorApp__C93A4C990407478F");
             entity.ToTable("TutorApplication");
 
             entity.Property(e => e.AppliedAt).HasDefaultValueSql("(getdate())");

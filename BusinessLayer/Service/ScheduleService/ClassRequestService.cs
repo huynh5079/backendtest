@@ -309,7 +309,7 @@ public class ClassRequestService : IClassRequestService
         // Apply filters
         if (!string.IsNullOrEmpty(status))
             query = query.Where(cr => cr.Status == statusEnum);
-        else // Mặc định chỉ lấy Active
+        else // Mặc định chỉ lấy 
             query = query.Where(cr => cr.Status == ClassRequestStatus.Pending);
 
         if (!string.IsNullOrEmpty(subject))
