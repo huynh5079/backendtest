@@ -925,7 +925,7 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.TutorApplication", b =>
                 {
-                    b.Property<string>("ApplicationId")
+                    b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<DateTime>("AppliedAt")
@@ -944,9 +944,6 @@ namespace DataLayer.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("Id")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -960,8 +957,7 @@ namespace DataLayer.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
 
-                    b.HasKey("ApplicationId")
-                        .HasName("PK__TutorApp__C93A4C990407478F");
+                    b.HasKey("Id");
 
                     b.HasIndex("ClassRequestId");
 
