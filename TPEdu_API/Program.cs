@@ -1,6 +1,6 @@
 using BusinessLayer.Options;
 using BusinessLayer.Service;
-using BusinessLayer.Service;           
+using BusinessLayer.Service;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
@@ -42,9 +42,12 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
     {
-        policy.AllowAnyOrigin()
+        // Với SignalR cần AllowCredentials, không thể dùng AllowAnyOrigin
+        // Trong development, cho phép tất cả origins nhưng cần SetIsOriginAllowed
+        policy.SetIsOriginAllowed(origin => true)
               .AllowAnyMethod()
-              .AllowAnyHeader();
+              .AllowAnyHeader()
+              .AllowCredentials(); // Cần cho SignalR
     });
 });
 
@@ -88,6 +91,8 @@ builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
 //builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 builder.Services.AddScoped<IWalletService, WalletService>();
 builder.Services.AddScoped<IEscrowService, EscrowService>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<BusinessLayer.Service.Interface.INotificationHubService, TPEdu_API.Services.NotificationHubService>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IScheduleGenerationService, ScheduleGenerationService>();
 // Schedule Transactions
@@ -117,6 +122,7 @@ builder.Services.AddScoped<IAttendanceRepository, AttendanceRepository>();
 builder.Services.AddScoped<IWalletRepository, WalletRepository>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IEscrowRepository, EscrowRepository>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 // Schedule Transactions
 builder.Services.AddScoped<IClassRequestRepository, ClassRequestRepository>();
@@ -164,9 +170,31 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero
         };
+
+        // Cấu hình JWT cho SignalR WebSocket
+        // SignalR sử dụng query string để truyền token khi handshake
+        o.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                // Lấy token từ query string (SignalR WebSocket handshake)
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+
+                // Chỉ lấy token từ SignalR hub endpoint
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/notificationhub"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
+
+// SignalR
+builder.Services.AddSignalR();
 
 var app = builder.Build();
 
@@ -187,5 +215,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Map SignalR Hub
+app.MapHub<TPEdu_API.Hubs.NotificationHub>("/notificationhub");
 
 app.Run();

@@ -146,4 +146,24 @@ namespace DataLayer.Enum
         LESSON,
         BLOCK
     }
+
+    // Notification Type
+    public enum NotificationType
+    {
+        WalletDeposit,      // Nạp tiền thành công
+        WalletWithdraw,     // Rút tiền thành công
+        WalletTransferIn,   // Nhận chuyển tiền
+        WalletTransferOut,  // Chuyển tiền đi
+        EscrowPaid,         // Đã thanh toán escrow
+        EscrowReleased,     // Escrow đã được giải ngân (cho tutor)
+        EscrowRefunded,     // Escrow đã được hoàn tiền (cho payer)
+        PayoutReceived      // Nhận thanh toán từ escrow (cho tutor)
+    }
+
+    // Notification Status
+    public enum NotificationStatus
+    {
+        Unread,     // Chưa đọc
+        Read        // Đã đọc
+    }
 }
