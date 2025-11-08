@@ -1,48 +1,59 @@
+﻿using DataLayer.Enum;
+using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
 
-namespace BusinessLayer.DTOs.Schedule.Class;
-
-public class CreateClassDto
+namespace BusinessLayer.DTOs.Schedule.Class
 {
-    [Required(ErrorMessage = "Môn học là bắt buộc")]
-    public string SubjectId { get; set; } = null!;
+    public class CreateClassDto
+    {
+        [Required(ErrorMessage = "Tiêu đề lớp học là bắt buộc.")]
+        [MaxLength(255)]
+        public string Title { get; set; } = null!;
+        public string? Description { get; set; }
 
-    [Required(ErrorMessage = "Cấp lớp là bắt buộc")]
-    public string EducationLevelId { get; set; } = null!;
+        [Required(ErrorMessage = "Môn học là bắt buộc.")]
+        public string Subject { get; set; } = null!; // Sửa: Dùng string
 
-    [Required(ErrorMessage = "Hình thức học là bắt buộc")]
-    public string TeachingFormat { get; set; } = null!;
+        [Required(ErrorMessage = "Trình độ (Education Level) là bắt buộc.")]
+        public string EducationLevel { get; set; } = null!; // Sửa: Dùng string
 
-    [Required(ErrorMessage = "Địa chỉ là bắt buộc")]
-    [StringLength(500, ErrorMessage = "Địa chỉ không được vượt quá 500 ký tự")]
-    public string Address { get; set; } = null!;
+        [Required(ErrorMessage = "Giá tiền (Price) là bắt buộc.")]
+        [Range(0, double.MaxValue, ErrorMessage = "Giá tiền không thể âm.")]
+        public decimal Price { get; set; }
 
-    [Required(ErrorMessage = "Số lượng học viên giới hạn là bắt buộc")]
-    [Range(1, 50, ErrorMessage = "Số lượng học viên phải từ 1 đến 50")]
-    public int StudentLimit { get; set; }
+        // --- THÊM CÁC TRƯỜNG MỚI ---
+        [Required(ErrorMessage = "Hình thức học (Mode) là bắt buộc.")]
+        public ClassMode Mode { get; set; } // "Online" hoặc "Offline"
 
-    [StringLength(1000, ErrorMessage = "Mô tả không được vượt quá 1000 ký tự")]
-    public string? Description { get; set; }
+        [Required(ErrorMessage = "Địa điểm (Location) là bắt buộc.")]
+        public string Location { get; set; } // (Nếu Online, có thể gán "N/A")
 
-    [Required(ErrorMessage = "Lịch dạy là bắt buộc")]
-    [MinLength(1, ErrorMessage = "Phải chọn ít nhất 1 khung giờ dạy")]
-    public List<ScheduleSlotDto> ScheduleSlots { get; set; } = new();
-}
+        [Required(ErrorMessage = "Giới hạn học sinh (StudentLimit) là bắt buộc.")]
+        [Range(1, 100, ErrorMessage = "Giới hạn học sinh phải từ 1.")]
+        public int StudentLimit { get; set; }
 
-public class ScheduleSlotDto
-{
-    [Required(ErrorMessage = "Ngày trong tuần là bắt buộc")]
-    public string DayOfWeek { get; set; } = null!;
+        public DateTime? ClassStartDate { get; set; } // Ngày dự kiến bắt đầu
+        public string? OnlineStudyLink { get; set; }
 
-    [Required(ErrorMessage = "Ca học là bắt buộc")]
-    public string Session { get; set; } = null!;
+        [Required]
+        [MinLength(1, ErrorMessage = "Phải có ít nhất một lịch học lặp lại.")]
+        public List<RecurringScheduleRuleDto> ScheduleRules { get; set; } = new List<RecurringScheduleRuleDto>();
+    }
 
-    [Required(ErrorMessage = "Slot là bắt buộc")]
-    public string Slot { get; set; } = null!;
+    // DTO con này định nghĩa 1 quy tắc, tương ứng 1 dòng trong bảng RecurringSchedule
+    public class RecurringScheduleRuleDto
+    {
+        [Required(ErrorMessage = "Ngày trong tuần là bắt buộc.")]
+        public DayOfWeek DayOfWeek { get; set; } // Dùng Enum DayOfWeek (e.g., 0 = Sunday, 1 = Monday)
 
-    [Required(ErrorMessage = "Thời gian bắt đầu là bắt buộc")]
-    public string StartTime { get; set; } = null!;
+        [Required(ErrorMessage = "Giờ bắt đầu là bắt buộc.")]
+        public TimeSpan StartTime { get; set; }
 
-    [Required(ErrorMessage = "Thời gian kết thúc là bắt buộc")]
-    public string EndTime { get; set; } = null!;
+        [Required(ErrorMessage = "Giờ kết thúc là bắt buộc.")]
+        public TimeSpan EndTime { get; set; }
+    }
 }

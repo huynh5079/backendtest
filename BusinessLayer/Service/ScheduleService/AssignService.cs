@@ -1,4 +1,4 @@
-﻿using BusinessLayer.DTOs.Schedule.ClassSchedule; // RecurringScheduleRuleDto/ClassDto
+﻿using BusinessLayer.DTOs.Schedule.Class;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using DataLayer.Entities;

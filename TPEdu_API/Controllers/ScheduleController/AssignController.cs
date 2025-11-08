@@ -1,8 +1,8 @@
 ﻿using BusinessLayer.DTOs.API;
+using BusinessLayer.DTOs.Schedule.Class;
 using BusinessLayer.DTOs.Schedule.ClassAssign; // AssignRecurringClassDto
-using BusinessLayer.DTOs.Schedule.ClassSchedule;
 using BusinessLayer.Service.Interface; // IStudentProfileService
-using BusinessLayer.Service.Interface.IScheduleService; 
+using BusinessLayer.Service.Interface.IScheduleService;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

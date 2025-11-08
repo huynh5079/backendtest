@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace BusinessLayer.DTOs.Schedule.ClassSchedule
+namespace BusinessLayer.DTOs.Schedule.Class
 {
     public class UpdateClassScheduleDto
     {
