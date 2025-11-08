@@ -23,10 +23,10 @@ namespace DataLayer.Repositories.Abstraction
         IWalletRepository Wallets { get; }
         ITransactionRepository Transactions { get; }
         IEscrowRepository Escrows { get; }
+        IFeedbackRepository Feedbacks { get; }
         INotificationRepository Notifications { get; }
 
         Task<int> SaveChangesAsync();
         Task<IDbContextTransaction> BeginTransactionAsync();
     }
-
 }
