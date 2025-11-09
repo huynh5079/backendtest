@@ -43,7 +43,7 @@ namespace DataLayer.Repositories
                           IWalletRepository wallets,
                           ITransactionRepository transactions,
                           IEscrowRepository escrows,
-                          IFeedbackRepository feedbacks)
+                          IFeedbackRepository feedbacks,
                           INotificationRepository notifications)
         {
             _ctx = ctx;

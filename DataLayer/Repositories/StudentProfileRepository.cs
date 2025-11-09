@@ -17,7 +17,6 @@ namespace DataLayer.Repositories
         public async Task<StudentProfile?> GetByUserIdAsync(string userId)
             => await _dbSet
                 .Include(s => s.User)
-                .Include(s => s.EducationLevel)
                 .FirstOrDefaultAsync(s => s.UserId == userId);
     }
 }
