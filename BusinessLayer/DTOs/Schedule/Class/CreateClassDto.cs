@@ -29,8 +29,8 @@ namespace BusinessLayer.DTOs.Schedule.Class
         [Required(ErrorMessage = "Hình thức học (Mode) là bắt buộc.")]
         public ClassMode Mode { get; set; } // "Online" hoặc "Offline"
 
-        [Required(ErrorMessage = "Địa điểm (Location) là bắt buộc.")]
-        public string Location { get; set; } // (Nếu Online, có thể gán "N/A")
+        [StringLength(200, ErrorMessage = "Dịa chỉ là bắt buộc nếu học tại nhà")]
+        public string? Location { get; set; } // (Nếu Online, có thể gán "N/A")
 
         [Required(ErrorMessage = "Giới hạn học sinh (StudentLimit) là bắt buộc.")]
         [Range(1, 100, ErrorMessage = "Giới hạn học sinh phải từ 1.")]

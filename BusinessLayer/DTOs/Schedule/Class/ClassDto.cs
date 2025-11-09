@@ -1,6 +1,7 @@
 ﻿using DataLayer.Enum;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -21,6 +22,8 @@ namespace BusinessLayer.DTOs.Schedule.Class
         public DateTime UpdatedAt { get; set; }
 
         // --- New attribute---
+
+        [StringLength(200, ErrorMessage = "Dịa chỉ là bắt buộc nếu học tại nhà")]
         public string? Location { get; set; }
         public int CurrentStudentCount { get; set; }
         public int StudentLimit { get; set; }
