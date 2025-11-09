@@ -11,5 +11,8 @@ namespace BusinessLayer.Service.Interface.IScheduleService
     {
         // Get a tutor's schedule entries between startDate and endDate
         Task<IEnumerable<ScheduleEntryDto>> GetTutorScheduleAsync(string tutorId, DateTime startDate, DateTime endDate);
+
+        // Get a student's schedule entries between startDate and endDate
+        Task<IEnumerable<ScheduleEntryDto>> GetStudentScheduleAsync(string studentUserId, DateTime startDate, DateTime endDate);
     }
 }

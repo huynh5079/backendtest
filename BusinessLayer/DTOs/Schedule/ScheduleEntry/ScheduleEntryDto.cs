@@ -14,5 +14,10 @@ namespace BusinessLayer.DTOs.Schedule.ScheduleEntry
         public DateTime StartTime { get; set; }
         public DateTime EndTime { get; set; }
         public EntryType EntryType { get; set; } // "LESSON" or "BLOCK"
+
+        // --- student view ---
+        public string? LessonId { get; set; }
+        public string? ClassId { get; set; }
+        public string? Title { get; set; }
     }
 }
