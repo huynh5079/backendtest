@@ -17,8 +17,8 @@ namespace BusinessLayer.DTOs.Schedule.ClassRequest
         [Required]
         public string Description { get; set; }
 
-        [Required]
-        public string Location { get; set; }
+        [StringLength(200, ErrorMessage = "Dịa chỉ là bắt buộc nếu học tại nhà")]
+        public string? Location { get; set; }
 
         [Required]
         [Range(0.01, double.MaxValue)]

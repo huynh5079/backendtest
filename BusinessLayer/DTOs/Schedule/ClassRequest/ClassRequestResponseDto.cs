@@ -1,5 +1,6 @@
-using DataLayer.Entities;
+﻿using DataLayer.Entities;
 using DataLayer.Enum;
+using System.ComponentModel.DataAnnotations;
 
 namespace BusinessLayer.DTOs.Schedule.ClassRequest
 {
@@ -7,7 +8,9 @@ namespace BusinessLayer.DTOs.Schedule.ClassRequest
     {
         public string Id { get; set; } = string.Empty;
         public string Description { get; set; }
-        public string Location { get; set; }
+
+        [StringLength(200, ErrorMessage = "Dịa chỉ là bắt buộc nếu học tại nhà")]
+        public string? Location { get; set; }
         public string? SpecialRequirements { get; set; }
         public decimal Budget { get; set; }
         public string? OnlineStudyLink { get; set; }

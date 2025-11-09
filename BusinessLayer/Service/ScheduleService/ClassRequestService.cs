@@ -113,8 +113,8 @@ public class ClassRequestService : IClassRequestService
             // Update only provided fields
             if (!string.IsNullOrEmpty(dto.Description))
                 request.Description = dto.Description ?? request.Description;
-            if (!string.IsNullOrEmpty(dto.Location))
-                request.Location = dto.Location ?? request.Location;
+            if (dto.Location != null)
+                request.Location = dto.Location;
             if (!string.IsNullOrEmpty(dto.SpecialRequirements))
                 request.SpecialRequirements = dto.SpecialRequirements ?? request.SpecialRequirements;
             if (dto.Budget.HasValue)
