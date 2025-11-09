@@ -3,6 +3,8 @@ using BusinessLayer.DTOs.Schedule.ScheduleEntry;
 using BusinessLayer.Service.Interface.IScheduleService;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TPEdu_API.Common.Extensions;
+using System.Security.Claims;
 
 namespace TPEdu_API.Controllers.ScheduleController
 {
@@ -25,8 +27,6 @@ namespace TPEdu_API.Controllers.ScheduleController
         {
             if (endDate < startDate)
             {
-                // SỬA LỖI Ở ĐÂY: Dùng BadRequest() (set 400)
-                // và .Fail() chỉ với 1 tham số làm body.
                 return BadRequest(ApiResponse<object>.Fail("Ngày kết thúc phải sau ngày bắt đầu."));
             }
 
@@ -37,8 +37,35 @@ namespace TPEdu_API.Controllers.ScheduleController
             }
             catch (Exception ex)
             {
-                // SỬA LỖI Ở ĐÂY: Dùng StatusCode() để set 500
-                // và .Fail() chỉ với 1 tham số làm body.
+                return StatusCode(StatusCodes.Status500InternalServerError,
+                    ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
+
+        //--- Get Student Schedule ---
+
+        /// <summary>
+        /// [Student/Parent] take student's schedule between startDate and endDate
+        /// </summary>
+        [HttpGet("my-schedule")]
+        [Authorize(Roles = "Student,Parent")] // only Student and Parent can access
+        public async Task<IActionResult> GetMySchedule([FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
+        {
+            if (endDate < startDate)
+            {
+                return BadRequest(ApiResponse<object>.Fail("Ngày kết thúc phải sau ngày bắt đầu."));
+            }
+
+            try
+            {
+                // take studentUserId from JWT token
+                var studentUserId = User.RequireUserId();
+
+                var schedule = await _scheduleViewService.GetStudentScheduleAsync(studentUserId, startDate, endDate);
+                return Ok(ApiResponse<IEnumerable<ScheduleEntryDto>>.Ok(schedule));
+            }
+            catch (Exception ex)
+            {
                 return StatusCode(StatusCodes.Status500InternalServerError,
                     ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
             }
