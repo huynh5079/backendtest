@@ -42,7 +42,7 @@ namespace BusinessLayer.Service.ScheduleService
             if (targetClass == null)
                 throw new KeyNotFoundException($"Không tìm thấy lớp học với ID '{classId}'.");
 
-            // Đã bao gồm "ClassSchedules" nên MapToClassDto sẽ tự động map
+            // include ClassSchedules to MapToClassDto
             return MapToClassDto(targetClass);
         }
 
@@ -54,7 +54,7 @@ namespace BusinessLayer.Service.ScheduleService
                 includes: q => q.Include(c => c.ClassSchedules)
                                 .Include(c => c.Tutor).ThenInclude(t => t.User)
             );
-            // Sử dụng "MapToClassDto" trực tiếp làm delegate
+            // use MapToClassDto to delegate mapping
             return classes.Select(cls => MapToClassDto(cls));
         }
 
@@ -73,7 +73,7 @@ namespace BusinessLayer.Service.ScheduleService
                 }
             }
 
-            var newClass = new Class(); // Khởi tạo bên ngoài để có thể return
+            var newClass = new Class(); // create outside transaction for return purpose
             var executionStrategy = _context.Database.CreateExecutionStrategy();
 
             await executionStrategy.ExecuteAsync(async () =>
@@ -101,7 +101,7 @@ namespace BusinessLayer.Service.ScheduleService
 
                     await _uow.Classes.CreateAsync(newClass);
 
-                    // Tạo ClassSchedule (Rules)
+                    // create ClassSchedules from DTO
                     var newSchedules = createDto.ScheduleRules.Select(ruleDto => new ClassSchedule
                     {
                         Id = Guid.NewGuid().ToString(),
@@ -111,10 +111,10 @@ namespace BusinessLayer.Service.ScheduleService
                         EndTime = ruleDto.EndTime          // TimeSpan
                     }).ToList();
 
-                    // Dùng context để AddRange (vì ClassSchedule không có repo riêng trong UoW)
+                    // use _context to add range
                     await _context.ClassSchedules.AddRangeAsync(newSchedules);
 
-                    // Save 1 lần duy nhất
+                    // save all
                     await _uow.SaveChangesAsync();
                     await transaction.CommitAsync();
                 }
@@ -125,8 +125,8 @@ namespace BusinessLayer.Service.ScheduleService
                 }
             });
 
-            // newClass.ClassSchedules có thể chưa được populate,
-            // nên ta truyền createDto.ScheduleRules vào để đảm bảo DTO trả về có đủ lịch
+            // newClass.ClassSchedules might be null here,
+            // so we pass createDto.ScheduleRules to MapToClassDto
             return MapToClassDto(newClass, createDto.ScheduleRules);
         }
 
@@ -152,17 +152,17 @@ namespace BusinessLayer.Service.ScheduleService
 
             var targetClass = await _uow.Classes.GetAsync(
                 filter: c => c.Id == classId && c.TutorId == tutorProfileId,
-                includes: q => q.Include(c => c.ClassSchedules) // IncludeSchedules để MapToClassDto
+                includes: q => q.Include(c => c.ClassSchedules) // IncludeSchedules to MapToClassDto
             );
 
             if (targetClass == null)
                 throw new KeyNotFoundException("Không tìm thấy lớp học hoặc bạn không có quyền sửa.");
 
-            // Chỉ cho phép sửa khi lớp CHƯA BẮT ĐẦU (Pending)
+            // only allow update when class is still Pending (no student enrolled)
             if (targetClass.Status != ClassStatus.Pending)
                 throw new InvalidOperationException($"Không thể sửa lớp học đang ở trạng thái '{targetClass.Status}'.");
 
-            // Cập nhật
+            // update fields
             targetClass.Title = dto.Title;
             targetClass.Description = dto.Description;
             targetClass.Price = dto.Price;
@@ -182,7 +182,7 @@ namespace BusinessLayer.Service.ScheduleService
             if (tutorProfileId == null)
                 throw new UnauthorizedAccessException("Tài khoản gia sư không hợp lệ.");
 
-            // Transaction: Xóa cũ, thêm mới
+            // Transaction: delete old schedules, add new schedules
             var executionStrategy = _context.Database.CreateExecutionStrategy();
             await executionStrategy.ExecuteAsync(async () =>
             {
@@ -195,17 +195,17 @@ namespace BusinessLayer.Service.ScheduleService
                     if (targetClass == null)
                         throw new KeyNotFoundException("Không tìm thấy lớp học hoặc bạn không có quyền sửa.");
 
-                    // QUAN TRỌNG: Chỉ cho phép sửa khi lớp CHƯA CÓ AI HỌC (Pending)
+                    // Important: only allow update when class is still Pending (no student enrolled)
                     if (targetClass.Status != ClassStatus.Pending)
                         throw new InvalidOperationException($"Không thể sửa lịch của lớp học đang ở trạng thái '{targetClass.Status}'.");
 
-                    // 1. Xóa schedules cũ
+                    // delete old schedules
                     var oldSchedules = await _context.ClassSchedules
                         .Where(crs => crs.ClassId == classId)
                         .ToListAsync();
                     _context.ClassSchedules.RemoveRange(oldSchedules);
 
-                    // 2. Thêm schedules mới
+                    // add new schedules from dto
                     var newSchedules = dto.ScheduleRules.Select(s => new ClassSchedule
                     {
                         Id = Guid.NewGuid().ToString(),
@@ -216,7 +216,7 @@ namespace BusinessLayer.Service.ScheduleService
                     }).ToList();
                     await _context.ClassSchedules.AddRangeAsync(newSchedules);
 
-                    // 3. Save
+                    // save all
                     await _uow.SaveChangesAsync();
                     await transaction.CommitAsync();
                 }
@@ -235,7 +235,7 @@ namespace BusinessLayer.Service.ScheduleService
             if (tutorProfileId == null)
                 throw new UnauthorizedAccessException("Tài khoản gia sư không hợp lệ.");
 
-            // Transaction (Xóa Class và ClassSchedule)
+            // Transaction delete ClassSchedules and Class
             var executionStrategy = _context.Database.CreateExecutionStrategy();
             await executionStrategy.ExecuteAsync(async () =>
             {
@@ -252,17 +252,16 @@ namespace BusinessLayer.Service.ScheduleService
                     if (targetClass.Status != ClassStatus.Pending)
                         throw new InvalidOperationException($"Không thể xóa lớp học đang ở trạng thái '{targetClass.Status}'.");
 
-                    // 1. Xóa các ClassSchedule (rules)
+                    // delete ClassSchedules
                     var schedules = await _context.ClassSchedules.Where(cs => cs.ClassId == classId).ToListAsync();
                     _context.ClassSchedules.RemoveRange(schedules);
 
-                    // 2. Xóa Class
-                    // Dùng _context.Remove thay vì _uow.Classes.DeleteAsync
-                    // vì UoW của bạn dường như không được thiết kế để xử lý transaction thủ công
+                    // cdelete Class
+                    // Important: use _context to ensure tracking
                     _context.Classes.Remove(targetClass);
 
                     // 3. Save
-                    await _uow.SaveChangesAsync(); // Điều này sẽ gọi _context.SaveChangesAsync()
+                    await _uow.SaveChangesAsync(); // call uow save changes
                     await transaction.CommitAsync();
                 }
                 catch (Exception)
@@ -280,8 +279,7 @@ namespace BusinessLayer.Service.ScheduleService
 
         private ClassDto MapToClassDto(Class cls, List<RecurringScheduleRuleDto> rules = null)
         {
-            // Nếu 'rules' không được cung cấp (null), thì tự động lấy từ 'cls.ClassSchedules'
-            // (Điều này yêu cầu cls phải được query với .Include(c => c.ClassSchedules))
+            // cls must include ClassSchedules to map
             var scheduleRules = rules ?? cls.ClassSchedules?.Select(r => new RecurringScheduleRuleDto
             {
                 DayOfWeek = (DayOfWeek)r.DayOfWeek,
@@ -307,7 +305,7 @@ namespace BusinessLayer.Service.ScheduleService
                 Mode = cls.Mode.ToString(), // Enum -> String
                 ClassStartDate = cls.ClassStartDate,
                 OnlineStudyLink = cls.OnlineStudyLink,
-                // Trả về 'scheduleRules' đã được xử lý
+                // return schedule rules
                 ScheduleRules = scheduleRules
             };
         }

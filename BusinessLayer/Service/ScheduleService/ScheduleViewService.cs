@@ -9,8 +9,10 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Text;
 using System.Threading.Tasks;
+using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 
 namespace BusinessLayer.Service.ScheduleService
 {
@@ -27,21 +29,73 @@ namespace BusinessLayer.Service.ScheduleService
             _studentProfileService = studentProfileService;
         }
 
-        public async Task<IEnumerable<ScheduleEntryDto>> GetTutorScheduleAsync(string tutorId, DateTime startDate, DateTime endDate)
+        public async Task<IEnumerable<ScheduleEntryDto>> GetTutorScheduleAsync(
+            string tutorId, 
+            DateTime startDate, 
+            DateTime endDate, 
+            string? entryType)
         {
             //  startDate, endDate to UTC, endDate is full day
             var startUtc = startDate.Date.ToUniversalTime();
             // endDate ưill be 00:00 the next day in UTC
             var endUtc = endDate.Date.AddDays(1).ToUniversalTime();
 
-            var scheduleEntries = await _uow.ScheduleEntries.GetAllAsync(
-                filter: se => se.TutorId == tutorId &&
-                             se.DeletedAt == null &&          // Take only active entries
-                             se.StartTime < endUtc &&       // Logic Overlap
-                             se.EndTime > startUtc,
-                includes: query => query.Include(se => se.Lesson)
-                                        .OrderBy(se => se.StartTime) // Query sorted by StartTime
-            );
+            // define includes with Block
+            Func<IQueryable<ScheduleEntry>, IQueryable<ScheduleEntry>> includes = query =>
+                query.Include(se => se.Lesson)
+                     .Include(se => se.Block) // <-- Thêm Include này
+                     .OrderBy(se => se.StartTime);
+
+            // create base filter expression
+            Expression<Func<ScheduleEntry, bool>> baseFilter = se =>
+                se.TutorId == tutorId &&
+                se.DeletedAt == null &&
+                se.StartTime < endUtc &&
+                se.EndTime > startUtc;
+
+            IEnumerable<ScheduleEntry> scheduleEntries;
+
+            // decide which query to run based on entryType
+            if (!string.IsNullOrEmpty(entryType))
+            {
+                if (Enum.TryParse<EntryType>(entryType.ToUpper(), out var type))
+                {
+                    // Do 2 separate queries for LESSON and BLOCK
+                    if (type == EntryType.LESSON)
+                    {
+                        scheduleEntries = await _uow.ScheduleEntries.GetAllAsync(
+                            filter: se => se.TutorId == tutorId &&
+                                         se.DeletedAt == null &&
+                                         se.StartTime < endUtc &&
+                                         se.EndTime > startUtc &&
+                                         se.EntryType == EntryType.LESSON, // filter LESSON
+                            includes: includes
+                        );
+                    }
+                    else // (type == EntryType.BLOCK)
+                    {
+                        scheduleEntries = await _uow.ScheduleEntries.GetAllAsync(
+                            filter: se => se.TutorId == tutorId &&
+                                         se.DeletedAt == null &&
+                                         se.StartTime < endUtc &&
+                                         se.EndTime > startUtc &&
+                                         se.EntryType == EntryType.BLOCK, // filter BLOCK
+                            includes: includes
+                        );
+                    }
+                }
+                else
+                {
+                    throw new ArgumentException($"Loại lịch (entryType) '{entryType}' không hợp lệ. Chỉ chấp nhận 'LESSON' hoặc 'BLOCK'.");
+                }
+            }
+            else // no entryType filter, get all
+            {
+                scheduleEntries = await _uow.ScheduleEntries.GetAllAsync(
+                    filter: baseFilter,
+                    includes: includes
+                );
+            }
 
             // Map DTO
             return scheduleEntries.Select(se => new ScheduleEntryDto
@@ -59,34 +113,33 @@ namespace BusinessLayer.Service.ScheduleService
 
         public async Task<IEnumerable<ScheduleEntryDto>> GetStudentScheduleAsync(string studentUserId, DateTime startDate, DateTime endDate)
         {
-            // 1. Lấy StudentProfileId từ UserId (từ token)
+            // take studentUserId, get StudentProfileId
             var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
             if (studentProfileId == null)
                 throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
 
-            // 2. Chuyển đổi thời gian
+            // change startDate, endDate to UTC, endDate is full day
             var startUtc = startDate.Date.ToUniversalTime();
             var endUtc = endDate.Date.AddDays(1).ToUniversalTime();
 
-            // 3. Query lịch tổng (ScheduleEntry)
-            // Bắt đầu từ ScheduleEntry, join ngược về ClassAssign để lọc theo StudentProfileId
+            // qyuery ScheduleEntries
             var scheduleEntries = await _uow.ScheduleEntries.GetAllAsync(
                 filter: se =>
                     se.DeletedAt == null &&
-                    se.EntryType == EntryType.LESSON && // Học sinh chỉ xem được LESSON
+                    se.EntryType == EntryType.LESSON && // student only see LESSON
                     se.StartTime < endUtc &&
                     se.EndTime > startUtc &&
-                    // Check xem Lesson này có thuộc Class mà học sinh đã Assign không
+                    // check if the Lesson's Class has an assignment for this student
                     se.Lesson.Class.ClassAssigns.Any(ca => ca.StudentId == studentProfileId),
 
                 includes: query => query
-                    .Include(se => se.Lesson) // Join Lesson (để lấy Title, ClassId)
-                        .ThenInclude(l => l.Class) // Join Class (để join ClassAssigns)
-                            .ThenInclude(c => c.ClassAssigns) // Join ClassAssigns
-                    .OrderBy(se => se.StartTime) // Sắp xếp
+                    .Include(se => se.Lesson)
+                        .ThenInclude(l => l.Class)
+                            .ThenInclude(c => c.ClassAssigns)
+                    .OrderBy(se => se.StartTime)
             );
 
-            // 4. Map sang DTO (đã bao gồm các trường mới)
+            // map to DTO
             return scheduleEntries.Select(se => new ScheduleEntryDto
             {
                 Id = se.Id,
@@ -95,8 +148,8 @@ namespace BusinessLayer.Service.ScheduleService
                 EndTime = se.EndTime,
                 EntryType = se.EntryType,
                 LessonId = se.LessonId,
-                ClassId = se.Lesson?.ClassId, // Lấy từ Lesson
-                Title = se.Lesson?.Title      // Lấy từ Lesson
+                ClassId = se.Lesson?.ClassId, // take from Lesson
+                Title = se.Lesson?.Title      // take from Lesson
             });
         }
     }

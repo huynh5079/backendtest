@@ -23,7 +23,11 @@ namespace TPEdu_API.Controllers.ScheduleController
         #region GET
         [HttpGet("tutor/{tutorId}")]
         [AllowAnonymous]
-        public async Task<IActionResult> GetTutorSchedule(string tutorId, [FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
+        public async Task<IActionResult> GetTutorSchedule(
+            string tutorId, 
+            [FromQuery] DateTime startDate, 
+            [FromQuery] DateTime endDate,
+            [FromQuery] string? entryType)
         {
             if (endDate < startDate)
             {
@@ -32,7 +36,7 @@ namespace TPEdu_API.Controllers.ScheduleController
 
             try
             {
-                var schedule = await _scheduleViewService.GetTutorScheduleAsync(tutorId, startDate, endDate);
+                var schedule = await _scheduleViewService.GetTutorScheduleAsync(tutorId, startDate, endDate, entryType);
                 return Ok(ApiResponse<IEnumerable<ScheduleEntryDto>>.Ok(schedule));
             }
             catch (Exception ex)
