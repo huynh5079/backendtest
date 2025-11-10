@@ -45,83 +45,78 @@ namespace BusinessLayer.Service.ScheduleService
                 await using var transaction = await _context.Database.BeginTransactionAsync();
                 try
                 {
-                    // 1. Load dữ liệu (Class và các Rules của nó)
+                    // load Class with Schedules
                     targetClass = await _uow.Classes.GetAsync(
                         filter: c => c.Id == classId,
                         includes: q => q.Include(c => c.ClassSchedules) // <-- Load các Rules
                     );
 
-                    // 2. Validation
+                    // Validation
                     if (targetClass == null)
                         throw new KeyNotFoundException($"Không tìm thấy lớp học với ID '{classId}'.");
 
-                    // Chỉ cho phép ghi danh khi "Pending" hoặc "Active"
+                    // only Pending or Active classes can be assigned
                     if (targetClass.Status != ClassStatus.Pending && targetClass.Status != ClassStatus.Active)
                         throw new InvalidOperationException($"Không thể ghi danh. Lớp học này đang ở trạng thái '{targetClass.Status}'.");
 
                     if (targetClass.CurrentStudentCount >= targetClass.StudentLimit)
                         throw new InvalidOperationException("Lớp học đã đủ số lượng học sinh.");
 
-                    // Kiểm tra xem đã ghi danh chưa
+                    // check if already assigned
                     var existingAssignment = await _uow.ClassAssigns.GetAsync(
                         a => a.StudentId == studentProfileId && a.ClassId == classId);
 
                     if (existingAssignment != null)
                         throw new InvalidOperationException("Bạn đã ghi danh vào lớp học này rồi.");
 
-                    // 3. (┛ ಠДಠ)┛彡┻━┻ 
-                    //    KHOẢNG TRỐNG CHO VÍ (Đúng như bạn dặn)
-                    // 
-                    //    Tại đây, bạn sẽ gọi WalletService để trừ tiền
-                    //    (Ví dụ: await _walletService.DebitAsync(studentProfileId, targetClass.Price ?? 0);)
-                    //
-                    //    (Tạm thời giả định là thanh toán thành công)
-                    // (┛ ಠДಠ)┛彡┻━┻
+                    // wallet deduction
+                    // ex transaction done
+                    //  
 
-                    // 4. Tạo ClassAssign (Ghi danh)
+                    // create ClassAssign
                     var newAssignment = new ClassAssign
                     {
                         Id = Guid.NewGuid().ToString(),
                         ClassId = classId,
                         StudentId = studentProfileId,
-                        PaymentStatus = PaymentStatus.Paid, // Giả định đã thanh toán
-                        ApprovalStatus = ApprovalStatus.Approved, // Ghi danh trực tiếp
+                        PaymentStatus = PaymentStatus.Paid, // paid done
+                        ApprovalStatus = ApprovalStatus.Approved, // assumed approved
                         EnrolledAt = DateTime.UtcNow
                     };
-                    await _uow.ClassAssigns.CreateAsync(newAssignment); // Không save
+                    await _uow.ClassAssigns.CreateAsync(newAssignment); // non save
 
-                    // 5. Cập nhật Class
+                    // update Class
                     targetClass.CurrentStudentCount++;
-                    // Nếu là học sinh đầu tiên -> Kích hoạt lớp, bắt đầu tạo lịch
+                    // if it's the first student, set to Ongoing
                     if (targetClass.Status == ClassStatus.Pending)
                     {
                         targetClass.Status = ClassStatus.Ongoing;
                     }
-                    // Nếu đủ học sinh, cũng set là Ongoing (đang học)
+                    // if reached limit, set to Ongoing
                     else if (targetClass.CurrentStudentCount == targetClass.StudentLimit)
                     {
                         targetClass.Status = ClassStatus.Ongoing;
                     }
                     else
                     {
-                        // Nếu chưa đủ, vẫn là Active
+                        // not full yet, set to Active
                         targetClass.Status = ClassStatus.Active;
                     }
 
-                    await _uow.Classes.UpdateAsync(targetClass); // Không save
+                    await _uow.Classes.UpdateAsync(targetClass); // non save
 
-                    // 6. TẠO LỊCH (Chỉ tạo 1 lần duy nhất khi HS đầu tiên ghi danh)
+                    // create Schedule/Lesson if first student
                     if (targetClass.CurrentStudentCount == 1)
                     {
                         await _scheduleGenerationService.GenerateScheduleFromClassAsync(
                             targetClass.Id,
                             targetClass.TutorId,
                             targetClass.ClassStartDate ?? DateTime.UtcNow,
-                            targetClass.ClassSchedules // <-- Dùng Rules (đã Include)
+                            targetClass.ClassSchedules // include rules
                         );
                     }
 
-                    // 7. Save tất cả 1 lần
+                    // save all
                     await _uow.SaveChangesAsync();
                     await transaction.CommitAsync();
                 }
@@ -131,13 +126,11 @@ namespace BusinessLayer.Service.ScheduleService
                     throw;
                 }
             });
-            return MapToClassDto(targetClass!); // Chắc chắn không null
+            return MapToClassDto(targetClass!);
         }
 
-        // ... (Hàm AssignRecurringClassAsync đã có)
-
         /// <summary>
-        /// [TRANSACTION LÕI] Học sinh rút khỏi một lớp học.
+        /// [TRANSACTION] student withdraw from class
         /// </summary>
         public async Task<bool> WithdrawFromClassAsync(string studentUserId, string classId)
         {
@@ -152,19 +145,19 @@ namespace BusinessLayer.Service.ScheduleService
                 await using var transaction = await _context.Database.BeginTransactionAsync();
                 try
                 {
-                    // 1. Load ClassAssign (Bản ghi danh)
+                    // load ClassAssign
                     var assignment = await _uow.ClassAssigns.GetAsync(
                         a => a.StudentId == studentProfileId && a.ClassId == classId);
 
                     if (assignment == null)
                         throw new KeyNotFoundException("Bạn chưa ghi danh vào lớp học này.");
 
-                    // 2. Load Class (Lớp học)
+                    // load Class
                     var targetClass = await _uow.Classes.GetByIdAsync(classId);
                     if (targetClass == null)
-                        throw new KeyNotFoundException("Không tìm thấy lớp học."); // Lỗi lạ
+                        throw new KeyNotFoundException("Không tìm thấy lớp học.");
 
-                    // 3. Validation (Kiểm tra trạng thái)
+                    // validate Class status
                     if (targetClass.Status == ClassStatus.Pending ||
                         targetClass.Status == ClassStatus.Completed ||
                         targetClass.Status == ClassStatus.Cancelled)
@@ -172,26 +165,21 @@ namespace BusinessLayer.Service.ScheduleService
                         throw new InvalidOperationException($"Không thể rút khỏi lớp học đang ở trạng thái '{targetClass.Status}'.");
                     }
 
-                    //    VÍ (Hoàn tiền)
-                    // 
-                    //    Tại đây, bạn sẽ gọi WalletService/EscrowService để hoàn tiền
-                    //    (Ví dụ: await _paymentService.ProcessWithdrawalRefund(studentProfileId, assignment);)
-                    //
-                    //    (Tạm thời giả định là hoàn tiền thành công)
+                    // wallet refund
+                    // assume done
 
-                    // 5. Xóa bản ghi danh
-                    _context.ClassAssigns.Remove(assignment); // Dùng context để xóa
+                    // delete ClassAssign
+                    _context.ClassAssigns.Remove(assignment); //using _context to avoid tracking issues
 
-                    // 6. Cập nhật Class
+                    // update Class
                     targetClass.CurrentStudentCount--;
 
-                    // Nếu là học sinh cuối cùng rút lui, "reset" lớp về Pending
-                    // VÀ xóa tất cả các buổi học (Lesson/ScheduleEntry) CHƯA diễn ra
+                    // if no students left, set to Pending and remove future Lessons/ScheduleEntries
                     if (targetClass.CurrentStudentCount == 0)
                     {
                         targetClass.Status = ClassStatus.Pending;
 
-                        // Tìm tất cả Lesson/ScheduleEntry TƯƠNG LAI
+                        // find future Lessons
                         var futureLessons = await _context.Lessons
                             .Where(l => l.ClassId == classId && l.Status == LessonStatus.SCHEDULED)
                             .ToListAsync();
@@ -204,16 +192,16 @@ namespace BusinessLayer.Service.ScheduleService
                                 .Where(se => futureLessonIds.Contains(se.LessonId))
                                 .ToListAsync();
 
-                            // Xóa Entries trước
+                            // delete ScheduleEntries
                             _context.ScheduleEntries.RemoveRange(futureEntries);
-                            // Xóa Lessons sau
+                            // delete Lessons
                             _context.Lessons.RemoveRange(futureLessons);
                         }
                     }
 
-                    await _uow.Classes.UpdateAsync(targetClass); // Không save
+                    await _uow.Classes.UpdateAsync(targetClass); // non save
 
-                    // 7. Save tất cả 1 lần
+                    // save all
                     await _uow.SaveChangesAsync();
                     await transaction.CommitAsync();
                 }
@@ -248,7 +236,7 @@ namespace BusinessLayer.Service.ScheduleService
                 Mode = cls.Mode.ToString(),
                 ClassStartDate = cls.ClassStartDate,
                 OnlineStudyLink = cls.OnlineStudyLink,
-                // Không cần trả về ScheduleRules ở đây
+                // non mapped ScheduleRules
             };
         }
     }

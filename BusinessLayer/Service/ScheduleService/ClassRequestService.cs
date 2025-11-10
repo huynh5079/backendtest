@@ -38,7 +38,6 @@ public class ClassRequestService : IClassRequestService
         if (studentProfileId == null)
             throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
 
-        // Transaction (vì ghi vào 2 bảng: ClassRequest và ClassRequestSchedule)
         var executionStrategy = _context.Database.CreateExecutionStrategy();
         var newRequest = new ClassRequest();
 
@@ -47,7 +46,7 @@ public class ClassRequestService : IClassRequestService
             await using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                // 1. create ClassRequest
+                // create ClassRequest
                 newRequest = new ClassRequest
                 {
                     Id = Guid.NewGuid().ToString(),
@@ -65,9 +64,9 @@ public class ClassRequestService : IClassRequestService
                     ClassStartDate = dto.ClassStartDate?.ToUniversalTime(),
                     OnlineStudyLink = dto.OnlineStudyLink
                 };
-                await _uow.ClassRequests.CreateAsync(newRequest); // Không save
+                await _uow.ClassRequests.CreateAsync(newRequest); // no Save
 
-                // 2. create ClassRequestSchedule
+                // create ClassRequestSchedules
                 var newSchedules = dto.Schedules.Select(s => new ClassRequestSchedule
                 {
                     Id = Guid.NewGuid().ToString(),
@@ -148,21 +147,21 @@ public class ClassRequestService : IClassRequestService
         if (request.Status != ClassRequestStatus.Pending)
             throw new InvalidOperationException($"Không thể sửa lịch của yêu cầu ở trạng thái '{request.Status}'.");
 
-        // Transaction: Xóa cũ, thêm mới
+        // transaction 
         var executionStrategy = _context.Database.CreateExecutionStrategy();
         await executionStrategy.ExecuteAsync(async () =>
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                // 1. Xóa schedules cũ
+                // delete old schedules
                 var oldSchedules = await _context.ClassRequestSchedules
                     .Where(crs => crs.ClassRequestId == requestId)
                     .ToListAsync();
 
                 _context.ClassRequestSchedules.RemoveRange(oldSchedules);
 
-                // 2. Thêm schedules mới
+                // add new schedules
                 var newSchedules = scheduleDtos.Select(s => new ClassRequestSchedule
                 {
                     Id = Guid.NewGuid().ToString(),
@@ -223,7 +222,7 @@ public class ClassRequestService : IClassRequestService
     {
         var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
         if (studentProfileId == null)
-            return new List<ClassRequestResponseDto>(); // Trả về list rỗng nếu không có profile
+            return new List<ClassRequestResponseDto>(); // rreturn empty
 
         var requests = await _uow.ClassRequests.GetAllAsync(
             filter: cr => cr.StudentId == studentProfileId,
@@ -286,7 +285,7 @@ public class ClassRequestService : IClassRequestService
             filter: cr => cr.Id == id,
             includes: q => q.Include(cr => cr.Student).ThenInclude(s => s.User)
                             .Include(cr => cr.Tutor).ThenInclude(t => t.User)
-                            .Include(cr => cr.ClassRequestSchedules) // <-- Load Lịch
+                            .Include(cr => cr.ClassRequestSchedules) // <-- Load schedules
         );
 
         if (request == null) return null;
@@ -302,14 +301,14 @@ public class ClassRequestService : IClassRequestService
         Enum.TryParse<ClassRequestStatus>(status, true, out var statusEnum);
         Enum.TryParse<ClassMode>(mode, true, out var modeEnum);
 
-        // Bắt đầu query
+        // start query
         IQueryable<ClassRequest> query = _context.ClassRequests
-            .Where(cr => cr.DeletedAt == null && cr.TutorId == null); // Chỉ Marketplace
+            .Where(cr => cr.DeletedAt == null && cr.TutorId == null); // only Marketplace
 
         // Apply filters
         if (!string.IsNullOrEmpty(status))
             query = query.Where(cr => cr.Status == statusEnum);
-        else // Mặc định chỉ lấy 
+        else // default to Pending
             query = query.Where(cr => cr.Status == ClassRequestStatus.Pending);
 
         if (!string.IsNullOrEmpty(subject))
@@ -353,8 +352,7 @@ public class ClassRequestService : IClassRequestService
                 throw new KeyNotFoundException("Không tìm thấy yêu cầu.");
 
 
-            // TODO: Bổ sung logic kiểm tra chuyển đổi trạng thái (nếu cần)
-            // (Hiện tại cho phép Admin đổi)
+            // TODO: add business rules here to restrict status changes
 
             request.Status = dto.Status; // enum from DTO
             await _uow.ClassRequests.UpdateAsync(request);
@@ -372,7 +370,7 @@ public class ClassRequestService : IClassRequestService
     {
         try
         {
-            // Tìm tất cả request đã hết hạn nhưng vẫn còn Active
+            // find all active requests past expiry date
             var expiredRequests = await _uow.ClassRequests.GetAllAsync(
                 filter: cr => cr.Status == ClassRequestStatus.Active &&
                               cr.ExpiryDate != null &&

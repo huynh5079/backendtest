@@ -15,7 +15,6 @@ namespace BusinessLayer.Service.ScheduleService
 {
     public class AvailabilityBlockService : IAvailabilityBlockService
     {
-        // Inject các repository cần thiết
         private readonly IScheduleUnitOfWork _uow;
         private readonly TpeduContext _context;
 
@@ -29,7 +28,7 @@ namespace BusinessLayer.Service.ScheduleService
 
         public async Task<List<AvailabilityBlockDto>> CreateBlockAsync(string tutorId, CreateAvailabilityBlockDto dto)
         {
-            // Logic này PHẢI là một transaction
+            // Logic must be in a transaction with retry
             var executionStrategy = _context.Database.CreateExecutionStrategy();
 
             var createdBlock = new AvailabilityBlock();
@@ -39,7 +38,6 @@ namespace BusinessLayer.Service.ScheduleService
                 await using var transaction = await _context.Database.BeginTransactionAsync();
                 try
                 {
-                    // 1. Tạo AvailabilityBlock (Template)
                     var newBlock = new AvailabilityBlock
                     {
                         Id = Guid.NewGuid().ToString(),
@@ -50,18 +48,18 @@ namespace BusinessLayer.Service.ScheduleService
                         Notes = dto.Notes
                     };
 
-                    // Dùng repo đã "che" (không save)
+                    // nonsave
                     await _uow.AvailabilityBlocks.CreateAsync(newBlock);
-                    createdBlock = newBlock; // Gán để trả về sau
+                    createdBlock = newBlock;
 
-                    // 2. Kiểm tra RecurrenceRule
+                    // check RecurrenceRule
                     if (dto.RecurrenceRule == null)
                     {
-                        // Nếu không có RecurrenceRule, DTO này không hợp lệ vì không có ngày cụ thể
+                        // if no recurrence rule, throw error
                         throw new InvalidOperationException("RecurrenceRule là bắt buộc khi tạo một block mới.");
                     }
 
-                    // 3. Tính toán các ngày lặp lại (ScheduleEntry)
+                    // calculate occurrences
                     var occurrences = CalculateOccurrences(
                         dto.StartTime,
                         dto.EndTime,
@@ -73,7 +71,7 @@ namespace BusinessLayer.Service.ScheduleService
                         throw new InvalidOperationException("Recurrence rule không tạo ra bất kỳ lịch trống nào.");
                     }
 
-                    // 4. Tạo ScheduleEntry (Instances)
+                    // create ScheduleEntry for each occurrence
                     var entriesToCreate = new List<ScheduleEntry>();
                     foreach (var (start, end) in occurrences)
                     {
@@ -81,35 +79,34 @@ namespace BusinessLayer.Service.ScheduleService
                         {
                             Id = Guid.NewGuid().ToString(),
                             TutorId = tutorId,
-                            StartTime = start.ToUniversalTime(), // Luôn lưu UTC
-                            EndTime = end.ToUniversalTime(),   // Luôn lưu UTC
+                            StartTime = start.ToUniversalTime(), 
+                            EndTime = end.ToUniversalTime(),
                             EntryType = EntryType.BLOCK,
-                            BlockId = newBlock.Id, // Liên kết với template
+                            BlockId = newBlock.Id,
                             LessonId = null
                         });
                     }
 
-                    // Thêm hàng loạt (dùng context vì UoW không có AddRangeAsync)
+                    // add range nonsave
                     await _context.ScheduleEntries.AddRangeAsync(entriesToCreate);
 
-                    // 5. Save 1 lần
+                    // save all changes
                     await _uow.SaveChangesAsync();
                     await transaction.CommitAsync();
                 }
                 catch (Exception)
                 {
                     await transaction.RollbackAsync();
-                    throw; // Ném lỗi để ExecutionStrategy biết và retry (nếu có thể)
+                    throw;
                 }
             });
 
-            // Trả về DTO của template vừa tạo
+            // return the created block as a list
             return new List<AvailabilityBlockDto> { MapToDto(createdBlock) };
         }
 
         public async Task<bool> DeleteBlockAsync(string blockId, string tutorId)
         {
-            // Logic này PHẢI là một transaction
             var executionStrategy = _context.Database.CreateExecutionStrategy();
             var success = false;
 
@@ -118,32 +115,30 @@ namespace BusinessLayer.Service.ScheduleService
                 await using var transaction = await _context.Database.BeginTransactionAsync();
                 try
                 {
-                    // 1. Tìm AvailabilityBlock (Template)
                     var block = await _uow.AvailabilityBlocks.GetAsync(b => b.Id == blockId && b.TutorId == tutorId);
 
                     if (block == null)
                     {
-                        // Không tìm thấy block hoặc không đúng chủ sở hữu
                         success = false;
-                        await transaction.RollbackAsync(); // Vẫn rollback (dù không cần)
-                        return; // Thoát khỏi lambda
+                        await transaction.RollbackAsync();
+                        return;
                     }
 
-                    // 2. Tìm tất cả ScheduleEntry (Instances) liên quan
+                    // 2. fetch all ScheduleEntries related to this block
                     var entries = await _uow.ScheduleEntries.GetAllAsync(
                         se => se.BlockId == blockId && se.TutorId == tutorId
                     );
 
-                    // 3. Xóa tất cả (dùng context để RemoveRange)
+                    // delete entries if any
                     if (entries.Any())
                     {
                         _context.ScheduleEntries.RemoveRange(entries);
                     }
 
-                    // 4. Xóa chính template (dùng context)
+                    // delete the block
                     _context.AvailabilityBlocks.Remove(block);
 
-                    // 5. Save 1 lần
+                    // save all changes
                     await _uow.SaveChangesAsync();
                     await transaction.CommitAsync();
                     success = true;
@@ -160,20 +155,20 @@ namespace BusinessLayer.Service.ScheduleService
 
         public async Task<IEnumerable<AvailabilityBlockDto>> GetBlocksByTutorAsync(string tutorId, DateTime startDate, DateTime endDate)
         {
-            // Chuyển sang UTC để query
+            // convert to UTC
             var startUtc = startDate.ToUniversalTime();
             var endUtc = endDate.ToUniversalTime();
 
-            // Lấy các ScheduleEntry (Instances)
+            // take all ScheduleEntries of type BLOCK that overlap with the given date range
             var entries = await _uow.ScheduleEntries.GetAllAsync(
                 filter: se => se.TutorId == tutorId &&
                               se.EntryType == EntryType.BLOCK &&
-                              se.StartTime < endUtc && // Query chồng chéo
+                              se.StartTime < endUtc && // query overlap
                               se.EndTime > startUtc,
-                includes: query => query.Include(se => se.Block) // Join Bảng AvailabilityBlock
+                includes: query => query.Include(se => se.Block)
             );
 
-            // Lấy các template (AvailabilityBlock) duy nhất từ các entry
+            // take distinct blocks
             var blocks = entries
                 .Where(se => se.Block != null)
                 .Select(se => se.Block!)
@@ -191,16 +186,16 @@ namespace BusinessLayer.Service.ScheduleService
                 throw new KeyNotFoundException($"Không tìm thấy block với ID '{blockId}' hoặc bạn không có quyền.");
             }
 
-            // Cập nhật template
+            // update fields
             block.Title = dto.Title;
             block.Notes = dto.Notes;
             block.StartTime = dto.StartTime;
             block.EndTime = dto.EndTime;
 
-            // Dùng repo đã "che" (không save)
+            // use nonsave update
             await _uow.AvailabilityBlocks.UpdateAsync(block);
 
-            // Save 1 lần
+            // save changes
             await _uow.SaveChangesAsync();
 
             return MapToDto(block);
@@ -212,11 +207,11 @@ namespace BusinessLayer.Service.ScheduleService
             RecurrenceRuleDto rule)
         {
             var occurrences = new List<(DateTime, DateTime)>();
-            // Bắt đầu từ hôm nay. (Giả sử logic là từ hôm nay đến UntilDate)
+            // start from today
             var currentDate = DateTime.Today;
             var untilDate = rule.UntilDate.Date;
 
-            // Validate logic lặp
+            // Validate logic for Weekly frequency
             if (!rule.DaysOfWeek.Any() || rule.Frequency.Equals("Weekly", StringComparison.OrdinalIgnoreCase))
             {
                 while (currentDate.Date <= untilDate)
@@ -230,7 +225,7 @@ namespace BusinessLayer.Service.ScheduleService
                     currentDate = currentDate.AddDays(1);
                 }
             }
-            // (Bạn có thể thêm logic cho "Daily" ở đây nếu cần)
+            // can add more frequency types here in future
 
             return occurrences;
         }

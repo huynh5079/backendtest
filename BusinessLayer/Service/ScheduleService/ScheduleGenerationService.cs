@@ -16,8 +16,8 @@ namespace BusinessLayer.Service.ScheduleService
         private class StandardScheduleRule
         {
             public DayOfWeek DayOfWeek { get; set; }
-            public TimeSpan StartTime { get; set; } // Luôn dùng TimeSpan ở đây
-            public TimeSpan EndTime { get; set; }   // Luôn dùng TimeSpan ở đây
+            public TimeSpan StartTime { get; set; }
+            public TimeSpan EndTime { get; set; }
         }
 
         public ScheduleGenerationService(TpeduContext context)
