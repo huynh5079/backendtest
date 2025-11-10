@@ -45,8 +45,11 @@ namespace DataLayer.Enum
 
     public enum PaymentStatus
     {
-        Pending,
-        Paid
+        Pending,   // Đơn thanh toán vừa tạo, chờ IPN từ MoMo
+        Paid,      // MoMo xác nhận đã thanh toán thành công
+        Failed,    // MoMo báo lỗi hoặc tạo đơn thất bại
+        Expired,   // Người dùng không thanh toán kịp, MoMo hết hạn
+        Refunded   // Giao dịch đã được hoàn tiền thành công
     }
 
     public enum ApprovalStatus
@@ -91,6 +94,17 @@ namespace DataLayer.Enum
         Held,      // đã thu Gross, đang giữ (chưa chi trả tutor)
         Released,  // đã giải ngân cho tutor (đã ghi nhận hoa hồng)
         Refunded   // đã hoàn trả lại payer (chỉ khi còn Held)
+    }
+
+    public enum PaymentProvider
+    {
+        MoMo // Cổng thanh toán MoMo (sandbox/production)
+    }
+
+    public enum PaymentContextType
+    {
+        Escrow,         // Thanh toán cho đơn ký quỹ lớp học
+        WalletDeposit   // Nạp tiền trực tiếp vào ví người dùng
     }
 
     // Dùng cho cả Class và ClassRequest

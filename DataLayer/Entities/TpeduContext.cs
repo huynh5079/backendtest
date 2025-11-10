@@ -34,6 +34,8 @@ public partial class TpeduContext : DbContext
     public virtual DbSet<User> Users { get; set; }
     public virtual DbSet<Wallet> Wallets { get; set; }
     public virtual DbSet<Escrow> Escrows { get; set; }
+    public virtual DbSet<Payment> Payments { get; set; }
+    public virtual DbSet<PaymentLog> PaymentLogs { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -457,6 +459,75 @@ public partial class TpeduContext : DbContext
                   .HasConstraintName("FK_Escrow_TutorUser");
         });
         
+        modelBuilder.Entity<Payment>(entity =>
+        {
+            entity.ToTable("Payment");
+
+            entity.HasIndex(e => new { e.Provider, e.OrderId })
+                .IsUnique()
+                .HasDatabaseName("UQ_Payment_Provider_OrderId");
+
+            entity.Property(e => e.Provider)
+                .HasConversion<string>()
+                .HasMaxLength(50);
+
+            entity.Property(e => e.Status)
+                .HasConversion<string>()
+                .HasMaxLength(50)
+                .HasDefaultValue(PaymentStatus.Pending);
+
+            entity.Property(e => e.ContextType)
+                .HasConversion<string>()
+                .HasMaxLength(50);
+
+            entity.Property(e => e.OrderId)
+                .HasMaxLength(255);
+
+            entity.Property(e => e.ContextId)
+                .HasMaxLength(450);
+
+            entity.Property(e => e.Currency)
+                .HasMaxLength(10)
+                .HasDefaultValue("VND");
+
+            entity.Property(e => e.Amount)
+                .HasColumnType("decimal(18, 0)");
+
+            entity.Property(e => e.Message)
+                .HasMaxLength(1000);
+
+            entity.Property(e => e.ExtraData)
+                .HasMaxLength(2000);
+
+            entity.Property(e => e.RequestId)
+                .HasMaxLength(255);
+
+            entity.Property(e => e.TransactionId)
+                .HasMaxLength(255);
+
+            entity.HasMany(e => e.Logs)
+                .WithOne(l => l.Payment)
+                .HasForeignKey(l => l.PaymentId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PaymentLog>(entity =>
+        {
+            entity.ToTable("PaymentLog");
+
+            entity.HasIndex(e => e.PaymentId)
+                .HasDatabaseName("IX_PaymentLog_PaymentId");
+
+            entity.Property(e => e.PaymentId)
+                .HasMaxLength(450);
+
+            entity.Property(e => e.Event)
+                .HasMaxLength(255);
+
+            entity.Property(e => e.Payload)
+                .HasColumnType("nvarchar(max)");
+        });
+
 
         modelBuilder.Entity<TutorApplication>(entity =>
         {

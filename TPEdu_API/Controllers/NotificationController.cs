@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 namespace TPEdu_API.Controllers
 {
     [ApiController]
-    [Route("tpedu/v1/api/notifications")]
+    [Route("tpedu/v1/notifications")]
     [Authorize]
     public class NotificationController : ControllerBase
     {
