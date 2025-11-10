@@ -25,6 +25,8 @@ namespace DataLayer.Repositories.Abstraction
         IEscrowRepository Escrows { get; }
         IFeedbackRepository Feedbacks { get; }
         INotificationRepository Notifications { get; }
+        IPaymentRepository Payments { get; }
+        IPaymentLogRepository PaymentLogs { get; }
 
         Task<int> SaveChangesAsync();
         Task<IDbContextTransaction> BeginTransactionAsync();

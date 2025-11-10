@@ -88,6 +88,7 @@ builder.Services.AddScoped<IWalletService, WalletService>();
 builder.Services.AddScoped<IEscrowService, EscrowService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<BusinessLayer.Service.Interface.INotificationHubService, TPEdu_API.Services.NotificationHubService>();
+builder.Services.AddScoped<IMomoPaymentService, MomoPaymentService>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IScheduleGenerationService, ScheduleGenerationService>();
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
@@ -127,6 +128,8 @@ builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IEscrowRepository, EscrowRepository>();
 builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<IPaymentLogRepository, PaymentLogRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // Schedule Transactions
@@ -147,6 +150,9 @@ builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection("Sto
 builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("EmailSettings"));
 builder.Services.Configure<OtpOptions>(builder.Configuration.GetSection("Otp"));
 builder.Services.Configure<SystemWalletOptions>(builder.Configuration.GetSection("SystemWallet"));
+builder.Services.Configure<MomoOptions>(builder.Configuration.GetSection("Momo"));
+
+builder.Services.AddHttpClient();
 
 // Redis (Azure Cache for Redis)
 builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
