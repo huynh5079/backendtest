@@ -12,7 +12,13 @@ namespace BusinessLayer.Service
     public class UserService : IUserService
     {
         private readonly IUnitOfWork _uow;
-        public UserService(IUnitOfWork uow) => _uow = uow;
+        private readonly INotificationService _notificationService;
+
+        public UserService(IUnitOfWork uow, INotificationService notificationService)
+        {
+            _uow = uow;
+            _notificationService = notificationService;
+        }
 
         public async Task<(bool ok, string message)> BanAsync(string targetUserId, string adminId, string? reason, int? durationDays)
         {
@@ -35,6 +41,14 @@ namespace BusinessLayer.Service
             await _uow.Users.UpdateAsync(user);
             await _uow.SaveChangesAsync();
 
+            var notification = await _notificationService.CreateAccountNotificationAsync(
+                user.Id,
+                NotificationType.AccountBlocked,
+                reason,
+                relatedEntityId: user.Id);
+            await _uow.SaveChangesAsync();
+            await _notificationService.SendRealTimeNotificationAsync(user.Id, notification);
+
             return (true, "đã khoá tài khoản");
         }
 
@@ -55,6 +69,14 @@ namespace BusinessLayer.Service
 
             await _uow.Users.UpdateAsync(user);
             await _uow.SaveChangesAsync();
+
+            var notification = await _notificationService.CreateAccountNotificationAsync(
+                user.Id,
+                NotificationType.AccountVerified,
+                reason,
+                relatedEntityId: user.Id);
+            await _uow.SaveChangesAsync();
+            await _notificationService.SendRealTimeNotificationAsync(user.Id, notification);
 
             return (true, "đã mở khoá tài khoản");
         }
