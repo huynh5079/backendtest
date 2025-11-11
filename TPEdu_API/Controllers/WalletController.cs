@@ -9,7 +9,7 @@ using System.Linq;
 namespace TPEdu_API.Controllers
 {
     [ApiController]
-    [Route("tpedu/v1/api/wallet")]
+    [Route("tpedu/v1/wallet")]
     [Authorize]
     public class WalletController : ControllerBase
     {

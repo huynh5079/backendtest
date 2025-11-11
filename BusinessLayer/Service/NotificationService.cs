@@ -74,6 +74,60 @@ namespace BusinessLayer.Service
             return notification;
         }
 
+        public async Task<Notification> CreateAccountNotificationAsync(
+            string userId,
+            NotificationType type,
+            string? reason = null,
+            string? relatedEntityId = null,
+            CancellationToken ct = default)
+        {
+            var (title, message) = GetAccountNotificationContent(type, reason);
+
+            var notification = new Notification
+            {
+                UserId = userId,
+                Type = type,
+                Status = NotificationStatus.Unread,
+                Title = title,
+                Message = message,
+                RelatedEntityId = relatedEntityId
+            };
+
+            await _uow.Notifications.AddAsync(notification, ct);
+            return notification;
+        }
+
+        public async Task<Notification> CreateSystemAnnouncementNotificationAsync(
+            string userId,
+            string title,
+            string message,
+            string? relatedEntityId = null,
+            CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                title = "Thông báo hệ thống";
+            }
+
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                message = "Hệ thống có thông báo mới.";
+            }
+
+            var notification = new Notification
+            {
+                UserId = userId,
+                Type = NotificationType.SystemAnnouncement,
+                Status = NotificationStatus.Unread,
+                Title = title,
+                Message = message,
+                RelatedEntityId = relatedEntityId
+            };
+
+            await _uow.Notifications.AddAsync(notification, ct);
+            return notification;
+        }
+
         private (string title, string message) GetWalletNotificationContent(NotificationType type, decimal amount, string? note)
         {
             var formattedAmount = amount.ToString("N0", new CultureInfo("vi-VN")) + " VND";
@@ -123,6 +177,34 @@ namespace BusinessLayer.Service
                     $"Bạn đã nhận {formattedAmount} từ lớp học. Tiền đã được chuyển vào ví của bạn."
                 ),
                 _ => ("Thông báo TPEdu", $"Giao dịch TPEdu {formattedAmount} đã được thực hiện.")
+            };
+        }
+
+        private (string title, string message) GetAccountNotificationContent(NotificationType type, string? reason)
+        {
+            return type switch
+            {
+                NotificationType.AccountVerified => (
+                    "Tài khoản đã được xác minh",
+                    "Tài khoản của bạn đã được xác minh thành công."
+                ),
+                NotificationType.AccountBlocked => (
+                    "Tài khoản bị tạm khóa",
+                    $"Tài khoản của bạn đã bị tạm khóa.{(string.IsNullOrWhiteSpace(reason) ? "" : $" Lý do: {reason}")}"
+                ),
+                NotificationType.TutorApproved => (
+                    "Hồ sơ gia sư được duyệt",
+                    "Hồ sơ của bạn đã được duyệt. Bạn có thể bắt đầu nhận lớp."
+                ),
+                NotificationType.TutorRejected => (
+                    "Hồ sơ gia sư bị từ chối",
+                    $"Hồ sơ của bạn bị từ chối.{(string.IsNullOrWhiteSpace(reason) ? "" : $" Lý do: {reason}")}"
+                ),
+                NotificationType.SystemAnnouncement => (
+                    "Thông báo hệ thống",
+                    "Hệ thống có thông báo mới."
+                ),
+                _ => ("Thông báo tài khoản", "Tài khoản của bạn vừa được cập nhật trạng thái.")
             };
         }
     }

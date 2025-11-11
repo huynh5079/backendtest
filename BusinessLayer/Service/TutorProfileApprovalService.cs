@@ -17,11 +17,16 @@ namespace BusinessLayer.Service
     {
         private readonly IUnitOfWork _uow;
         private readonly IMediaRepository _mediaRepo;
+        private readonly INotificationService _notificationService;
 
-        public TutorProfileApprovalService(IUnitOfWork uow, IMediaRepository mediaRepo)
+        public TutorProfileApprovalService(
+            IUnitOfWork uow,
+            IMediaRepository mediaRepo,
+            INotificationService notificationService)
         {
             _uow = uow;
             _mediaRepo = mediaRepo;
+            _notificationService = notificationService;
         }
 
         public async Task<IReadOnlyList<TutorReviewItemDto>> GetPendingAsync()
@@ -120,6 +125,14 @@ namespace BusinessLayer.Service
             await _uow.TutorProfiles.UpdateAsync(profile);
 
             await _uow.SaveChangesAsync();
+
+            var notification = await _notificationService.CreateAccountNotificationAsync(
+                user.Id,
+                NotificationType.TutorApproved,
+                relatedEntityId: profile.Id);
+            await _uow.SaveChangesAsync();
+            await _notificationService.SendRealTimeNotificationAsync(user.Id, notification);
+
             return (true, "duyệt tài khoản thành công");
         }
 
@@ -147,6 +160,15 @@ namespace BusinessLayer.Service
             await _uow.TutorProfiles.UpdateAsync(profile);
 
             await _uow.SaveChangesAsync();
+
+            var notification = await _notificationService.CreateAccountNotificationAsync(
+                user.Id,
+                NotificationType.TutorRejected,
+                reason: rejectReason,
+                relatedEntityId: profile.Id);
+            await _uow.SaveChangesAsync();
+            await _notificationService.SendRealTimeNotificationAsync(user.Id, notification);
+
             return (true, "từ chối tài khoản thành công");
         }
 
@@ -169,6 +191,17 @@ namespace BusinessLayer.Service
 
             await _uow.TutorProfiles.UpdateAsync(profile);
             await _uow.SaveChangesAsync();
+
+            if (!string.IsNullOrWhiteSpace(note))
+            {
+                var notification = await _notificationService.CreateSystemAnnouncementNotificationAsync(
+                    user.Id,
+                    "Yêu cầu bổ sung hồ sơ",
+                    note,
+                    relatedEntityId: profile.Id);
+                await _uow.SaveChangesAsync();
+                await _notificationService.SendRealTimeNotificationAsync(user.Id, notification);
+            }
 
             return (true, "Đã yêu cầu bổ sung hồ sơ gia sư");
         }

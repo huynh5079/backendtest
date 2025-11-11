@@ -150,6 +150,14 @@ namespace DataLayer.Enum
     // Notification Type
     public enum NotificationType
     {
+        // Auth / User lifecycle
+        AccountVerified,    // Tài khoản đã được xác minh
+        AccountBlocked,     // Tài khoản bị khóa tạm thời
+        TutorApproved,      // Hồ sơ gia sư được duyệt
+        TutorRejected,      // Hồ sơ gia sư bị từ chối
+        SystemAnnouncement, // Thông báo chung từ hệ thống
+
+        // Wallet & Escrow flow
         WalletDeposit,      // Nạp tiền thành công
         WalletWithdraw,     // Rút tiền thành công
         WalletTransferIn,   // Nhận chuyển tiền
