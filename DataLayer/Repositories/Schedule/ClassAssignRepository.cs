@@ -1,4 +1,5 @@
 ﻿using DataLayer.Entities;
+using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction.Schedule;
 using DataLayer.Repositories.GenericType;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +33,25 @@ namespace DataLayer.Repositories.Schedule
             return Task.CompletedTask;
             // KHÔNG GỌI SaveChangesAsync()
         }
-    }
 
+        public async Task<bool> IsApprovedAsync(string classId, string studentProfileId)
+        {
+            return await _dbSet
+                .AsNoTracking()
+                .AnyAsync(ca => ca.ClassId == classId
+                             && ca.StudentId == studentProfileId
+                             && ca.ApprovalStatus == ApprovalStatus.Approved);
+        }
+
+        public async Task<bool> IsAnyChildApprovedAsync(string classId, List<string> studentProfileIds)
+        {
+            // _dbSet ở đây là IQueryable<ClassAssign> nên có thể dùng AnyAsync
+            return await _dbSet
+                .AsNoTracking()
+                .AnyAsync(ca => ca.ClassId == classId
+                             && ca.StudentId != null
+                             && studentProfileIds.Contains(ca.StudentId) // Kiểm tra xem có bất kỳ ID con nào trong danh sách
+                             && ca.ApprovalStatus == ApprovalStatus.Approved);
+        }
+    }
 }

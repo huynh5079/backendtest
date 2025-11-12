@@ -19,6 +19,7 @@ using StackExchange.Redis;
 using System.Text;
 using System.Text.Json.Serialization;
 using TPEdu_API.Common.Errors;
+using TPEdu_API.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -87,23 +88,18 @@ builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 builder.Services.AddScoped<IWalletService, WalletService>();
 builder.Services.AddScoped<IEscrowService, EscrowService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
-builder.Services.AddScoped<BusinessLayer.Service.Interface.INotificationHubService, TPEdu_API.Services.NotificationHubService>();
+builder.Services.AddScoped<INotificationHubService, NotificationHubService>();
 builder.Services.AddScoped<IMomoPaymentService, MomoPaymentService>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
-builder.Services.AddScoped<IScheduleGenerationService, ScheduleGenerationService>();
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
+builder.Services.AddScoped<ILessonMaterialService, LessonMaterialService>();
+builder.Services.AddScoped<IReportService, ReportService>();
 
 // Schedule Transactions
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
 builder.Services.AddScoped<ITutorApplicationService, TutorApplicationService>();
-builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
 builder.Services.AddScoped<IClassRequestService, ClassRequestService>();
 builder.Services.AddScoped<IScheduleGenerationService, ScheduleGenerationService>();
-//builder.Services.AddScoped<IAttendanceService, AttendanceService>();
-
-
-
-// NEW: giữ cả hai phía khi merge
 builder.Services.AddScoped<IClassService, ClassService>();
 builder.Services.AddScoped<IScheduleViewService, ScheduleViewService>();
 builder.Services.AddScoped<IAssignService, AssignService>();
@@ -128,6 +124,7 @@ builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IEscrowRepository, EscrowRepository>();
 builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<IReportRepository, ReportRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IPaymentLogRepository, PaymentLogRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();

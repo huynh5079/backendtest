@@ -15,8 +15,13 @@ namespace DataLayer.Repositories
         public StudentProfileRepository(TpeduContext ctx) : base(ctx) { }
 
         public async Task<StudentProfile?> GetByUserIdAsync(string userId)
-            => await _dbSet
-                .Include(s => s.User)
-                .FirstOrDefaultAsync(s => s.UserId == userId);
+            => await _dbSet.Include(s => s.User)
+                           .FirstOrDefaultAsync(s => s.UserId == userId && s.DeletedAt == null);
+
+        public async Task<string?> GetIdByUserIdAsync(string userId)
+            => await _dbSet.AsNoTracking()
+                           .Where(s => s.UserId == userId && s.DeletedAt == null)
+                           .Select(s => s.Id)
+                           .FirstOrDefaultAsync();
     }
 }

@@ -869,10 +869,14 @@ namespace DataLayer.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("Status")
+                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
                     b.Property<string>("TargetLessonId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("TargetMediaId")
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("TargetUserId")
@@ -887,6 +891,8 @@ namespace DataLayer.Migrations
                     b.HasIndex(new[] { "ReporterId" }, "IX_Report_ReporterId");
 
                     b.HasIndex(new[] { "TargetLessonId" }, "IX_Report_TargetLessonId");
+
+                    b.HasIndex(new[] { "TargetMediaId" }, "IX_Report_TargetMediaId");
 
                     b.HasIndex(new[] { "TargetUserId" }, "IX_Report_TargetUserId");
 
@@ -1562,6 +1568,11 @@ namespace DataLayer.Migrations
                         .HasForeignKey("TargetLessonId")
                         .HasConstraintName("FK__Report__TargetLe__17F790F9");
 
+                    b.HasOne("DataLayer.Entities.Media", "TargetMedia")
+                        .WithMany()
+                        .HasForeignKey("TargetMediaId")
+                        .HasConstraintName("FK_Report_TargetMedia");
+
                     b.HasOne("DataLayer.Entities.User", "TargetUser")
                         .WithMany("ReportTargetUsers")
                         .HasForeignKey("TargetUserId")
@@ -1570,6 +1581,8 @@ namespace DataLayer.Migrations
                     b.Navigation("Reporter");
 
                     b.Navigation("TargetLesson");
+
+                    b.Navigation("TargetMedia");
 
                     b.Navigation("TargetUser");
                 });

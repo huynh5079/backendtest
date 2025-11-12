@@ -54,5 +54,14 @@ namespace DataLayer.Repositories
                                                    && t.User != null
                                                    && t.User.Status == AccountStatus.Active
                                                    && !t.User.IsBanned);
+
+        public async Task<string?> GetTutorUserIdByTutorProfileIdAsync(string tutorProfileId)
+        {
+            var tp = await _dbSet.AsNoTracking()
+                                 .Where(t => t.Id == tutorProfileId)
+                                 .Select(t => t.UserId)
+                                 .FirstOrDefaultAsync();
+            return tp;
+        }
     }
 }

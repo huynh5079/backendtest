@@ -45,6 +45,7 @@ namespace BusinessLayer.DTOs.Profile
 
     public class TutorProfileDto : UserBasicDto
     {
+        public string TutorProfileId { get; set; }
         public string? Bio { get; set; }
         public string? EducationLevel { get; set; }
         public string? University { get; set; }

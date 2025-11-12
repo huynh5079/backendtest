@@ -10,5 +10,7 @@ namespace DataLayer.Repositories.Abstraction.Schedule
 {
     public interface IClassAssignRepository : IGenericRepository<ClassAssign>
     {
+        Task<bool> IsApprovedAsync(string classId, string studentProfileId);
+        Task<bool> IsAnyChildApprovedAsync(string classId, List<string> studentProfileIds);
     }
 }
