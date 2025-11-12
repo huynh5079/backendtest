@@ -16,5 +16,6 @@ namespace DataLayer.Repositories.Abstraction
         // Public
         Task<PaginationResult<TutorProfile>> GetApprovedPagedAsync(int pageNumber, int pageSize);
         Task<TutorProfile?> GetApprovedByUserIdAsync(string userId);
+        Task<string?> GetTutorUserIdByTutorProfileIdAsync(string tutorProfileId);
     }
 }

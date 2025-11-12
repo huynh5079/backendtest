@@ -332,9 +332,10 @@ public partial class TpeduContext : DbContext
             entity.HasIndex(e => e.ReporterId, "IX_Report_ReporterId");
             entity.HasIndex(e => e.TargetLessonId, "IX_Report_TargetLessonId");
             entity.HasIndex(e => e.TargetUserId, "IX_Report_TargetUserId");
+            entity.HasIndex(e => e.TargetMediaId, "IX_Report_TargetMediaId");
 
             entity.Property(e => e.Description).HasMaxLength(1000);
-            entity.Property(e => e.Status).HasMaxLength(255);
+            entity.Property(e => e.Status).HasMaxLength(255).HasConversion<string>();
 
             entity.HasOne(d => d.Reporter).WithMany(p => p.ReportReporters)
                 .HasForeignKey(d => d.ReporterId)
@@ -347,6 +348,11 @@ public partial class TpeduContext : DbContext
             entity.HasOne(d => d.TargetUser).WithMany(p => p.ReportTargetUsers)
                 .HasForeignKey(d => d.TargetUserId)
                 .HasConstraintName("FK__Report__TargetUs__17036CC0");
+
+            entity.HasOne(d => d.TargetMedia)
+                  .WithMany()
+                  .HasForeignKey(d => d.TargetMediaId)
+                  .HasConstraintName("FK_Report_TargetMedia");
         });
 
         modelBuilder.Entity<Role>(entity =>

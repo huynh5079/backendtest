@@ -11,5 +11,6 @@ namespace DataLayer.Repositories.Abstraction
     public interface IStudentProfileRepository : IGenericRepository<StudentProfile>
     {
         Task<StudentProfile?> GetByUserIdAsync(string userId);
+        Task<string?> GetIdByUserIdAsync(string userId);
     }
 }

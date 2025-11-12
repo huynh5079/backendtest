@@ -1,4 +1,5 @@
 using DataLayer.Entities;
+using DataLayer.Repositories.Abstraction.Schedule;
 using DataLayer.Repositories.GenericType.Abstraction;
 using Microsoft.EntityFrameworkCore.Storage;
 using System;
@@ -25,6 +26,9 @@ namespace DataLayer.Repositories.Abstraction
         IEscrowRepository Escrows { get; }
         IFeedbackRepository Feedbacks { get; }
         INotificationRepository Notifications { get; }
+        IReportRepository Reports { get; }
+        ILessonRepository Lessons { get; }
+        IClassAssignRepository ClassAssigns { get; }
         IPaymentRepository Payments { get; }
         IPaymentLogRepository PaymentLogs { get; }
 

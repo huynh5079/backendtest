@@ -32,6 +32,18 @@ namespace DataLayer.Repositories.Schedule
             return Task.CompletedTask;
             // KHÔNG GỌI SaveChangesAsync()
         }
-    }
 
+        public async Task<(Lesson lesson, Class @class)> GetWithClassAsync(string lessonId)
+        {
+            var lesson = await _dbSet
+                .Include(l => l.Class)
+                .FirstOrDefaultAsync(l => l.Id == lessonId)
+                ?? throw new KeyNotFoundException("Không tìm thấy buổi học.");
+
+            if (lesson.Class == null)
+                throw new InvalidOperationException("Buổi học không gắn lớp.");
+
+            return (lesson, lesson.Class);
+        }
+    }
 }

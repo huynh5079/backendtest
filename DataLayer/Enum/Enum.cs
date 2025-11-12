@@ -188,4 +188,13 @@ namespace DataLayer.Enum
         Unread,     // Chưa đọc
         Read        // Đã đọc
     }
+
+    public enum ReportStatus
+    {
+        Pending,    // Vừa nhận, chờ xử lý
+        InReview,   // Đang xem xét (Tutor/Admin)
+        Resolved,   // Đã xử lý (ẩn/xoá tài liệu, nhắc nhở…)
+        Rejected,   // Từ chối report (không hợp lệ)
+        Escalated   // Chuyển cấp cao hơn/Admin
+    }
 }

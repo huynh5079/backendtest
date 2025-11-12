@@ -1,5 +1,6 @@
 using DataLayer.Entities;
 using DataLayer.Repositories.Abstraction;
+using DataLayer.Repositories.Abstraction.Schedule;
 using DataLayer.Repositories.GenericType.Abstraction;
 using Microsoft.EntityFrameworkCore.Storage;
 using System;
@@ -29,6 +30,9 @@ namespace DataLayer.Repositories
         public IEscrowRepository Escrows { get; }
         public IFeedbackRepository Feedbacks { get; }
         public INotificationRepository Notifications { get; }
+        public IReportRepository Reports { get; }
+        public ILessonRepository Lessons { get; }
+        public IClassAssignRepository ClassAssigns { get; }
         public IPaymentRepository Payments { get; }
         public IPaymentLogRepository PaymentLogs { get; }
 
@@ -47,6 +51,9 @@ namespace DataLayer.Repositories
                           IEscrowRepository escrows,
                           IFeedbackRepository feedbacks,
                           INotificationRepository notifications,
+                          IReportRepository reports,
+                          ILessonRepository lessons,
+                          IClassAssignRepository classAssigns,
                           IPaymentRepository payments,
                           IPaymentLogRepository paymentLogs)
         {
@@ -65,6 +72,9 @@ namespace DataLayer.Repositories
             Escrows = escrows;
             Feedbacks = feedbacks;
             Notifications = notifications;
+            Reports = reports;
+            Lessons = lessons;
+            ClassAssigns = classAssigns;
             Payments = payments;
             PaymentLogs = paymentLogs;
         }

@@ -100,6 +100,7 @@ namespace BusinessLayer.Service
 
             var dto = new TutorProfileDto
             {
+                TutorProfileId = tp?.Id,
                 Username = u.UserName,
                 Email = u.Email,
                 Phone = u.Phone,
