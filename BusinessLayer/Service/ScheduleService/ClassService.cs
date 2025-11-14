@@ -58,6 +58,24 @@ namespace BusinessLayer.Service.ScheduleService
             return classes.Select(cls => MapToClassDto(cls));
         }
 
+        public async Task<PaginationResult<ClassDto>> SearchAndFilterAvailableAsync(ClassSearchFilterDto filter)
+        {
+            var rs = await _uow.Classes.SearchAndFilterAvailableAsync(
+                filter.Keyword,
+                filter.Subject,
+                filter.EducationLevel,
+                filter.Mode,
+                filter.Area,
+                filter.MinPrice,
+                filter.MaxPrice,
+                filter.Status,
+                filter.Page,
+                filter.PageSize);
+
+            var mapped = rs.Data.Select(cls => MapToClassDto(cls)).ToList();
+            return new PaginationResult<ClassDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
+        }
+
         #endregion
 
         #region Tutor Actions

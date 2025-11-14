@@ -15,6 +15,18 @@ namespace DataLayer.Repositories.Abstraction
 
         // Public
         Task<PaginationResult<TutorProfile>> GetApprovedPagedAsync(int pageNumber, int pageSize);
+        Task<PaginationResult<TutorProfile>> SearchAndFilterApprovedAsync(
+            string? keyword,
+            string? subject,
+            string? educationLevel,
+            DataLayer.Enum.ClassMode? mode,
+            string? area,
+            DataLayer.Enum.Gender? gender,
+            double? minRating,
+            decimal? minPrice,
+            decimal? maxPrice,
+            int pageNumber,
+            int pageSize);
         Task<TutorProfile?> GetApprovedByUserIdAsync(string userId);
         Task<string?> GetTutorUserIdByTutorProfileIdAsync(string tutorProfileId);
     }

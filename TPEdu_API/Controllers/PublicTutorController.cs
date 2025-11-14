@@ -1,5 +1,7 @@
 ﻿using BusinessLayer.DTOs.API;
+using BusinessLayer.DTOs.Admin.Tutors;
 using BusinessLayer.Service.Interface;
+using DataLayer.Enum;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,25 +15,98 @@ namespace TPEdu_API.Controllers
         public PublicTutorController(IPublicTutorService svc) => _svc = svc;
 
         // GET tpedu/v1/tutor?page=1
+        // GET tpedu/v1/tutor?keyword=toán&subject=Toán&mode=Online&minRating=4.0&page=1
         [HttpGet]
-        public async Task<IActionResult> GetApprovedTutors([FromQuery] int page = 1)
+        public async Task<IActionResult> GetApprovedTutors(
+            [FromQuery] string? keyword = null,
+            [FromQuery] string? subject = null,
+            [FromQuery] string? educationLevel = null,
+            [FromQuery] string? mode = null,
+            [FromQuery] string? area = null,
+            [FromQuery] string? gender = null,
+            [FromQuery] double? minRating = null,
+            [FromQuery] decimal? minPrice = null,
+            [FromQuery] decimal? maxPrice = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 6)
         {
-            var rs = await _svc.GetApprovedTutorsPagedAsync(page, 6);
-            if (!rs.Data.Any())
-                return NotFound(ApiResponse<object>.Fail("không tìm thấy"));
+            // Nếu có bất kỳ filter nào, dùng search/filter method
+            bool hasFilter = !string.IsNullOrWhiteSpace(keyword) ||
+                            !string.IsNullOrWhiteSpace(subject) ||
+                            !string.IsNullOrWhiteSpace(educationLevel) ||
+                            !string.IsNullOrWhiteSpace(mode) ||
+                            !string.IsNullOrWhiteSpace(area) ||
+                            !string.IsNullOrWhiteSpace(gender) ||
+                            minRating.HasValue ||
+                            minPrice.HasValue ||
+                            maxPrice.HasValue;
 
-            var data = rs.Data.Select(x => new
+            if (hasFilter)
             {
-                tutorId = x.TutorId,
-                username = x.Username,
-                email = x.Email,
-                teachingSubjects = x.TeachingSubjects,
-                teachingLevel = x.TeachingLevel,
-                createDate = x.CreateDate,
-                avatarUrl = x.AvatarUrl
-            });
+                ClassMode? modeEnum = null;
+                if (!string.IsNullOrWhiteSpace(mode) && Enum.TryParse<ClassMode>(mode, true, out var parsedMode))
+                {
+                    modeEnum = parsedMode;
+                }
 
-            return Ok(ApiResponse<object>.Ok(data, "lấy danh sách thành công"));
+                Gender? genderEnum = null;
+                if (!string.IsNullOrWhiteSpace(gender) && Enum.TryParse<Gender>(gender, true, out var parsedGender))
+                {
+                    genderEnum = parsedGender;
+                }
+
+                var filter = new TutorSearchFilterDto
+                {
+                    Keyword = keyword,
+                    Subject = subject,
+                    EducationLevel = educationLevel,
+                    Mode = modeEnum,
+                    Area = area,
+                    Gender = genderEnum,
+                    MinRating = minRating,
+                    MinPrice = minPrice,
+                    MaxPrice = maxPrice,
+                    Page = page,
+                    PageSize = pageSize
+                };
+
+                var rs = await _svc.SearchAndFilterTutorsAsync(filter);
+                if (!rs.Data.Any())
+                    return NotFound(ApiResponse<object>.Fail("không tìm thấy"));
+
+                var data = rs.Data.Select(x => new
+                {
+                    tutorId = x.TutorId,
+                    username = x.Username,
+                    email = x.Email,
+                    teachingSubjects = x.TeachingSubjects,
+                    teachingLevel = x.TeachingLevel,
+                    createDate = x.CreateDate,
+                    avatarUrl = x.AvatarUrl
+                });
+
+                return Ok(ApiResponse<object>.Ok(new { items = data, page = rs.PageNumber, size = rs.PageSize, total = rs.TotalCount }, "lấy danh sách thành công"));
+            }
+            else
+            {
+                // Không có filter, dùng method cũ
+                var rs = await _svc.GetApprovedTutorsPagedAsync(page, pageSize);
+                if (!rs.Data.Any())
+                    return NotFound(ApiResponse<object>.Fail("không tìm thấy"));
+
+                var data = rs.Data.Select(x => new
+                {
+                    tutorId = x.TutorId,
+                    username = x.Username,
+                    email = x.Email,
+                    teachingSubjects = x.TeachingSubjects,
+                    teachingLevel = x.TeachingLevel,
+                    createDate = x.CreateDate,
+                    avatarUrl = x.AvatarUrl
+                });
+
+                return Ok(ApiResponse<object>.Ok(new { items = data, page = rs.PageNumber, size = rs.PageSize, total = rs.TotalCount }, "lấy danh sách thành công"));
+            }
         }
 
         // GET tpedu/v1/tutor/detail/:id

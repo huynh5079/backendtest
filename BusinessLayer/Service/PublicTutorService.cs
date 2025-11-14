@@ -32,6 +32,35 @@ namespace BusinessLayer.Service
             return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
         }
 
+        public async Task<PaginationResult<PublicTutorListItemDto>> SearchAndFilterTutorsAsync(TutorSearchFilterDto filter)
+        {
+            var rs = await _uow.TutorProfiles.SearchAndFilterApprovedAsync(
+                filter.Keyword,
+                filter.Subject,
+                filter.EducationLevel,
+                filter.Mode,
+                filter.Area,
+                filter.Gender,
+                filter.MinRating,
+                filter.MinPrice,
+                filter.MaxPrice,
+                filter.Page,
+                filter.PageSize);
+
+            var mapped = rs.Data.Select(tp => new PublicTutorListItemDto
+            {
+                TutorId = tp.UserId!,
+                Username = tp.User?.UserName,
+                Email = tp.User?.Email ?? "",
+                TeachingSubjects = tp.TeachingSubjects,
+                TeachingLevel = tp.TeachingLevel,
+                CreateDate = tp.User!.CreatedAt,
+                AvatarUrl = tp.User!.AvatarUrl
+            }).ToList();
+
+            return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
+        }
+
         public async Task<PublicTutorDetailDto?> GetApprovedTutorDetailAsync(string userId)
         {
             var tp = await _uow.TutorProfiles.GetApprovedByUserIdAsync(userId);

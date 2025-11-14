@@ -1,4 +1,5 @@
 ﻿using BusinessLayer.DTOs.Schedule.Class;
+using DataLayer.Entities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,6 +13,7 @@ namespace BusinessLayer.Service.Interface.IScheduleService
         // === Public (Student/Guest) ===
         Task<ClassDto?> GetClassByIdAsync(string classId);
         Task<IEnumerable<ClassDto>> GetAvailableClassesAsync(); // Lấy các lớp Pending/Active
+        Task<PaginationResult<ClassDto>> SearchAndFilterAvailableAsync(ClassSearchFilterDto filter);
 
         // === Tutor (Class management) ===
         Task<ClassDto> CreateRecurringClassScheduleAsync(string tutorId, CreateClassDto createDto);
