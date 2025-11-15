@@ -87,8 +87,10 @@ builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
 builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 builder.Services.AddScoped<IWalletService, WalletService>();
 builder.Services.AddScoped<IEscrowService, EscrowService>();
-builder.Services.AddScoped<INotificationService, NotificationService>();
-builder.Services.AddScoped<INotificationHubService, NotificationHubService>();
+            builder.Services.AddScoped<INotificationService, NotificationService>();
+            builder.Services.AddScoped<INotificationHubService, NotificationHubService>();
+            builder.Services.AddScoped<IChatHubService, TPEdu_API.Services.ChatHubService>();
+            builder.Services.AddScoped<IChatService, ChatService>();
 builder.Services.AddScoped<IMomoPaymentService, MomoPaymentService>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
@@ -125,9 +127,10 @@ builder.Services.AddScoped<IEscrowRepository, EscrowRepository>();
 builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IReportRepository, ReportRepository>();
-builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
-builder.Services.AddScoped<IPaymentLogRepository, PaymentLogRepository>();
-builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+            builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+            builder.Services.AddScoped<IPaymentLogRepository, PaymentLogRepository>();
+            builder.Services.AddScoped<IMessageRepository, MessageRepository>();
+            builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // Schedule Transactions
 builder.Services.AddScoped<IClassRequestRepository, ClassRequestRepository>();
@@ -228,5 +231,6 @@ app.MapControllers();
 
 // Map SignalR Hub
 app.MapHub<TPEdu_API.Hubs.NotificationHub>("/notificationhub");
+app.MapHub<TPEdu_API.Hubs.ChatHub>("/chathub");
 
 app.Run();
