@@ -31,6 +31,7 @@ namespace DataLayer.Repositories.Abstraction
         IClassAssignRepository ClassAssigns { get; }
         IPaymentRepository Payments { get; }
         IPaymentLogRepository PaymentLogs { get; }
+        IMessageRepository Messages { get; }
 
         Task<int> SaveChangesAsync();
         Task<IDbContextTransaction> BeginTransactionAsync();

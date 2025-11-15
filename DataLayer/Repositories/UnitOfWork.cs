@@ -35,6 +35,7 @@ namespace DataLayer.Repositories
         public IClassAssignRepository ClassAssigns { get; }
         public IPaymentRepository Payments { get; }
         public IPaymentLogRepository PaymentLogs { get; }
+        public IMessageRepository Messages { get; }
 
         public UnitOfWork(TpeduContext ctx,
                           IUserRepository users,
@@ -55,7 +56,8 @@ namespace DataLayer.Repositories
                           ILessonRepository lessons,
                           IClassAssignRepository classAssigns,
                           IPaymentRepository payments,
-                          IPaymentLogRepository paymentLogs)
+                          IPaymentLogRepository paymentLogs,
+                          IMessageRepository messages)
         {
             _ctx = ctx;
             Users = users;
@@ -77,6 +79,7 @@ namespace DataLayer.Repositories
             ClassAssigns = classAssigns;
             Payments = payments;
             PaymentLogs = paymentLogs;
+            Messages = messages;
         }
 
         public Task<int> SaveChangesAsync() => _ctx.SaveChangesAsync();
