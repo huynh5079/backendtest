@@ -899,6 +899,72 @@ namespace DataLayer.Migrations
                     b.ToTable("Report", (string)null);
                 });
 
+            modelBuilder.Entity("DataLayer.Entities.RescheduleRequest", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LessonId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("NewEndTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("NewStartTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("OldEndTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("OldStartTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("OriginalScheduleEntryId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("RequesterUserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("RespondedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ResponderUserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LessonId");
+
+                    b.HasIndex("OriginalScheduleEntryId");
+
+                    b.HasIndex("RequesterUserId");
+
+                    b.HasIndex("ResponderUserId");
+
+                    b.ToTable("RescheduleRequest", (string)null);
+                });
+
             modelBuilder.Entity("DataLayer.Entities.Role", b =>
                 {
                     b.Property<string>("Id")
@@ -1585,6 +1651,40 @@ namespace DataLayer.Migrations
                     b.Navigation("TargetMedia");
 
                     b.Navigation("TargetUser");
+                });
+
+            modelBuilder.Entity("DataLayer.Entities.RescheduleRequest", b =>
+                {
+                    b.HasOne("DataLayer.Entities.Lesson", "Lesson")
+                        .WithMany()
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DataLayer.Entities.ScheduleEntry", "OriginalScheduleEntry")
+                        .WithMany()
+                        .HasForeignKey("OriginalScheduleEntryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DataLayer.Entities.User", "RequesterUser")
+                        .WithMany()
+                        .HasForeignKey("RequesterUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DataLayer.Entities.User", "ResponderUser")
+                        .WithMany()
+                        .HasForeignKey("ResponderUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Lesson");
+
+                    b.Navigation("OriginalScheduleEntry");
+
+                    b.Navigation("RequesterUser");
+
+                    b.Navigation("ResponderUser");
                 });
 
             modelBuilder.Entity("DataLayer.Entities.ScheduleEntry", b =>

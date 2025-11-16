@@ -53,5 +53,29 @@ namespace DataLayer.Repositories.Schedule
                              && studentProfileIds.Contains(ca.StudentId) // Kiểm tra xem có bất kỳ ID con nào trong danh sách
                              && ca.ApprovalStatus == ApprovalStatus.Approved);
         }
+
+        public async Task<List<User>> GetParticipantsInClassAsync(string classId)
+        {
+            // Lấy tất cả Student User
+            var studentUsers = await _dbSet
+                .Where(ca => ca.ClassId == classId &&
+                             ca.ApprovalStatus == ApprovalStatus.Approved &&
+                             ca.Student != null &&
+                             ca.Student.User != null)
+                .Select(ca => ca.Student!.User!)
+                .ToListAsync();
+
+            // Lấy tất cả Parent User
+            var parentUsers = await _dbSet
+                .Where(ca => ca.ClassId == classId &&
+                             ca.ApprovalStatus == ApprovalStatus.Approved &&
+                             ca.Student != null)
+                .SelectMany(ca => ca.Student!.ParentProfiles.Select(pp => pp.User)) // Join qua Student -> ParentProfile -> User
+                .Where(user => user != null)
+                .ToListAsync();
+
+            // Gộp 2 danh sách và loại bỏ trùng lặp
+            return studentUsers.Concat(parentUsers).DistinctBy(u => u.Id).ToList();
+        }
     }
 }
