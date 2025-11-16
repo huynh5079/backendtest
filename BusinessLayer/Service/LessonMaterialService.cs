@@ -136,7 +136,7 @@ namespace BusinessLayer.Service
                 {
                     FileUrl = url,
                     FileName = string.IsNullOrWhiteSpace(title) ? "Link" : title!,
-                    MediaType = "link/url",
+                    MediaType = DetectLinkType(url),
                     FileSize = 0,
                     OwnerUserId = tutorUserId,
                     Context = UploadContext.Material,
@@ -170,6 +170,27 @@ namespace BusinessLayer.Service
             await _uow.Media.UpdateAsync(media);
             await _uow.SaveChangesAsync();
             return true;
+        }
+
+        /// <summary>
+        /// (Helper) Phân loại link (để UI biết cách hiển thị)
+        /// </summary>
+        private static string DetectLinkType(string url)
+        {
+            try
+            {
+                var uri = new Uri(url);
+                if (uri.Host.Contains("youtube.com") || uri.Host.Contains("youtu.be"))
+                    return "link/youtube";
+                if (uri.Host.Contains("drive.google.com"))
+                    return "link/googledrive";
+
+                return "link/url"; // Link chung
+            }
+            catch
+            {
+                return "link/url"; // Fallback nếu URL không hợp lệ (dù đã check)
+            }
         }
     }
 }

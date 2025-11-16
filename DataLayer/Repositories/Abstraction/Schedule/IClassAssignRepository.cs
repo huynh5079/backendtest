@@ -12,5 +12,6 @@ namespace DataLayer.Repositories.Abstraction.Schedule
     {
         Task<bool> IsApprovedAsync(string classId, string studentProfileId);
         Task<bool> IsAnyChildApprovedAsync(string classId, List<string> studentProfileIds);
+        Task<List<User>> GetParticipantsInClassAsync(string classId);
     }
 }

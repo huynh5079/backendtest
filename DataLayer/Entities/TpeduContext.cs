@@ -25,6 +25,7 @@ public partial class TpeduContext : DbContext
     public virtual DbSet<Notification> Notifications { get; set; }
     public virtual DbSet<ParentProfile> ParentProfiles { get; set; }
     public virtual DbSet<Report> Reports { get; set; }
+    public virtual DbSet<RescheduleRequest> RescheduleRequests { get; set; }
     public virtual DbSet<Role> Roles { get; set; }
     public virtual DbSet<ScheduleEntry> ScheduleEntries { get; set; }
     public virtual DbSet<StudentProfile> StudentProfiles { get; set; }
@@ -353,6 +354,39 @@ public partial class TpeduContext : DbContext
                   .WithMany()
                   .HasForeignKey(d => d.TargetMediaId)
                   .HasConstraintName("FK_Report_TargetMedia");
+        });
+
+        modelBuilder.Entity<RescheduleRequest>(entity =>
+        {
+            entity.ToTable("RescheduleRequest");
+
+            entity.HasIndex(e => e.LessonId);
+            entity.HasIndex(e => e.RequesterUserId);
+            entity.HasIndex(e => e.ResponderUserId);
+            entity.HasIndex(e => e.OriginalScheduleEntryId);
+
+            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(50);
+            entity.Property(e => e.Reason).HasMaxLength(500);
+
+            entity.HasOne(d => d.RequesterUser)
+                .WithMany()
+                .HasForeignKey(d => d.RequesterUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(d => d.ResponderUser)
+                .WithMany()
+                .HasForeignKey(d => d.ResponderUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(d => d.Lesson)
+                .WithMany() // Một Lesson có thể có nhiều yêu cầu đổi lịch
+                .HasForeignKey(d => d.LessonId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(d => d.OriginalScheduleEntry)
+                .WithMany() // Một ScheduleEntry có thể bị yêu cầu đổi nhiều lần
+                .HasForeignKey(d => d.OriginalScheduleEntryId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Role>(entity =>

@@ -35,6 +35,7 @@ namespace DataLayer.Repositories
         public IClassAssignRepository ClassAssigns { get; }
         public IPaymentRepository Payments { get; }
         public IPaymentLogRepository PaymentLogs { get; }
+        public IRescheduleRequestRepository RescheduleRequests { get; }
         public IMessageRepository Messages { get; }
 
         public UnitOfWork(TpeduContext ctx,
@@ -57,6 +58,7 @@ namespace DataLayer.Repositories
                           IClassAssignRepository classAssigns,
                           IPaymentRepository payments,
                           IPaymentLogRepository paymentLogs,
+                          IRescheduleRequestRepository rescheduleRequests,
                           IMessageRepository messages)
         {
             _ctx = ctx;
@@ -79,6 +81,7 @@ namespace DataLayer.Repositories
             ClassAssigns = classAssigns;
             Payments = payments;
             PaymentLogs = paymentLogs;
+            RescheduleRequests = rescheduleRequests;
             Messages = messages;
         }
 
@@ -89,5 +92,4 @@ namespace DataLayer.Repositories
 
         public void Dispose() => _ctx.Dispose();
     }
-
 }
