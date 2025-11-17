@@ -433,6 +433,9 @@ namespace DataLayer.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("ClassId")
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("Comment")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -466,10 +469,17 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__Feedback__6A4BEDD6F1A4F2BB");
 
+                    b.HasIndex("FromUserId", "ToUserId", "ClassId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_Feedback_From_To_Class")
+                        .HasFilter("[FromUserId] IS NOT NULL AND [ToUserId] IS NOT NULL AND [ClassId] IS NOT NULL");
+
                     b.HasIndex("FromUserId", "ToUserId", "LessonId")
                         .IsUnique()
                         .HasDatabaseName("UQ_Feedback_From_To_Lesson")
                         .HasFilter("[FromUserId] IS NOT NULL AND [ToUserId] IS NOT NULL AND [LessonId] IS NOT NULL");
+
+                    b.HasIndex(new[] { "ClassId" }, "IX_Feedback_ClassId");
 
                     b.HasIndex(new[] { "FromUserId" }, "IX_Feedback_FromUserId");
 
@@ -1502,6 +1512,11 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.Feedback", b =>
                 {
+                    b.HasOne("DataLayer.Entities.Class", "Class")
+                        .WithMany("Feedbacks")
+                        .HasForeignKey("ClassId")
+                        .HasConstraintName("FK__Feedback__Class__261B255A");
+
                     b.HasOne("DataLayer.Entities.User", "FromUser")
                         .WithMany("FeedbackFromUsers")
                         .HasForeignKey("FromUserId")
@@ -1516,6 +1531,8 @@ namespace DataLayer.Migrations
                         .WithMany("FeedbackToUsers")
                         .HasForeignKey("ToUserId")
                         .HasConstraintName("FK__Feedback__ToUser__14270015");
+
+                    b.Navigation("Class");
 
                     b.Navigation("FromUser");
 
@@ -1794,6 +1811,8 @@ namespace DataLayer.Migrations
                     b.Navigation("ClassAssigns");
 
                     b.Navigation("ClassSchedules");
+
+                    b.Navigation("Feedbacks");
 
                     b.Navigation("LearningMaterials");
 
