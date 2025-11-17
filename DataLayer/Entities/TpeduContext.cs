@@ -182,12 +182,17 @@ public partial class TpeduContext : DbContext
             entity.HasKey(e => e.Id).HasName("PK__Feedback__6A4BEDD6F1A4F2BB");
             entity.ToTable("Feedback");
 
+            entity.HasIndex(e => new { e.FromUserId, e.ToUserId, e.ClassId })
+                  .IsUnique()
+                  .HasDatabaseName("UQ_Feedback_From_To_Class");
+
             entity.HasIndex(e => new { e.FromUserId, e.ToUserId, e.LessonId })
                   .IsUnique()
                   .HasDatabaseName("UQ_Feedback_From_To_Lesson");
 
             entity.HasIndex(e => e.FromUserId, "IX_Feedback_FromUserId");
             entity.HasIndex(e => e.LessonId, "IX_Feedback_LessonId");
+            entity.HasIndex(e => e.ClassId, "IX_Feedback_ClassId");
             entity.HasIndex(e => e.ToUserId, "IX_Feedback_ToUserId");
 
             entity.Property(e => e.IsPublicOnTutorProfile).HasDefaultValue(false);
@@ -200,6 +205,10 @@ public partial class TpeduContext : DbContext
             entity.HasOne(d => d.Lesson).WithMany(p => p.Feedbacks)
                 .HasForeignKey(d => d.LessonId)
                 .HasConstraintName("FK__Feedback__Lesson__151B244E");
+
+            entity.HasOne(d => d.Class).WithMany(p => p.Feedbacks)
+                  .HasForeignKey(d => d.ClassId)
+                  .HasConstraintName("FK__Feedback__Class__261B255A");
 
             entity.HasOne(d => d.ToUser).WithMany(p => p.FeedbackToUsers)
                 .HasForeignKey(d => d.ToUserId)
