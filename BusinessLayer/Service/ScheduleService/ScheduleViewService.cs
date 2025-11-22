@@ -136,20 +136,30 @@ namespace BusinessLayer.Service.ScheduleService
                     .Include(se => se.Lesson)
                         .ThenInclude(l => l.Class)
                             .ThenInclude(c => c.ClassAssigns)
+                    .Include(se => se.Lesson)
+                        .ThenInclude(l => l.Attendances)
                     .OrderBy(se => se.StartTime)
             );
 
             // map to DTO
-            return scheduleEntries.Select(se => new ScheduleEntryDto
+            return scheduleEntries.Select(se =>
             {
-                Id = se.Id,
-                TutorId = se.TutorId,
-                StartTime = se.StartTime,
-                EndTime = se.EndTime,
-                EntryType = se.EntryType,
-                LessonId = se.LessonId,
-                ClassId = se.Lesson?.ClassId, // take from Lesson
-                Title = se.Lesson?.Title      // take from Lesson
+                // Find attendance record for this student in the lesson
+                var myAttendance = se.Lesson?.Attendances?
+                    .FirstOrDefault(a => a.StudentId == studentProfileId);
+                return new ScheduleEntryDto
+                {
+                    Id = se.Id,
+                    TutorId = se.TutorId,
+                    StartTime = se.StartTime,
+                    EndTime = se.EndTime,
+                    EntryType = se.EntryType,
+                    LessonId = se.LessonId,
+                    ClassId = se.Lesson?.ClassId,   // take from Lesson
+                    Title = se.Lesson?.Title,   // take from Lesson
+                    // Map attendance status if exists
+                    AttendanceStatus = myAttendance?.Status.ToString()
+                };
             });
         }
     }
