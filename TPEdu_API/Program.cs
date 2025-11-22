@@ -197,7 +197,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 var path = context.HttpContext.Request.Path;
 
                 // Chỉ lấy token từ SignalR hub endpoint
-                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/notificationhub"))
+                if (!string.IsNullOrEmpty(accessToken) && 
+                    (path.StartsWithSegments("/tpedu/v1/notificationhub") || 
+                     path.StartsWithSegments("/tpedu/v1/chathub")))
                 {
                     context.Token = accessToken;
                 }
@@ -232,7 +234,7 @@ app.UseAuthorization();
 app.MapControllers();
 
 // Map SignalR Hub
-app.MapHub<TPEdu_API.Hubs.NotificationHub>("/notificationhub");
-app.MapHub<TPEdu_API.Hubs.ChatHub>("/chathub");
+app.MapHub<TPEdu_API.Hubs.NotificationHub>("/tpedu/v1/notificationhub");
+app.MapHub<TPEdu_API.Hubs.ChatHub>("/tpedu/v1/chathub");
 
 app.Run();
