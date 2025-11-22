@@ -31,7 +31,7 @@ namespace TPEdu_API.Controllers
         /// [Student] Tạo một request (direct hoặc marketplace).
         /// </summary>
         [HttpPost]
-        [Authorize(Roles = "Student")]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> CreateClassRequest([FromBody] CreateClassRequestDto dto)
         {
             var userId = User.RequireUserId();
@@ -51,7 +51,7 @@ namespace TPEdu_API.Controllers
         /// [Student] Cập nhật thông tin request (khi còn Pending).
         /// </summary>
         [HttpPut("{id}")]
-        [Authorize(Roles = "Student")]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> UpdateClassRequest(string id, [FromBody] UpdateClassRequestDto dto)
         {
             var userId = User.RequireUserId();
@@ -67,7 +67,7 @@ namespace TPEdu_API.Controllers
         /// [Student] Cập nhật lịch (schedules) cho một request (khi còn Pending).
         /// </summary>
         [HttpPut("{id}/schedules")]
-        [Authorize(Roles = "Student")]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> UpdateClassRequestSchedules(string id, [FromBody] List<ClassRequestScheduleDto> scheduleDtos)
         {
 
@@ -84,7 +84,7 @@ namespace TPEdu_API.Controllers
         /// [Student] Hủy một request (khi còn Pending).
         /// </summary>
         [HttpPatch("{id}/cancel")]
-        [Authorize(Roles = "Student")]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> CancelClassRequest(string id)
         {
 
@@ -101,7 +101,7 @@ namespace TPEdu_API.Controllers
         /// [Student] Lấy các request CỦA TÔI.
         /// </summary>
         [HttpGet("my-requests")]
-        [Authorize(Roles = "Student")]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> GetMyClassRequests()
         {
             var userId = User.GetUserId();
