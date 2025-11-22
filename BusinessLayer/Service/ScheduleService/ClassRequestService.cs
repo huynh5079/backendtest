@@ -429,10 +429,11 @@ public class ClassRequestService : IClassRequestService
             ExpiryDate = classRequest.ExpiryDate,
             CreatedAt = classRequest.CreatedAt,
             StudentName = classRequest.Student?.User?.UserName,
+            TutorId = classRequest.TutorId,
             TutorName = classRequest.Tutor?.User?.UserName,
             Subject = classRequest.Subject,
             EducationLevel = classRequest.EducationLevel,
-            // Map list (Entity -> DTO)
+            // Map list (Entity to DTO)
             Schedules = classRequest.ClassRequestSchedules.Select(s => new ClassRequestScheduleDto
             {
                 DayOfWeek = s.DayOfWeek ?? 0, // byte? to byte
