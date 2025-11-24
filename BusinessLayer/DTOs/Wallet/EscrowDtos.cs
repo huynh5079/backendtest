@@ -6,8 +6,9 @@ namespace BusinessLayer.DTOs.Wallet
     {
         public string ClassId { get; set; } = default!;
         public decimal GrossAmount { get; set; }
-        public decimal CommissionRate { get; set; } // 0..1 or percent (10 => 10%) tuỳ quy ước
+        public decimal? CommissionRate { get; set; } // Optional: nếu null sẽ tự động tính từ class
         public string? PayerStudentUserId { get; set; } // nếu parent trả thay
+        public int? NumberOfLessons { get; set; } // Số buổi học: 1 = PerLesson (15%), >1 = FullCourse (10%)
     }
 
     public class ReleaseEscrowRequest

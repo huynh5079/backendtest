@@ -37,6 +37,7 @@ public partial class TpeduContext : DbContext
     public virtual DbSet<Escrow> Escrows { get; set; }
     public virtual DbSet<Payment> Payments { get; set; }
     public virtual DbSet<PaymentLog> PaymentLogs { get; set; }
+    public virtual DbSet<Commission> Commissions { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -657,6 +658,19 @@ public partial class TpeduContext : DbContext
             entity.HasOne(d => d.User).WithMany(p => p.Wallets)
                 .HasForeignKey(d => d.UserId)
                 .HasConstraintName("FK_Wallet_User");
+        });
+
+        modelBuilder.Entity<Commission>(entity =>
+        {
+            entity.ToTable("Commission");
+
+            entity.Property(e => e.OneToOneOnline).HasColumnType("decimal(5,4)");
+            entity.Property(e => e.OneToOneOffline).HasColumnType("decimal(5,4)");
+            entity.Property(e => e.GroupClassOnline).HasColumnType("decimal(5,4)");
+            entity.Property(e => e.GroupClassOffline).HasColumnType("decimal(5,4)");
+            entity.Property(e => e.PerLesson).HasColumnType("decimal(5,4)");
+            entity.Property(e => e.FullCourse).HasColumnType("decimal(5,4)");
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
         });
         
 

@@ -33,6 +33,7 @@ namespace DataLayer.Repositories.Abstraction
         IPaymentLogRepository PaymentLogs { get; }
         IRescheduleRequestRepository RescheduleRequests { get; }
         IMessageRepository Messages { get; }
+        ICommissionRepository Commissions { get; }
 
         Task<int> SaveChangesAsync();
         Task<IDbContextTransaction> BeginTransactionAsync();

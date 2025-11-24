@@ -371,6 +371,48 @@ namespace DataLayer.Migrations
                     b.ToTable("ClassSchedule", (string)null);
                 });
 
+            modelBuilder.Entity("DataLayer.Entities.Commission", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("FullCourse")
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<decimal>("GroupClassOffline")
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<decimal>("GroupClassOnline")
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<decimal>("OneToOneOffline")
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<decimal>("OneToOneOnline")
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<decimal>("PerLesson")
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Commission", (string)null);
+                });
+
             modelBuilder.Entity("DataLayer.Entities.Escrow", b =>
                 {
                     b.Property<string>("Id")

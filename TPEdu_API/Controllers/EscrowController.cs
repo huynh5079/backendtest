@@ -43,6 +43,28 @@ namespace TPEdu_API.Controllers
             if (res.Status == "Fail") return BadRequest(res);
             return Ok(res);
         }
+
+        /// <summary>
+        /// Tính toán commission trước khi thanh toán
+        /// Commission được tính dựa trên loại lớp học (1-1/nhóm, Online/Offline) hoặc số buổi học (PerLesson/FullCourse)
+        /// - numberOfLessons = 1 → PerLesson (15%)
+        /// - numberOfLessons > 1 → FullCourse (10%)
+        /// - numberOfLessons = null → dựa trên StudentLimit và Mode
+        /// </summary>
+        [HttpGet("calculate-commission")]
+        [Authorize(Roles = "Student,Parent,Admin")]
+        public async Task<IActionResult> CalculateCommission([FromQuery] string classId, [FromQuery] decimal grossAmount, [FromQuery] int? numberOfLessons = null)
+        {
+            try
+            {
+                var result = await _svc.CalculateCommissionAsync(classId, grossAmount, numberOfLessons);
+                return Ok(result);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+        }
     }
 }
 

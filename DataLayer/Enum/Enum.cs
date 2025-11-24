@@ -210,4 +210,15 @@ namespace DataLayer.Enum
         Rejected,
         Cancelled // (Tùy chọn: nếu Tutor muốn hủy yêu cầu)
     }
+
+    // Commission Type
+    public enum CommissionType
+    {
+        OneToOneOnline = 1,      // 1-1 Online: 12%
+        OneToOneOffline = 2,     // 1-1 Offline: 15%
+        GroupClassOnline = 3,    // Nhiều học sinh Online: 10%
+        GroupClassOffline = 4,   // Nhiều học sinh Offline: 12%
+        PerLesson = 5,           // Thanh toán theo buổi: 15%
+        FullCourse = 6           // Thanh toán toàn khóa: 10%
+    }
 }
