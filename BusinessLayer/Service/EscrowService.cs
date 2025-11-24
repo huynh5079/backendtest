@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using BusinessLayer.DTOs.Wallet;
@@ -16,12 +17,18 @@ namespace BusinessLayer.Service
         private readonly IUnitOfWork _uow;
         private readonly SystemWalletOptions _systemWalletOptions;
         private readonly INotificationService _notificationService;
+        private readonly ICommissionService _commissionService;
         
-        public EscrowService(IUnitOfWork uow, IOptions<SystemWalletOptions> systemWalletOptions, INotificationService notificationService)
+        public EscrowService(
+            IUnitOfWork uow, 
+            IOptions<SystemWalletOptions> systemWalletOptions, 
+            INotificationService notificationService,
+            ICommissionService commissionService)
         {
             _uow = uow;
             _systemWalletOptions = systemWalletOptions.Value;
             _notificationService = notificationService;
+            _commissionService = commissionService;
         }
 
         private async Task<Wallet> GetOrCreateWalletAsync(string userId, CancellationToken ct)
@@ -41,13 +48,25 @@ namespace BusinessLayer.Service
 
             using var tx = await _uow.BeginTransactionAsync();
 
-            // 1) Xác định TutorUserId từ ClassId trước khi động vào ví/tiền
+            // 1) Lấy Class entity để tính commission
+            var classEntity = await _uow.Classes.GetByIdAsync(req.ClassId);
+            if (classEntity == null)
+            {
+                return new OperationResult { Status = "Fail", Message = "Không tìm thấy lớp học." };
+            }
+
+            // 2) Xác định TutorUserId từ ClassId trước khi động vào ví/tiền
             var resolvedTutorUserId = await ResolveTutorUserIdFromClassIdAsync(req.ClassId, ct);
             if (string.IsNullOrWhiteSpace(resolvedTutorUserId))
             {
                 // Trường hợp phổ biến: client đã truyền ClassAssign.Id thay vì Class.Id
                 return new OperationResult { Status = "Fail", Message = "Không thể xác định gia sư từ ClassId. Vui lòng kiểm tra ID lớp (phải là Class.Id, không phải ClassAssign.Id)." };
             }
+
+            // 3) Tính commission rate tự động nếu chưa có
+            // Commission được tính dựa trên loại lớp học (StudentLimit và Mode) hoặc số buổi học (PerLesson/FullCourse)
+            decimal commissionRate = req.CommissionRate ?? 
+                await _commissionService.CalculateCommissionRateAsync(classEntity, req.NumberOfLessons, ct);
 
             var payerUserId = string.IsNullOrWhiteSpace(req.PayerStudentUserId) ? actorUserId : req.PayerStudentUserId;
             // Lấy ví payer và ví admin (system) – đảm bảo tồn tại
@@ -88,7 +107,7 @@ namespace BusinessLayer.Service
                 PayerUserId = payerUserId,
                 TutorUserId = resolvedTutorUserId, // Điền ngay lúc thanh toán
                 GrossAmount = req.GrossAmount,
-                CommissionRate = req.CommissionRate,
+                CommissionRate = commissionRate, // Sử dụng commission rate đã tính
                 Status = EscrowStatus.Held
             };
             await _uow.Escrows.AddAsync(esc, ct);
@@ -271,6 +290,31 @@ namespace BusinessLayer.Service
             
             await tx.CommitAsync();
             return new OperationResult { Status = "Ok" };
+        }
+
+        public async Task<CommissionCalculationDto> CalculateCommissionAsync(string classId, decimal grossAmount, int? numberOfLessons = null, CancellationToken ct = default)
+        {
+            var classEntity = await _uow.Classes.GetByIdAsync(classId);
+            if (classEntity == null)
+            {
+                throw new KeyNotFoundException($"Không tìm thấy lớp học với ID '{classId}'.");
+            }
+
+            var commissionType = _commissionService.DetermineCommissionType(classEntity, numberOfLessons);
+            var commissionRate = await _commissionService.GetCommissionRateAsync(commissionType, ct);
+            var commissionAmount = Math.Round(grossAmount * commissionRate, 2, MidpointRounding.AwayFromZero);
+            var netAmount = grossAmount - commissionAmount;
+
+            return new CommissionCalculationDto
+            {
+                ClassId = classId,
+                ClassTitle = classEntity.Title ?? string.Empty,
+                CommissionType = commissionType,
+                CommissionRate = commissionRate,
+                GrossAmount = grossAmount,
+                CommissionAmount = commissionAmount,
+                NetAmount = netAmount
+            };
         }
     }
 }
