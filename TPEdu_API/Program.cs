@@ -162,20 +162,27 @@ builder.Services.Configure<CommissionOptions>(builder.Configuration.GetSection("
 builder.Services.AddHttpClient();
 
 // Redis (Azure Cache for Redis)
-// 2. Cấu hình Redis
-// Code sẽ tự tìm biến "ConnectionStrings:Redis"
-var redisConnection = builder.Configuration.GetConnectionString("Redis");
+var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
 
-// Kiểm tra nếu không có chuỗi kết nối (để tránh lỗi crash khi deploy thiếu config)
-if (!string.IsNullOrEmpty(redisConnection))
+if (string.IsNullOrEmpty(redisConnectionString))
 {
-    builder.Services.AddStackExchangeRedisCache(options =>
-    {
-        options.Configuration = redisConnection;
-        // Lấy InstanceName từ config hoặc để mặc định
-        options.InstanceName = builder.Configuration["Redis:InstanceName"] ?? "tpedu:";
-    });
+    throw new InvalidOperationException("Không tìm thấy chuỗi kết nối Redis 'ConnectionStrings:Redis'.");
 }
+
+// 2. Đăng ký IConnectionMultiplexer (Dành cho OtpService và các service dùng Redis trực tiếp)
+builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
+{
+    var configuration = ConfigurationOptions.Parse(redisConnectionString, true);
+    configuration.AbortOnConnectFail = false; // Quan trọng cho Azure để tránh lỗi timeout lúc khởi động
+    return ConnectionMultiplexer.Connect(configuration);
+});
+
+// 3. (Tùy chọn) Đăng ký IDistributedCache nếu bạn muốn dùng cache của .NET
+builder.Services.AddStackExchangeRedisCache(options =>
+{
+    options.Configuration = redisConnectionString;
+    options.InstanceName = "tpedu:";
+});
 
 // JWT
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "";
