@@ -470,6 +470,43 @@ namespace DataLayer.Migrations
                     b.ToTable("Escrow", (string)null);
                 });
 
+            modelBuilder.Entity("DataLayer.Entities.FavoriteTutor", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TutorProfileId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "TutorProfileId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_FavoriteTutor_User_Tutor");
+
+                    b.HasIndex(new[] { "TutorProfileId" }, "IX_FavoriteTutor_TutorProfileId");
+
+                    b.HasIndex(new[] { "UserId" }, "IX_FavoriteTutor_UserId");
+
+                    b.ToTable("FavoriteTutor", (string)null);
+                });
+
             modelBuilder.Entity("DataLayer.Entities.Feedback", b =>
                 {
                     b.Property<string>("Id")
@@ -1550,6 +1587,27 @@ namespace DataLayer.Migrations
                     b.Navigation("PayerUser");
 
                     b.Navigation("TutorUser");
+                });
+
+            modelBuilder.Entity("DataLayer.Entities.FavoriteTutor", b =>
+                {
+                    b.HasOne("DataLayer.Entities.TutorProfile", "TutorProfile")
+                        .WithMany()
+                        .HasForeignKey("TutorProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_FavoriteTutor_TutorProfile");
+
+                    b.HasOne("DataLayer.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_FavoriteTutor_User");
+
+                    b.Navigation("TutorProfile");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("DataLayer.Entities.Feedback", b =>
