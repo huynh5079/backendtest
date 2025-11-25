@@ -91,4 +91,3 @@ deploy_azure:
   
   only:
     - develop
-    - /^64-feat-.*$/
