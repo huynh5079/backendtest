@@ -51,8 +51,9 @@ builder.Services.AddCors(options =>
 });
 
 // DbContext
+var sqlConnection = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<TpeduContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(sqlConnection));
 
 /* // Optional: SQL retry pattern
 builder.Services.AddDbContext<TpeduContext>(options =>
@@ -161,14 +162,20 @@ builder.Services.Configure<CommissionOptions>(builder.Configuration.GetSection("
 builder.Services.AddHttpClient();
 
 // Redis (Azure Cache for Redis)
-builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
-{
-    var redisConfig = builder.Configuration.GetSection("Redis")["Configuration"];
-    if (string.IsNullOrWhiteSpace(redisConfig))
-        throw new InvalidOperationException("Redis configuration string is missing");
+// 2. Cấu hình Redis
+// Code sẽ tự tìm biến "ConnectionStrings:Redis"
+var redisConnection = builder.Configuration.GetConnectionString("Redis");
 
-    return ConnectionMultiplexer.Connect(redisConfig);
-});
+// Kiểm tra nếu không có chuỗi kết nối (để tránh lỗi crash khi deploy thiếu config)
+if (!string.IsNullOrEmpty(redisConnection))
+{
+    builder.Services.AddStackExchangeRedisCache(options =>
+    {
+        options.Configuration = redisConnection;
+        // Lấy InstanceName từ config hoặc để mặc định
+        options.InstanceName = builder.Configuration["Redis:InstanceName"] ?? "tpedu:";
+    });
+}
 
 // JWT
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "";
