@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace BusinessLayer.DTOs.Reports
+namespace BusinessLayer.Reports
 {
     public class ReportCreateRequest
     {

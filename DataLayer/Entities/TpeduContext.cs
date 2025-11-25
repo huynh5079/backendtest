@@ -38,6 +38,7 @@ public partial class TpeduContext : DbContext
     public virtual DbSet<Payment> Payments { get; set; }
     public virtual DbSet<PaymentLog> PaymentLogs { get; set; }
     public virtual DbSet<Commission> Commissions { get; set; }
+    public virtual DbSet<FavoriteTutor> FavoriteTutors { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -671,6 +672,36 @@ public partial class TpeduContext : DbContext
             entity.Property(e => e.PerLesson).HasColumnType("decimal(5,4)");
             entity.Property(e => e.FullCourse).HasColumnType("decimal(5,4)");
             entity.Property(e => e.IsActive).HasDefaultValue(true);
+        });
+
+        modelBuilder.Entity<FavoriteTutor>(entity =>
+        {
+            entity.ToTable("FavoriteTutor");
+
+            // Unique constraint: một user chỉ có thể favorite một tutor profile một lần
+            entity.HasIndex(e => new { e.UserId, e.TutorProfileId })
+                .IsUnique()
+                .HasDatabaseName("UQ_FavoriteTutor_User_Tutor");
+
+            entity.HasIndex(e => e.UserId, "IX_FavoriteTutor_UserId");
+            entity.HasIndex(e => e.TutorProfileId, "IX_FavoriteTutor_TutorProfileId");
+
+            entity.Property(e => e.UserId).HasMaxLength(450).IsRequired();
+            entity.Property(e => e.TutorProfileId).HasMaxLength(450).IsRequired();
+
+            // Foreign key: User
+            entity.HasOne(d => d.User)
+                .WithMany()
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_FavoriteTutor_User");
+
+            // Foreign key: TutorProfile
+            entity.HasOne(d => d.TutorProfile)
+                .WithMany()
+                .HasForeignKey(d => d.TutorProfileId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_FavoriteTutor_TutorProfile");
         });
         
 

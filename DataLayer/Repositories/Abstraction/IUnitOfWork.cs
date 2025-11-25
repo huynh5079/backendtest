@@ -34,6 +34,7 @@ namespace DataLayer.Repositories.Abstraction
         IRescheduleRequestRepository RescheduleRequests { get; }
         IMessageRepository Messages { get; }
         ICommissionRepository Commissions { get; }
+        IFavoriteTutorRepository FavoriteTutors { get; }
 
         Task<int> SaveChangesAsync();
         Task<IDbContextTransaction> BeginTransactionAsync();
