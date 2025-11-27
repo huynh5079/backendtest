@@ -38,6 +38,8 @@ public partial class TpeduContext : DbContext
     public virtual DbSet<Payment> Payments { get; set; }
     public virtual DbSet<PaymentLog> PaymentLogs { get; set; }
     public virtual DbSet<Commission> Commissions { get; set; }
+    public virtual DbSet<Conversation> Conversations { get; set; }
+    public virtual DbSet<ConversationParticipant> ConversationParticipants { get; set; }
     public virtual DbSet<FavoriteTutor> FavoriteTutors { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -284,18 +286,36 @@ public partial class TpeduContext : DbContext
 
             entity.HasIndex(e => e.ReceiverId, "IX_Message_ReceiverId");
             entity.HasIndex(e => e.SenderId, "IX_Message_SenderId");
+            entity.HasIndex(e => e.ConversationId, "IX_Message_ConversationId");
 
-            entity.Property(e => e.Content).HasMaxLength(1000);
+            entity.Property(e => e.Content).HasMaxLength(2000);
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
+            entity.Property(e => e.DeletedAt).HasColumnType("datetime");
             entity.Property(e => e.Status).HasMaxLength(255);
+            entity.Property(e => e.MessageType).HasConversion<string>().HasMaxLength(50).HasDefaultValue(MessageType.Text);
+            entity.Property(e => e.FileUrl).HasMaxLength(1024);
+            entity.Property(e => e.FileName).HasMaxLength(500);
+            entity.Property(e => e.MediaType).HasMaxLength(255);
+            entity.Property(e => e.FileSize).HasColumnType("bigint");
+            entity.Property(e => e.IsEdited).HasDefaultValue(false);
+            entity.Property(e => e.ConversationId).HasMaxLength(450);
 
             entity.HasOne(d => d.Receiver).WithMany(p => p.MessageReceivers)
                 .HasForeignKey(d => d.ReceiverId)
+                .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK__Message__Receive__19DFD96B");
 
             entity.HasOne(d => d.Sender).WithMany(p => p.MessageSenders)
                 .HasForeignKey(d => d.SenderId)
+                .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK__Message__SenderI__18EBB532");
+
+            entity.HasOne(d => d.Conversation)
+                .WithMany(p => p.Messages)
+                .HasForeignKey(d => d.ConversationId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_Message_Conversation");
         });
 
         modelBuilder.Entity<Notification>(entity =>
@@ -672,6 +692,63 @@ public partial class TpeduContext : DbContext
             entity.Property(e => e.PerLesson).HasColumnType("decimal(5,4)");
             entity.Property(e => e.FullCourse).HasColumnType("decimal(5,4)");
             entity.Property(e => e.IsActive).HasDefaultValue(true);
+        });
+
+        modelBuilder.Entity<Conversation>(entity =>
+        {
+            entity.ToTable("Conversation");
+
+            entity.HasIndex(e => e.ClassId, "IX_Conversation_ClassId");
+            entity.HasIndex(e => e.ClassRequestId, "IX_Conversation_ClassRequestId");
+            entity.HasIndex(e => e.Type, "IX_Conversation_Type");
+
+            entity.Property(e => e.Title).HasMaxLength(500).IsRequired();
+            entity.Property(e => e.Type).HasConversion<string>().HasMaxLength(50);
+            entity.Property(e => e.ClassId).HasMaxLength(450);
+            entity.Property(e => e.ClassRequestId).HasMaxLength(450);
+            entity.Property(e => e.LastMessageAt).HasDefaultValueSql("(getdate())");
+
+            entity.HasOne(d => d.Class)
+                .WithMany()
+                .HasForeignKey(d => d.ClassId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_Conversation_Class");
+
+            entity.HasOne(d => d.ClassRequest)
+                .WithMany()
+                .HasForeignKey(d => d.ClassRequestId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_Conversation_ClassRequest");
+        });
+
+        modelBuilder.Entity<ConversationParticipant>(entity =>
+        {
+            entity.ToTable("ConversationParticipant");
+
+            entity.HasIndex(e => new { e.ConversationId, e.UserId })
+                .IsUnique()
+                .HasDatabaseName("UQ_ConversationParticipant_Conversation_User");
+
+            entity.HasIndex(e => e.ConversationId, "IX_ConversationParticipant_ConversationId");
+            entity.HasIndex(e => e.UserId, "IX_ConversationParticipant_UserId");
+
+            entity.Property(e => e.ConversationId).HasMaxLength(450).IsRequired();
+            entity.Property(e => e.UserId).HasMaxLength(450).IsRequired();
+            entity.Property(e => e.Role).HasMaxLength(50).HasDefaultValue("Member");
+            entity.Property(e => e.JoinedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.UnreadCount).HasDefaultValue(0);
+
+            entity.HasOne(d => d.Conversation)
+                .WithMany(p => p.Participants)
+                .HasForeignKey(d => d.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_ConversationParticipant_Conversation");
+
+            entity.HasOne(d => d.User)
+                .WithMany()
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_ConversationParticipant_User");
         });
 
         modelBuilder.Entity<FavoriteTutor>(entity =>

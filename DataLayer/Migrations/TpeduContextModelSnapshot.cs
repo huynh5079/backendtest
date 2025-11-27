@@ -413,6 +413,108 @@ namespace DataLayer.Migrations
                     b.ToTable("Commission", (string)null);
                 });
 
+            modelBuilder.Entity("DataLayer.Entities.Conversation", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ClassId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ClassRequestId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("LastMessageAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("(getdate())");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "ClassId" }, "IX_Conversation_ClassId");
+
+                    b.HasIndex(new[] { "ClassRequestId" }, "IX_Conversation_ClassRequestId");
+
+                    b.HasIndex(new[] { "Type" }, "IX_Conversation_Type");
+
+                    b.ToTable("Conversation", (string)null);
+                });
+
+            modelBuilder.Entity("DataLayer.Entities.ConversationParticipant", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ConversationId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("JoinedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("(getdate())");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasDefaultValue("Member");
+
+                    b.Property<int>("UnreadCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_ConversationParticipant_Conversation_User");
+
+                    b.HasIndex(new[] { "ConversationId" }, "IX_ConversationParticipant_ConversationId");
+
+                    b.HasIndex(new[] { "UserId" }, "IX_ConversationParticipant_UserId");
+
+                    b.ToTable("ConversationParticipant", (string)null);
+                });
+
             modelBuilder.Entity("DataLayer.Entities.Escrow", b =>
                 {
                     b.Property<string>("Id")
@@ -708,14 +810,45 @@ namespace DataLayer.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("Content")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
-                    b.Property<DateTime?>("CreatedAt")
+                    b.Property<string>("ConversationId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime");
 
                     b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("datetime2");
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<long?>("FileSize")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FileUrl")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<bool>("IsEdited")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("MediaType")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("MessageType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasDefaultValue("Text");
 
                     b.Property<string>("ReceiverId")
                         .HasColumnType("nvarchar(450)");
@@ -728,10 +861,12 @@ namespace DataLayer.Migrations
                         .HasColumnType("nvarchar(255)");
 
                     b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
+                        .HasColumnType("datetime");
 
                     b.HasKey("Id")
                         .HasName("PK__Message__C87C0C9C8E34634D");
+
+                    b.HasIndex(new[] { "ConversationId" }, "IX_Message_ConversationId");
 
                     b.HasIndex(new[] { "ReceiverId" }, "IX_Message_ReceiverId");
 
@@ -1561,6 +1696,46 @@ namespace DataLayer.Migrations
                     b.Navigation("Class");
                 });
 
+            modelBuilder.Entity("DataLayer.Entities.Conversation", b =>
+                {
+                    b.HasOne("DataLayer.Entities.Class", "Class")
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Conversation_Class");
+
+                    b.HasOne("DataLayer.Entities.ClassRequest", "ClassRequest")
+                        .WithMany()
+                        .HasForeignKey("ClassRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Conversation_ClassRequest");
+
+                    b.Navigation("Class");
+
+                    b.Navigation("ClassRequest");
+                });
+
+            modelBuilder.Entity("DataLayer.Entities.ConversationParticipant", b =>
+                {
+                    b.HasOne("DataLayer.Entities.Conversation", "Conversation")
+                        .WithMany("Participants")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_ConversationParticipant_Conversation");
+
+                    b.HasOne("DataLayer.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ConversationParticipant_User");
+
+                    b.Navigation("Conversation");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("DataLayer.Entities.Escrow", b =>
                 {
                     b.HasOne("DataLayer.Entities.Class", "Class")
@@ -1686,15 +1861,25 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.Message", b =>
                 {
+                    b.HasOne("DataLayer.Entities.Conversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Message_Conversation");
+
                     b.HasOne("DataLayer.Entities.User", "Receiver")
                         .WithMany("MessageReceivers")
                         .HasForeignKey("ReceiverId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK__Message__Receive__19DFD96B");
 
                     b.HasOne("DataLayer.Entities.User", "Sender")
                         .WithMany("MessageSenders")
                         .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK__Message__SenderI__18EBB532");
+
+                    b.Navigation("Conversation");
 
                     b.Navigation("Receiver");
 
@@ -1924,6 +2109,13 @@ namespace DataLayer.Migrations
                     b.Navigation("ClassRequestSchedules");
 
                     b.Navigation("TutorApplications");
+                });
+
+            modelBuilder.Entity("DataLayer.Entities.Conversation", b =>
+                {
+                    b.Navigation("Messages");
+
+                    b.Navigation("Participants");
                 });
 
             modelBuilder.Entity("DataLayer.Entities.Lesson", b =>
