@@ -35,6 +35,7 @@ namespace DataLayer.Repositories.Abstraction
         IMessageRepository Messages { get; }
         ICommissionRepository Commissions { get; }
         IFavoriteTutorRepository FavoriteTutors { get; }
+        IConversationRepository Conversations { get; }
 
         Task<int> SaveChangesAsync();
         Task<IDbContextTransaction> BeginTransactionAsync();

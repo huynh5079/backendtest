@@ -18,7 +18,23 @@ namespace DataLayer.Enum
         Certificate,        // Chứng chỉ gia sư
         IdentityDocument,   // CCCD/CMND
         Material,           // Tài liệu học tập
-        LessonVideo         // Video bài học
+        LessonVideo,        // Video bài học
+        Chat                // File/hình ảnh trong chat
+    }
+
+    public enum ConversationType
+    {
+        OneToOne,           // Chat 1-1 giữa 2 người
+        Class,              // Chat theo lớp học
+        ClassRequest        // Chat theo ClassRequest
+    }
+
+    public enum MessageType
+    {
+        Text,               // Tin nhắn text
+        Image,              // Hình ảnh
+        File,               // File đính kèm
+        System              // Tin nhắn hệ thống
     }
 
     public enum AccountStatus
