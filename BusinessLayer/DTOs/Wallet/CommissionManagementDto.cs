@@ -9,8 +9,6 @@ public class CommissionDto
     public decimal OneToOneOffline { get; set; }
     public decimal GroupClassOnline { get; set; }
     public decimal GroupClassOffline { get; set; }
-    public decimal PerLesson { get; set; }
-    public decimal FullCourse { get; set; }
     public bool IsActive { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
@@ -22,7 +20,5 @@ public class UpdateCommissionDto
     public decimal? OneToOneOffline { get; set; }
     public decimal? GroupClassOnline { get; set; }
     public decimal? GroupClassOffline { get; set; }
-    public decimal? PerLesson { get; set; }
-    public decimal? FullCourse { get; set; }
 }
 

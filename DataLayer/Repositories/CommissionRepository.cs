@@ -36,8 +36,6 @@ public class CommissionRepository : GenericRepository<Commission>, ICommissionRe
                 OneToOneOffline = 0.15m,
                 GroupClassOnline = 0.10m,
                 GroupClassOffline = 0.12m,
-                PerLesson = 0.15m,
-                FullCourse = 0.10m,
                 IsActive = true
             };
             await _context.Commissions.AddAsync(commission, ct);

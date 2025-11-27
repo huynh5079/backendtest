@@ -102,7 +102,14 @@ namespace DataLayer.Enum
         PayoutIn,     // ví tutor nhận thanh toán Net (ghi dương)
         RefundOut,    // ví admin hoàn tiền cho payer (ghi âm)
         RefundIn,     // ví payer nhận tiền hoàn (ghi dương)
-        Commission    // ghi nhận hoa hồng (doanh thu) không thay đổi số dư
+        Commission,   // ghi nhận hoa hồng (doanh thu) không thay đổi số dư
+        // Tutor Deposit flow
+        DepositOut,   // tutor đặt cọc (ghi âm ở ví tutor)
+        DepositIn,    // ví admin nhận tiền cọc (ghi dương)
+        DepositRefundOut, // ví admin hoàn cọc cho tutor (ghi âm)
+        DepositRefundIn,  // ví tutor nhận hoàn cọc (ghi dương)
+        DepositForfeitOut, // ví admin tịch thu cọc (ghi âm, chuyển về student hoặc system)
+        DepositForfeitIn  // ví student/system nhận tiền tịch thu (ghi dương)
     }
 
     public enum EscrowStatus
@@ -110,6 +117,13 @@ namespace DataLayer.Enum
         Held,      // đã thu Gross, đang giữ (chưa chi trả tutor)
         Released,  // đã giải ngân cho tutor (đã ghi nhận hoa hồng)
         Refunded   // đã hoàn trả lại payer (chỉ khi còn Held)
+    }
+
+    public enum TutorDepositStatus
+    {
+        Held,      // đã đặt cọc, đang giữ
+        Refunded,  // đã hoàn cọc cho tutor (khi hoàn thành khóa học)
+        Forfeited  // bị tịch thu (tutor vi phạm, bỏ dở)
     }
 
     public enum PaymentProvider
@@ -234,7 +248,5 @@ namespace DataLayer.Enum
         OneToOneOffline = 2,     // 1-1 Offline: 15%
         GroupClassOnline = 3,    // Nhiều học sinh Online: 10%
         GroupClassOffline = 4,   // Nhiều học sinh Offline: 12%
-        PerLesson = 5,           // Thanh toán theo buổi: 15%
-        FullCourse = 6           // Thanh toán toàn khóa: 10%
     }
 }
