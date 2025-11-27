@@ -14,10 +14,11 @@ public interface ICommissionService
     Task<decimal> CalculateCommissionRateAsync(Class classEntity, int? numberOfLessons = null, CancellationToken ct = default);
 
     /// <summary>
-    /// Xác định CommissionType từ class properties và số buổi học
-    /// - Nếu numberOfLessons == 1 → PerLesson (15%)
-    /// - Nếu numberOfLessons > 1 → FullCourse (10%)
-    /// - Nếu numberOfLessons == null → dựa trên StudentLimit và Mode (OneToOneOnline/Offline, GroupClassOnline/Offline)
+    /// Xác định CommissionType từ class properties (StudentLimit và Mode)
+    /// - OneToOneOnline: 12%
+    /// - OneToOneOffline: 15%
+    /// - GroupClassOnline: 10%
+    /// - GroupClassOffline: 12%
     /// </summary>
     CommissionType DetermineCommissionType(Class classEntity, int? numberOfLessons = null);
 

@@ -24,24 +24,8 @@ public class CommissionService : ICommissionService
 
     public CommissionType DetermineCommissionType(Class classEntity, int? numberOfLessons = null)
     {
-        // Nếu có số buổi học, ưu tiên dùng PerLesson hoặc FullCourse
-        if (numberOfLessons.HasValue)
-        {
-            // PerLesson: Thanh toán 1 buổi → 15%
-            if (numberOfLessons.Value == 1)
-            {
-                return CommissionType.PerLesson;
-            }
-            // FullCourse: Thanh toán nhiều buổi/toàn khóa → 10%
-            if (numberOfLessons.Value > 1)
-            {
-                return CommissionType.FullCourse;
-            }
-        }
-
-        // Nếu không có numberOfLessons, dùng logic cũ dựa trên StudentLimit và Mode
+        // Commission được tính dựa trên StudentLimit và Mode
         // Học sinh phải thanh toán toàn bộ trước, hệ thống giữ escrow
-        // Commission được tính dựa trên loại lớp học khi release
         
         // Phân biệt 1-1 vs nhiều học sinh
         bool isOneToOne = classEntity.StudentLimit == 1;
@@ -71,8 +55,6 @@ public class CommissionService : ICommissionService
             CommissionType.OneToOneOffline => commission.OneToOneOffline,
             CommissionType.GroupClassOnline => commission.GroupClassOnline,
             CommissionType.GroupClassOffline => commission.GroupClassOffline,
-            CommissionType.PerLesson => commission.PerLesson,      // Thanh toán 1 buổi: 15%
-            CommissionType.FullCourse => commission.FullCourse,    // Thanh toán nhiều buổi/toàn khóa: 10%
             _ => commission.GroupClassOnline // Default fallback
         };
     }

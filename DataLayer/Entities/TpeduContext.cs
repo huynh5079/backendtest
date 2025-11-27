@@ -41,6 +41,8 @@ public partial class TpeduContext : DbContext
     public virtual DbSet<Conversation> Conversations { get; set; }
     public virtual DbSet<ConversationParticipant> ConversationParticipants { get; set; }
     public virtual DbSet<FavoriteTutor> FavoriteTutors { get; set; }
+    public virtual DbSet<TutorDepositEscrow> TutorDepositEscrows { get; set; }
+    public virtual DbSet<SystemSettings> SystemSettings { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -529,6 +531,41 @@ public partial class TpeduContext : DbContext
                   .OnDelete(DeleteBehavior.Restrict)
                   .HasConstraintName("FK_Escrow_TutorUser");
         });
+
+        modelBuilder.Entity<TutorDepositEscrow>(entity =>
+        {
+            entity.ToTable("TutorDepositEscrow");
+
+            entity.HasIndex(e => e.ClassId, "IX_TutorDepositEscrow_ClassId");
+            entity.HasIndex(e => e.EscrowId, "IX_TutorDepositEscrow_EscrowId");
+            entity.HasIndex(e => e.TutorUserId, "IX_TutorDepositEscrow_TutorUserId");
+
+            entity.Property(e => e.ClassId).HasMaxLength(450);
+            entity.Property(e => e.EscrowId).HasMaxLength(450);
+            entity.Property(e => e.TutorUserId).HasMaxLength(450);
+            entity.Property(e => e.DepositAmount).HasColumnType("decimal(18,2)");
+            entity.Property(e => e.DepositRateSnapshot).HasColumnType("decimal(5,4)");
+            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(50);
+            entity.Property(e => e.ForfeitReason).HasMaxLength(1000);
+
+            entity.HasOne(e => e.Class)
+                  .WithMany()
+                  .HasForeignKey(e => e.ClassId)
+                  .OnDelete(DeleteBehavior.Restrict)
+                  .HasConstraintName("FK_TutorDepositEscrow_Class");
+
+            entity.HasOne(e => e.Escrow)
+                  .WithMany()
+                  .HasForeignKey(e => e.EscrowId)
+                  .OnDelete(DeleteBehavior.Restrict)
+                  .HasConstraintName("FK_TutorDepositEscrow_Escrow");
+
+            entity.HasOne(e => e.TutorUser)
+                  .WithMany()
+                  .HasForeignKey(e => e.TutorUserId)
+                  .OnDelete(DeleteBehavior.Restrict)
+                  .HasConstraintName("FK_TutorDepositEscrow_TutorUser");
+        });
         
         modelBuilder.Entity<Payment>(entity =>
         {
@@ -689,8 +726,14 @@ public partial class TpeduContext : DbContext
             entity.Property(e => e.OneToOneOffline).HasColumnType("decimal(5,4)");
             entity.Property(e => e.GroupClassOnline).HasColumnType("decimal(5,4)");
             entity.Property(e => e.GroupClassOffline).HasColumnType("decimal(5,4)");
-            entity.Property(e => e.PerLesson).HasColumnType("decimal(5,4)");
-            entity.Property(e => e.FullCourse).HasColumnType("decimal(5,4)");
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+        });
+
+        modelBuilder.Entity<SystemSettings>(entity =>
+        {
+            entity.ToTable("SystemSettings");
+
+            entity.Property(e => e.DepositRate).HasColumnType("decimal(5,4)");
             entity.Property(e => e.IsActive).HasDefaultValue(true);
         });
 

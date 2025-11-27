@@ -40,6 +40,8 @@ namespace DataLayer.Repositories
         public ICommissionRepository Commissions { get; }
         public IFavoriteTutorRepository FavoriteTutors { get; }
         public IConversationRepository Conversations { get; }
+        public ITutorDepositEscrowRepository TutorDepositEscrows { get; }
+        public ISystemSettingsRepository SystemSettings { get; }
 
         public UnitOfWork(TpeduContext ctx,
                           IUserRepository users,
@@ -65,7 +67,9 @@ namespace DataLayer.Repositories
                           IMessageRepository messages,
                           ICommissionRepository commissions,
                           IFavoriteTutorRepository favoriteTutors,
-                          IConversationRepository conversations)
+                          IConversationRepository conversations,
+                          ITutorDepositEscrowRepository tutorDepositEscrows,
+                          ISystemSettingsRepository systemSettings)
         {
             _ctx = ctx;
             Users = users;
@@ -92,6 +96,8 @@ namespace DataLayer.Repositories
             Commissions = commissions;
             FavoriteTutors = favoriteTutors;
             Conversations = conversations;
+            TutorDepositEscrows = tutorDepositEscrows;
+            SystemSettings = systemSettings;
         }
 
         public Task<int> SaveChangesAsync() => _ctx.SaveChangesAsync();

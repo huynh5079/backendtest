@@ -27,8 +27,6 @@ public class CommissionManagementService : ICommissionManagementService
             OneToOneOffline = commission.OneToOneOffline,
             GroupClassOnline = commission.GroupClassOnline,
             GroupClassOffline = commission.GroupClassOffline,
-            PerLesson = commission.PerLesson,
-            FullCourse = commission.FullCourse,
             IsActive = commission.IsActive,
             CreatedAt = commission.CreatedAt,
             UpdatedAt = commission.UpdatedAt
@@ -51,12 +49,6 @@ public class CommissionManagementService : ICommissionManagementService
         
         if (dto.GroupClassOffline.HasValue)
             commission.GroupClassOffline = dto.GroupClassOffline.Value;
-        
-        if (dto.PerLesson.HasValue)
-            commission.PerLesson = dto.PerLesson.Value;
-        
-        if (dto.FullCourse.HasValue)
-            commission.FullCourse = dto.FullCourse.Value;
 
         commission.UpdatedAt = DateTime.UtcNow;
 
@@ -70,8 +62,6 @@ public class CommissionManagementService : ICommissionManagementService
             OneToOneOffline = commission.OneToOneOffline,
             GroupClassOnline = commission.GroupClassOnline,
             GroupClassOffline = commission.GroupClassOffline,
-            PerLesson = commission.PerLesson,
-            FullCourse = commission.FullCourse,
             IsActive = commission.IsActive,
             CreatedAt = commission.CreatedAt,
             UpdatedAt = commission.UpdatedAt

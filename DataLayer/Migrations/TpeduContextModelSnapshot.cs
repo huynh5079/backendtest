@@ -382,9 +382,6 @@ namespace DataLayer.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<decimal>("FullCourse")
-                        .HasColumnType("decimal(5,4)");
-
                     b.Property<decimal>("GroupClassOffline")
                         .HasColumnType("decimal(5,4)");
 
@@ -400,9 +397,6 @@ namespace DataLayer.Migrations
                         .HasColumnType("decimal(5,4)");
 
                     b.Property<decimal>("OneToOneOnline")
-                        .HasColumnType("decimal(5,4)");
-
-                    b.Property<decimal>("PerLesson")
                         .HasColumnType("decimal(5,4)");
 
                     b.Property<DateTime>("UpdatedAt")
@@ -1302,6 +1296,33 @@ namespace DataLayer.Migrations
                     b.ToTable("StudentProfile", (string)null);
                 });
 
+            modelBuilder.Entity("DataLayer.Entities.SystemSettings", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("DepositRate")
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SystemSettings", (string)null);
+                });
+
             modelBuilder.Entity("DataLayer.Entities.Transaction", b =>
                 {
                     b.Property<string>("Id")
@@ -1389,6 +1410,67 @@ namespace DataLayer.Migrations
                     b.HasIndex("TutorId");
 
                     b.ToTable("TutorApplication", (string)null);
+                });
+
+            modelBuilder.Entity("DataLayer.Entities.TutorDepositEscrow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ClassId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("DepositAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("DepositRateSnapshot")
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<string>("EscrowId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ForfeitReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ForfeitedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("RefundedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("TutorUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "ClassId" }, "IX_TutorDepositEscrow_ClassId");
+
+                    b.HasIndex(new[] { "EscrowId" }, "IX_TutorDepositEscrow_EscrowId");
+
+                    b.HasIndex(new[] { "TutorUserId" }, "IX_TutorDepositEscrow_TutorUserId");
+
+                    b.ToTable("TutorDepositEscrow", (string)null);
                 });
 
             modelBuilder.Entity("DataLayer.Entities.TutorProfile", b =>
@@ -2052,6 +2134,36 @@ namespace DataLayer.Migrations
                     b.Navigation("ClassRequest");
 
                     b.Navigation("Tutor");
+                });
+
+            modelBuilder.Entity("DataLayer.Entities.TutorDepositEscrow", b =>
+                {
+                    b.HasOne("DataLayer.Entities.Class", "Class")
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TutorDepositEscrow_Class");
+
+                    b.HasOne("DataLayer.Entities.Escrow", "Escrow")
+                        .WithMany()
+                        .HasForeignKey("EscrowId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TutorDepositEscrow_Escrow");
+
+                    b.HasOne("DataLayer.Entities.User", "TutorUser")
+                        .WithMany()
+                        .HasForeignKey("TutorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TutorDepositEscrow_TutorUser");
+
+                    b.Navigation("Class");
+
+                    b.Navigation("Escrow");
+
+                    b.Navigation("TutorUser");
                 });
 
             modelBuilder.Entity("DataLayer.Entities.TutorProfile", b =>
