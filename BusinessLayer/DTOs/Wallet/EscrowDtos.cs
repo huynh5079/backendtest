@@ -47,6 +47,38 @@ namespace BusinessLayer.DTOs.Wallet
     {
         public decimal? DepositRate { get; set; } // Optional: Tỷ lệ % (ví dụ: 0.10 = 10%)
     }
+
+    public class PayEscrowResponse
+    {
+        public string EscrowId { get; set; } = default!;
+        public string ClassId { get; set; } = default!;
+        public string ClassAssignId { get; set; } = default!;
+        public string StudentUserId { get; set; } = default!;
+        public decimal GrossAmount { get; set; }
+        public decimal CommissionRateSnapshot { get; set; }
+        public decimal CommissionAmount { get; set; }
+        public decimal NetAmount { get; set; }
+        public string Status { get; set; } = default!;
+    }
+
+    public class ProcessTutorDepositResponse
+    {
+        public string TutorDepositEscrowId { get; set; } = default!;
+        public string ClassId { get; set; } = default!;
+        public string EscrowId { get; set; } = default!;
+        public decimal DepositAmount { get; set; }
+        public decimal DepositRateSnapshot { get; set; }
+        public string Status { get; set; } = default!;
+    }
+
+    public class ForfeitDepositResponse
+    {
+        public string TutorDepositEscrowId { get; set; } = default!;
+        public string ClassId { get; set; } = default!;
+        public decimal DepositAmount { get; set; }
+        public bool RefundedToStudent { get; set; }
+        public string Status { get; set; } = default!;
+    }
 }
 
 

@@ -321,12 +321,11 @@ namespace BusinessLayer.Service.ScheduleService
             if (targetClass.Status != ClassStatus.Ongoing)
                 throw new InvalidOperationException($"Chỉ có thể hoàn thành lớp học đang ở trạng thái Ongoing.");
 
-            // Tìm Escrow của lớp này
+            // Tìm tất cả Escrow của lớp này (với lớp group có nhiều escrow)
             var escrows = await _mainUow.Escrows.GetAllAsync(
                 filter: e => e.ClassId == classId && e.Status == EscrowStatus.Held);
-            var escrow = escrows.FirstOrDefault();
 
-            if (escrow == null)
+            if (!escrows.Any())
                 throw new InvalidOperationException("Không tìm thấy escrow cho lớp học này. Vui lòng kiểm tra lại.");
 
             // Cập nhật trạng thái lớp
@@ -334,16 +333,33 @@ namespace BusinessLayer.Service.ScheduleService
             await _uow.Classes.UpdateAsync(targetClass);
             await _uow.SaveChangesAsync();
 
-            // Giải ngân escrow: Hoàn cọc + Giải ngân học phí + Commission
-            var releaseResult = await _escrowService.ReleaseAsync(tutorUserId, new ReleaseEscrowRequest { EscrowId = escrow.Id });
-            
-            if (releaseResult.Status == "Fail")
+            // Giải ngân tất cả escrow: Hoàn cọc (1 lần) + Giải ngân học phí (từng escrow) + Commission
+            // Lưu ý: Deposit chỉ hoàn 1 lần cho cả lớp, không phải từng escrow
+            bool depositRefunded = false;
+            var errors = new List<string>();
+
+            foreach (var escrow in escrows)
             {
-                // Rollback class status nếu release fail
+                var releaseResult = await _escrowService.ReleaseAsync(tutorUserId, new ReleaseEscrowRequest { EscrowId = escrow.Id });
+                
+                if (releaseResult.Status == "Fail")
+                {
+                    errors.Add($"Escrow {escrow.Id}: {releaseResult.Message}");
+                }
+                else
+                {
+                    // Đánh dấu đã hoàn cọc (chỉ 1 lần cho cả lớp)
+                    depositRefunded = true;
+                }
+            }
+            
+            if (errors.Any())
+            {
+                // Rollback class status nếu có lỗi
                 targetClass.Status = ClassStatus.Ongoing;
                 await _uow.Classes.UpdateAsync(targetClass);
                 await _uow.SaveChangesAsync();
-                throw new InvalidOperationException($"Không thể giải ngân escrow: {releaseResult.Message}");
+                throw new InvalidOperationException($"Không thể giải ngân một số escrow: {string.Join("; ", errors)}");
             }
 
             return true;

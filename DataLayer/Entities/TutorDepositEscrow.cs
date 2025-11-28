@@ -7,7 +7,7 @@ namespace DataLayer.Entities
     public partial class TutorDepositEscrow : BaseEntity
     {
         public string ClassId { get; set; } = default!;
-        public string EscrowId { get; set; } = default!; // Link đến ClassEscrow
+        public string? EscrowId { get; set; } // Nullable - Deposit gắn với Class, không phải từng Escrow (với lớp group có nhiều escrow)
         public string TutorUserId { get; set; } = default!;
         public decimal DepositAmount { get; set; }
         /// <summary>

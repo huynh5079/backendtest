@@ -106,6 +106,10 @@ builder.Services.AddScoped<IEscrowService, EscrowService>();
 builder.Services.AddScoped<ICommissionService, CommissionService>();
 builder.Services.AddScoped<ICommissionManagementService, CommissionManagementService>();
 builder.Services.AddScoped<ISystemSettingsService, SystemSettingsService>();
+builder.Services.AddScoped<IClassStatusCheckService, ClassStatusCheckService>();
+
+// Background Services
+builder.Services.AddHostedService<ClassStatusCheckBackgroundService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<INotificationHubService, NotificationHubService>();
 builder.Services.AddScoped<IChatHubService, TPEdu_API.Services.ChatHubService>();

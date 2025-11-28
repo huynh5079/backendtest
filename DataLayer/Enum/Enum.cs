@@ -114,9 +114,11 @@ namespace DataLayer.Enum
 
     public enum EscrowStatus
     {
-        Held,      // đã thu Gross, đang giữ (chưa chi trả tutor)
-        Released,  // đã giải ngân cho tutor (đã ghi nhận hoa hồng)
-        Refunded   // đã hoàn trả lại payer (chỉ khi còn Held)
+        Held,              // đã thu Gross, đang giữ (chưa chi trả tutor)
+        Released,          // đã giải ngân cho tutor (đã ghi nhận hoa hồng)
+        Refunded,          // đã hoàn trả lại payer (chỉ khi còn Held)
+        PartiallyReleased, // đã giải ngân một phần (cho partial release)
+        Cancelled          // đã hủy (không giải ngân, không refund)
     }
 
     public enum TutorDepositStatus

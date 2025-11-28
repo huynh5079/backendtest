@@ -498,32 +498,40 @@ public partial class TpeduContext : DbContext
         {
             entity.HasKey(e => e.Id).HasName("PK__Escrow__Id");
             entity.ToTable("Escrow");
+            
             entity.Property(e => e.GrossAmount).HasColumnType("decimal(18,2)");
-            entity.Property(e => e.CommissionRate).HasColumnType("decimal(5,2)");
+            entity.Property(e => e.CommissionRateSnapshot).HasColumnType("decimal(5,4)");
+            entity.Property(e => e.ReleasedAmount).HasColumnType("decimal(18,2)");
+            entity.Property(e => e.RefundedAmount).HasColumnType("decimal(18,2)");
             entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(255);
+            
             entity.Property(e => e.ClassId).HasMaxLength(450);
-            entity.Property(e => e.PayerUserId).HasMaxLength(450);
-            entity.Property(e => e.TutorUserId)
-                  .HasMaxLength(450)
-                  .IsRequired(false);
-
-            entity.HasIndex(e => e.TutorUserId);
-            entity.HasOne(e => e.TutorUser)
-                  .WithMany()
-                  .HasForeignKey(e => e.TutorUserId)
-                  .OnDelete(DeleteBehavior.Restrict);
+            entity.Property(e => e.ClassAssignId).HasMaxLength(450);
+            entity.Property(e => e.StudentUserId).HasMaxLength(450);
+            entity.Property(e => e.TutorUserId).HasMaxLength(450).IsRequired();
 
             entity.HasIndex(e => e.ClassId);
+            entity.HasIndex(e => e.ClassAssignId);
+            entity.HasIndex(e => e.StudentUserId);
+            entity.HasIndex(e => e.TutorUserId);
+
             entity.HasOne(e => e.Class)
                   .WithMany()
                   .HasForeignKey(e => e.ClassId)
-                  .OnDelete(DeleteBehavior.Restrict);
-
-            entity.HasOne(e => e.PayerUser)
-                  .WithMany()
-                  .HasForeignKey(e => e.PayerUserId)
                   .OnDelete(DeleteBehavior.Restrict)
-                  .HasConstraintName("FK_Escrow_PayerUser");
+                  .HasConstraintName("FK_Escrow_Class");
+
+            entity.HasOne(e => e.ClassAssign)
+                  .WithMany()
+                  .HasForeignKey(e => e.ClassAssignId)
+                  .OnDelete(DeleteBehavior.Restrict)
+                  .HasConstraintName("FK_Escrow_ClassAssign");
+
+            entity.HasOne(e => e.StudentUser)
+                  .WithMany()
+                  .HasForeignKey(e => e.StudentUserId)
+                  .OnDelete(DeleteBehavior.Restrict)
+                  .HasConstraintName("FK_Escrow_StudentUser");
 
             entity.HasOne(e => e.TutorUser)
                   .WithMany()
