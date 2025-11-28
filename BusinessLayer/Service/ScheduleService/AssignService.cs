@@ -73,9 +73,9 @@ namespace BusinessLayer.Service.ScheduleService
                     if (existingAssignment != null)
                         throw new InvalidOperationException("Bạn đã ghi danh vào lớp học này rồi.");
 
-                    // wallet deduction
-                    // ex transaction done
-                    //  
+                    // Check giới hạn học sinh TRƯỚC KHI tạo ClassAssign
+                    if (targetClass.CurrentStudentCount >= targetClass.StudentLimit)
+                        throw new InvalidOperationException("Lớp học đã đủ số lượng học sinh.");
 
                     // create ClassAssign
                     var newAssignment = new ClassAssign
@@ -83,29 +83,16 @@ namespace BusinessLayer.Service.ScheduleService
                         Id = Guid.NewGuid().ToString(),
                         ClassId = classId,
                         StudentId = studentProfileId,
-                        PaymentStatus = PaymentStatus.Paid, // paid done
-                        ApprovalStatus = ApprovalStatus.Approved, // assumed approved
+                        PaymentStatus = PaymentStatus.Pending, // Chưa thanh toán - sẽ thanh toán qua /escrow/pay
+                        ApprovalStatus = ApprovalStatus.Approved, // Tutor tạo lớp = auto accept học sinh
                         EnrolledAt = DateTime.UtcNow
                     };
                     await _uow.ClassAssigns.CreateAsync(newAssignment); // non save
 
                     // update Class
                     targetClass.CurrentStudentCount++;
-                    // if it's the first student, set to Ongoing
-                    if (targetClass.Status == ClassStatus.Pending)
-                    {
-                        targetClass.Status = ClassStatus.Ongoing;
-                    }
-                    // if reached limit, set to Ongoing
-                    else if (targetClass.CurrentStudentCount == targetClass.StudentLimit)
-                    {
-                        targetClass.Status = ClassStatus.Ongoing;
-                    }
-                    else
-                    {
-                        // not full yet, set to Active
-                        targetClass.Status = ClassStatus.Active;
-                    }
+                    // KHÔNG set Ongoing ngay - chỉ set khi đã thanh toán và đặt cọc
+                    // Giữ nguyên status hiện tại (Pending hoặc Active) - chờ thanh toán
 
                     await _uow.Classes.UpdateAsync(targetClass); // non save
 

@@ -11,4 +11,3 @@ namespace DataLayer.Repositories.Abstraction
         Task<SystemSettings> GetOrCreateSettingsAsync(CancellationToken ct = default);
     }
 }
-

@@ -514,13 +514,18 @@ namespace DataLayer.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("ClassAssignId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("ClassId")
                         .IsRequired()
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
-                    b.Property<decimal>("CommissionRate")
-                        .HasColumnType("decimal(5,2)");
+                    b.Property<decimal>("CommissionRateSnapshot")
+                        .HasColumnType("decimal(5,4)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -531,13 +536,14 @@ namespace DataLayer.Migrations
                     b.Property<decimal>("GrossAmount")
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<string>("PayerUserId")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
+                    b.Property<decimal>("RefundedAmount")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTime?>("RefundedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<decimal>("ReleasedAmount")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTime?>("ReleasedAt")
                         .HasColumnType("datetime2");
@@ -547,7 +553,13 @@ namespace DataLayer.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
+                    b.Property<string>("StudentUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("TutorUserId")
+                        .IsRequired()
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
@@ -557,9 +569,11 @@ namespace DataLayer.Migrations
                     b.HasKey("Id")
                         .HasName("PK__Escrow__Id");
 
+                    b.HasIndex("ClassAssignId");
+
                     b.HasIndex("ClassId");
 
-                    b.HasIndex("PayerUserId");
+                    b.HasIndex("StudentUserId");
 
                     b.HasIndex("TutorUserId");
 
@@ -1435,7 +1449,6 @@ namespace DataLayer.Migrations
                         .HasColumnType("decimal(5,4)");
 
                     b.Property<string>("EscrowId")
-                        .IsRequired()
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
@@ -1820,28 +1833,39 @@ namespace DataLayer.Migrations
 
             modelBuilder.Entity("DataLayer.Entities.Escrow", b =>
                 {
+                    b.HasOne("DataLayer.Entities.ClassAssign", "ClassAssign")
+                        .WithMany()
+                        .HasForeignKey("ClassAssignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_Escrow_ClassAssign");
+
                     b.HasOne("DataLayer.Entities.Class", "Class")
                         .WithMany()
                         .HasForeignKey("ClassId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .IsRequired()
+                        .HasConstraintName("FK_Escrow_Class");
 
-                    b.HasOne("DataLayer.Entities.User", "PayerUser")
+                    b.HasOne("DataLayer.Entities.User", "StudentUser")
                         .WithMany()
-                        .HasForeignKey("PayerUserId")
+                        .HasForeignKey("StudentUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("FK_Escrow_PayerUser");
+                        .HasConstraintName("FK_Escrow_StudentUser");
 
                     b.HasOne("DataLayer.Entities.User", "TutorUser")
                         .WithMany()
                         .HasForeignKey("TutorUserId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
                         .HasConstraintName("FK_Escrow_TutorUser");
 
                     b.Navigation("Class");
 
-                    b.Navigation("PayerUser");
+                    b.Navigation("ClassAssign");
+
+                    b.Navigation("StudentUser");
 
                     b.Navigation("TutorUser");
                 });
@@ -2149,7 +2173,6 @@ namespace DataLayer.Migrations
                         .WithMany()
                         .HasForeignKey("EscrowId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("FK_TutorDepositEscrow_Escrow");
 
                     b.HasOne("DataLayer.Entities.User", "TutorUser")
