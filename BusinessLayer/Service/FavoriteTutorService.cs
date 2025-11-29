@@ -40,12 +40,25 @@ namespace BusinessLayer.Service
             if (tutorUser.Status != AccountStatus.Active)
                 throw new InvalidOperationException("Gia sư này hiện không hoạt động");
 
-            // 4. Check duplicate
-            var exists = await _uow.FavoriteTutors.IsFavoritedAsync(userId, tutorProfileId);
-            if (exists)
-                throw new InvalidOperationException("Bạn đã lưu gia sư này vào danh sách yêu thích");
+            // 4. Check xem đã có record chưa (kể cả đã soft delete)
+            var existingFavorite = await _uow.FavoriteTutors.GetIncludingDeletedAsync(userId, tutorProfileId);
 
-            // 5. Create favorite
+            if (existingFavorite != null)
+            {
+                // 4a. Nếu đã tồn tại và chưa bị xóa → duplicate
+                if (existingFavorite.DeletedAt == null)
+                    throw new InvalidOperationException("Bạn đã lưu gia sư này vào danh sách yêu thích");
+
+                // 4b. Nếu đã bị soft delete → restore
+                existingFavorite.DeletedAt = null;
+                existingFavorite.UpdatedAt = DateTime.Now;
+                await _uow.FavoriteTutors.UpdateAsync(existingFavorite);
+                await _uow.SaveChangesAsync();
+
+                return MapToDto(existingFavorite, tutorProfile, tutorUser);
+            }
+
+            // 5. Chưa tồn tại → Create new
             var favorite = new FavoriteTutor
             {
                 UserId = userId,
