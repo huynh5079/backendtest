@@ -217,9 +217,22 @@ else
     
     // Tạo một mock IConnectionMultiplexer để tránh lỗi DI
     // Lưu ý: OtpService sẽ không hoạt động nếu không có Redis thực sự
+    // Để chạy local không cần Redis, comment Redis connection string trong appsettings.Development.json
     builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
     {
-        throw new InvalidOperationException("Redis chưa được cấu hình. Vui lòng thêm ConnectionStrings:Redis hoặc cài Redis local.");
+        // Tạm thời tạo mock connection để tránh lỗi DI khi chạy local
+        // Lưu ý: Các service dùng Redis (như OtpService) sẽ không hoạt động
+        try
+        {
+            // Thử connect với abortConnect=false để không block nếu không có Redis
+            return ConnectionMultiplexer.Connect("localhost:6379,abortConnect=false,connectTimeout=1000");
+        }
+        catch
+        {
+            // Nếu không connect được, vẫn trả về null để tránh crash
+            // Service sẽ handle null check
+            return null!;
+        }
     });
 }
 

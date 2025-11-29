@@ -277,7 +277,7 @@ public class ClassRequestService : IClassRequestService
         return requests.Select(MapToResponseDto);
     }
 
-    public async Task<bool> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept)
+    public async Task<string?> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept)
     {
         var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
         if (tutorProfileId == null)
@@ -299,10 +299,11 @@ public class ClassRequestService : IClassRequestService
             request.Status = ClassRequestStatus.Rejected;
             await _uow.ClassRequests.UpdateAsync(request);
             await _uow.SaveChangesAsync();
-            return true;
+            return null; // Reject không tạo Class, trả về null
         }
 
         // Accept: Tạo Class + ClassAssign + Schedule
+        string? createdClassId = null;
         var executionStrategy = _context.Database.CreateExecutionStrategy();
         await executionStrategy.ExecuteAsync(async () =>
         {
@@ -328,6 +329,8 @@ public class ClassRequestService : IClassRequestService
                     CurrentStudentCount = 1
                 };
                 await _uow.Classes.CreateAsync(newClass);
+                // Lưu ClassId để trả về (sử dụng closure)
+                createdClassId = newClass.Id;
 
                 // 2. Tạo ClassAssign với PaymentStatus = Pending
                 var newAssignment = new ClassAssign
@@ -375,7 +378,7 @@ public class ClassRequestService : IClassRequestService
             }
         });
 
-        return true;
+        return createdClassId; // Trả về ClassId nếu accept, null nếu reject
     }
 
     #endregion
