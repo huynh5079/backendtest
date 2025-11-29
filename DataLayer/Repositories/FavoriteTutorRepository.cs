@@ -44,5 +44,12 @@ namespace DataLayer.Repositories
                 f.TutorProfileId == tutorProfileId &&
                 f.DeletedAt == null);
         }
+
+        public async Task<FavoriteTutor?> GetIncludingDeletedAsync(string userId, string tutorProfileId)
+        {
+            return await _dbSet.FirstOrDefaultAsync(f =>
+                f.UserId == userId &&
+                f.TutorProfileId == tutorProfileId);
+        }
     }
 }

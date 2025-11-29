@@ -11,5 +11,6 @@ namespace DataLayer.Repositories.Abstraction
         Task<List<FavoriteTutor>> GetByUserIdAsync(string userId);
         Task<int> CountByTutorProfileIdAsync(string tutorProfileId);
         Task<FavoriteTutor?> GetAsync(string userId, string tutorProfileId);
+        Task<FavoriteTutor?> GetIncludingDeletedAsync(string userId, string tutorProfileId);
     }
 }
