@@ -20,13 +20,16 @@ namespace BusinessLayer.Service.ScheduleService
     {
         private readonly IScheduleUnitOfWork _uow;
         private readonly IStudentProfileService _studentProfileService;
+        private readonly IParentChildrenService _parentChildrenService;
 
         public ScheduleViewService(
             IScheduleUnitOfWork uow,
-            IStudentProfileService studentProfileService)
+            IStudentProfileService studentProfileService,
+            IParentChildrenService parentChildrenService)
         {
             _uow = uow;
-            _studentProfileService = studentProfileService;
+            _studentProfileService = studentProfileService; 
+            _parentChildrenService = parentChildrenService;
         }
 
         public async Task<IEnumerable<ScheduleEntryDto>> GetTutorScheduleAsync(
@@ -149,6 +152,105 @@ namespace BusinessLayer.Service.ScheduleService
                 };
             });
         }
-    }
 
+        public async Task<IEnumerable<ScheduleEntryDto>> GetChildScheduleAsync(
+            string parentUserId,
+            string childProfileId,
+            DateTime startDate,
+            DateTime endDate)
+        {
+            // 1. Validate: Đứa trẻ này có phải con của Parent không?
+            var isChild = await _parentChildrenService.IsChildOfParentAsync(parentUserId, childProfileId);
+            if (!isChild)
+            {
+                throw new UnauthorizedAccessException("Bạn không có quyền xem lịch của học sinh này.");
+            }
+
+            // 2. Lấy UserId của đứa trẻ (Vì hàm GetStudentScheduleAsync đang nhận UserId)
+            // Cần thêm hàm GetUserIdByProfileId trong StudentProfileService nếu chưa có.
+            // HOẶC: Sửa GetStudentScheduleAsync để nhận ProfileId trực tiếp (tốt hơn).
+
+            // Cách nhanh nhất hiện tại: Reuse logic query của GetStudentScheduleAsync nhưng viết lại đoạn đầu
+            // Để tránh phụ thuộc UserId, mình sẽ tách logic query ra private method (Refactoring).
+
+            return await GetScheduleByStudentProfileIdInternal(childProfileId, startDate, endDate);
+        }
+
+        public async Task<IEnumerable<ScheduleEntryDto>> GetAllChildrenScheduleAsync(
+            string parentUserId,
+            DateTime startDate,
+            DateTime endDate)
+        {
+            // 1. Lấy danh sách ID các con
+            var childrenIds = await _parentChildrenService.GetChildrenIdsByParentUserIdAsync(parentUserId);
+
+            if (!childrenIds.Any()) return new List<ScheduleEntryDto>();
+
+            var allSchedules = new List<ScheduleEntryDto>();
+
+            // 2. Loop lấy lịch từng con
+            // (Có thể dùng Task.WhenAll để chạy song song cho nhanh)
+            foreach (var childId in childrenIds)
+            {
+                var childSchedule = await GetScheduleByStudentProfileIdInternal(childId, startDate, endDate);
+
+                // (Optional) Gán thêm tên con vào Title để phụ huynh biết lịch của ai
+                // var childName = ... load name ...
+                // foreach(var s in childSchedule) s.Title = $"[{childName}] {s.Title}";
+
+                allSchedules.AddRange(childSchedule);
+            }
+
+            // 3. Sắp xếp tổng hợp theo thời gian
+            return allSchedules.OrderBy(s => s.StartTime);
+        }
+
+        // --- HELPER METHOD (Refactor từ GetStudentScheduleAsync) ---
+        // Hàm này query dựa trên ProfileID (không cần UserId) -> Dễ reuse cho cả Student và Parent
+        private async Task<IEnumerable<ScheduleEntryDto>> GetScheduleByStudentProfileIdInternal(
+            string studentProfileId,
+            DateTime startDate,
+            DateTime endDate,
+            string? filterByTutorId = null)
+        {
+            var startUtc = startDate.Date.ToUniversalTime();
+            var endUtc = endDate.Date.AddDays(1).ToUniversalTime();
+
+            var scheduleEntries = await _uow.ScheduleEntries.GetAllAsync(
+                filter: se =>
+                    se.DeletedAt == null &&
+                    se.EntryType == EntryType.LESSON &&
+                    se.StartTime < endUtc &&
+                    se.EndTime > startUtc &&
+                    se.Lesson.Class.ClassAssigns.Any(ca => ca.StudentId == studentProfileId) &&
+                    (string.IsNullOrEmpty(filterByTutorId) || se.TutorId == filterByTutorId),
+
+                includes: query => query
+                    .Include(se => se.Lesson)
+                        .ThenInclude(l => l.Class)
+                            .ThenInclude(c => c.ClassAssigns)
+                    .Include(se => se.Lesson)
+                        .ThenInclude(l => l.Attendances)
+                    .OrderBy(se => se.StartTime)
+            );
+
+            return scheduleEntries.Select(se =>
+            {
+                var myAttendance = se.Lesson?.Attendances?
+                    .FirstOrDefault(a => a.StudentId == studentProfileId);
+                return new ScheduleEntryDto
+                {
+                    Id = se.Id,
+                    TutorId = se.TutorId,
+                    StartTime = se.StartTime,
+                    EndTime = se.EndTime,
+                    EntryType = se.EntryType,
+                    LessonId = se.LessonId,
+                    ClassId = se.Lesson?.ClassId,
+                    Title = se.Lesson?.Title,
+                    AttendanceStatus = myAttendance?.Status.ToString()
+                };
+            });
+        }
+    }
 }

@@ -80,5 +80,43 @@ namespace TPEdu_API.Controllers.ScheduleController
             }
         }
         #endregion
+
+        // --- Parent APIs ---
+
+        /// <summary>
+        /// [Parent] View schedule of a specific child
+        /// </summary>
+        [HttpGet("parent/child/{childId}")]
+        [Authorize(Roles = "Parent")]
+        public async Task<IActionResult> GetChildSchedule(
+            string childId, // StudentProfileId
+            [FromQuery] DateTime startDate,
+            [FromQuery] DateTime endDate)
+        {
+            var parentUserId = User.RequireUserId();
+            try
+            {
+                var schedule = await _scheduleViewService.GetChildScheduleAsync(parentUserId, childId, startDate, endDate);
+                return Ok(ApiResponse<IEnumerable<ScheduleEntryDto>>.Ok(schedule));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return StatusCode(403, ApiResponse<object>.Fail("Bạn không có quyền xem lịch của học sinh này."));
+            }
+        }
+
+        /// <summary>
+        /// [Parent] View combined schedule of all children of a parent
+        /// </summary>
+        [HttpGet("parent/all-children")]
+        [Authorize(Roles = "Parent")]
+        public async Task<IActionResult> GetAllChildrenSchedule(
+            [FromQuery] DateTime startDate,
+            [FromQuery] DateTime endDate)
+        {
+            var parentUserId = User.RequireUserId();
+            var schedule = await _scheduleViewService.GetAllChildrenScheduleAsync(parentUserId, startDate, endDate);
+            return Ok(ApiResponse<IEnumerable<ScheduleEntryDto>>.Ok(schedule));
+        }
     }
 }
