@@ -149,8 +149,7 @@ namespace BusinessLayer.Service.ScheduleService
                         throw new KeyNotFoundException("Không tìm thấy lớp học.");
 
                     // validate Class status
-                    if (targetClass.Status == ClassStatus.Pending ||
-                        targetClass.Status == ClassStatus.Completed ||
+                    if (targetClass.Status == ClassStatus.Completed ||
                         targetClass.Status == ClassStatus.Cancelled)
                     {
                         throw new InvalidOperationException($"Không thể rút khỏi lớp học đang ở trạng thái '{targetClass.Status}'.");
@@ -162,34 +161,46 @@ namespace BusinessLayer.Service.ScheduleService
                     // delete ClassAssign
                     _context.ClassAssigns.Remove(assignment); //using _context to avoid tracking issues
 
-                    // update Class
+                    // update Class, decrease student count
                     targetClass.CurrentStudentCount--;
+                    if (targetClass.CurrentStudentCount < 0) targetClass.CurrentStudentCount = 0;
 
-                    // if no students left, set to Pending and remove future Lessons/ScheduleEntries
+                    // if no students left, set to Pending and clean up future Lessons/Schedules
                     if (targetClass.CurrentStudentCount == 0)
                     {
-                        targetClass.Status = ClassStatus.Pending;
+                        targetClass.Status = ClassStatus.Cancelled;
 
-                        // find future Lessons
-                        var futureLessons = await _context.Lessons
-                            .Where(l => l.ClassId == classId && l.Status == LessonStatus.SCHEDULED)
+                        // find and delete future ScheduleEntries and Lessons
+                        // include Lesson when querying ScheduleEntries
+                        var futureEntries = await _context.ScheduleEntries
+                            .Include(se => se.Lesson)
+                            .Where(se => se.Lesson.ClassId == classId && se.StartTime > DateTime.Now)
                             .ToListAsync();
 
-                        if (futureLessons.Any())
+                        if (futureEntries.Any())
                         {
-                            var futureLessonIds = futureLessons.Select(l => l.Id).ToList();
+                            // take lessonids of future entries to delete lessons
+                            // use Distinct to avoid duplicates
+                            var futureLessonIds = futureEntries
+                                .Select(se => se.LessonId)
+                                .Where(id => id != null)
+                                .Distinct()
+                                .ToList();
 
-                            var futureEntries = await _context.ScheduleEntries
-                                .Where(se => futureLessonIds.Contains(se.LessonId))
-                                .ToListAsync();
-
-                            // delete ScheduleEntries
+                            // delete future ScheduleEntries first (FK constraints)
                             _context.ScheduleEntries.RemoveRange(futureEntries);
-                            // delete Lessons
-                            _context.Lessons.RemoveRange(futureLessons);
+
+                            // find and delete future Lessons related
+                            if (futureLessonIds.Any())
+                            {
+                                var futureLessons = await _context.Lessons
+                                    .Where(l => futureLessonIds.Contains(l.Id))
+                                    .ToListAsync();
+
+                                _context.Lessons.RemoveRange(futureLessons);
+                            }
                         }
                     }
-
                     await _uow.Classes.UpdateAsync(targetClass); // non save
 
                     // save all
