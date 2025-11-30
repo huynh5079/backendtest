@@ -330,35 +330,95 @@ namespace BusinessLayer.Service.ScheduleService
             };
         }
 
-        public async Task<List<TutorStudentDto>> GetStudentsByTutorAsync(string tutorUserId)
+        //public async Task<List<TutorStudentDto>> GetStudentsByTutorAsync(string tutorUserId)
+        //{
+        //    var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
+        //    if (tutorProfileId == null)
+        //        throw new UnauthorizedAccessException("Tài khoản gia sư không hợp lệ.");
+
+        //    // Lấy tất cả ClassAssign thuộc về các lớp của Tutor này
+        //    // Điều kiện: Lớp của Tutor && Học sinh đã được Approved
+        //    var assigns = await _uow.ClassAssigns.GetAllAsync(
+        //        filter: ca => ca.Class != null &&
+        //                      ca.Class.TutorId == tutorProfileId &&
+        //                      ca.ApprovalStatus == ApprovalStatus.Approved,
+        //        includes: q => q.Include(ca => ca.Class)
+        //                        .Include(ca => ca.Student).ThenInclude(s => s!.User)
+        //    );
+
+        //    return assigns.Select(ca => new TutorStudentDto
+        //    {
+        //        StudentId = ca.StudentId!,
+        //        StudentUserId = ca.Student?.UserId ?? "",
+        //        StudentName = ca.Student?.User?.UserName ?? "N/A",
+        //        StudentEmail = ca.Student?.User?.Email,
+        //        StudentPhone = ca.Student?.User?.Phone,
+        //        StudentAvatarUrl = ca.Student?.User?.AvatarUrl,
+
+        //        ClassId = ca.ClassId!,
+        //        ClassTitle = ca.Class?.Title ?? "N/A",
+        //        StudentLimit = ca.Class?.StudentLimit ?? 0,
+        //        JoinedAt = ca.EnrolledAt ?? ca.CreatedAt
+        //    }).ToList();
+        //}
+
+        // Filter students by tutor and class
+        public async Task<List<RelatedResourceDto>> GetMyTutorsAsync(string studentUserId)
         {
-            var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
-            if (tutorProfileId == null)
-                throw new UnauthorizedAccessException("Tài khoản gia sư không hợp lệ.");
+            // take student profile id
+            var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
 
-            // Lấy tất cả ClassAssign thuộc về các lớp của Tutor này
-            // Điều kiện: Lớp của Tutor && Học sinh đã được Approved
-            var assigns = await _uow.ClassAssigns.GetAllAsync(
-                filter: ca => ca.Class != null &&
-                              ca.Class.TutorId == tutorProfileId &&
-                              ca.ApprovalStatus == ApprovalStatus.Approved,
-                includes: q => q.Include(ca => ca.Class)
-                                .Include(ca => ca.Student).ThenInclude(s => s!.User)
-            );
+            // Check null
+            if (studentProfileId == null) return new List<RelatedResourceDto>();
 
-            return assigns.Select(ca => new TutorStudentDto
+            var tutors = await _context.ClassAssigns
+                .Include(ca => ca.Class)
+                    .ThenInclude(c => c.Tutor)
+                        .ThenInclude(t => t.User)
+                .Where(ca => ca.StudentId == studentProfileId
+                             && ca.Class.Status != ClassStatus.Cancelled)
+                .Select(ca => ca.Class.Tutor)
+                .Distinct()
+                .ToListAsync();
+
+            return tutors.Select(t => new RelatedResourceDto
             {
-                StudentId = ca.StudentId!,
-                StudentUserId = ca.Student?.UserId ?? "",
-                StudentName = ca.Student?.User?.UserName ?? "N/A",
-                StudentEmail = ca.Student?.User?.Email,
-                StudentPhone = ca.Student?.User?.Phone,
-                StudentAvatarUrl = ca.Student?.User?.AvatarUrl,
+                ProfileId = t.Id.ToString(), // TutorId thường là chuỗi
+                UserId = t.UserId,
+                FullName = t.User?.UserName ?? t.User?.UserName ?? "N/A",
+                AvatarUrl = t.User?.AvatarUrl,
+                Email = t.User?.Email,
+                Phone = t.User?.Phone
+            }).ToList();
+        }
 
-                ClassId = ca.ClassId!,
-                ClassTitle = ca.Class?.Title ?? "N/A",
-                StudentLimit = ca.Class?.StudentLimit ?? 0,
-                JoinedAt = ca.EnrolledAt ?? ca.CreatedAt
+        public async Task<List<RelatedResourceDto>> GetMyStudentsAsync(string tutorUserId)
+        {
+            // SỬA LỖI 2: Gọi đúng tên hàm trong Interface
+            var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
+
+            // SỬA LỖI 1: tutorProfileId là string?, check null trực tiếp
+            if (string.IsNullOrEmpty(tutorProfileId)) return new List<RelatedResourceDto>();
+
+            var students = await _context.ClassAssigns
+                .Include(ca => ca.Class)
+                .Include(ca => ca.Student)
+                    .ThenInclude(s => s.User)
+                // SỬA LỖI 1: So sánh trực tiếp, KHÔNG dùng .Value
+                .Where(ca => ca.Class.TutorId == tutorProfileId
+                             && ca.Class.Status != ClassStatus.Cancelled)
+                .Select(ca => ca.Student)
+                .Distinct()
+                .ToListAsync();
+
+            return students.Select(s => new RelatedResourceDto
+            {
+                ProfileId = s.Id.ToString(),
+                UserId = s.UserId,
+                FullName = s.User?.UserName ?? s.User?.UserName ?? "N/A",
+                AvatarUrl = s.User?.AvatarUrl,
+                Email = s.User?.Email,
+                Phone = s.User?.Phone
             }).ToList();
         }
 
