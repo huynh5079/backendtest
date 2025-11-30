@@ -162,9 +162,16 @@ namespace BusinessLayer.Service.ScheduleService
                     _context.ClassAssigns.Remove(assignment); //using _context to avoid tracking issues
 
                     // update Class, decrease student count
-                    targetClass.CurrentStudentCount--;
-                    if (targetClass.CurrentStudentCount < 0) targetClass.CurrentStudentCount = 0;
-
+                    if (targetClass.CurrentStudentCount > 0)
+                    {
+                        targetClass.CurrentStudentCount--;
+                    }
+                    else
+                    {
+                        // If CurrentStudentCount is already 0
+                        // Change to 0 to avoid negative values
+                        targetClass.CurrentStudentCount = 0;
+                    }
                     // if no students left, set to Pending and clean up future Lessons/Schedules
                     if (targetClass.CurrentStudentCount == 0)
                     {
