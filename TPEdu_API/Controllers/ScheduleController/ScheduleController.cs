@@ -28,7 +28,8 @@ namespace TPEdu_API.Controllers.ScheduleController
             [FromQuery] DateTime startDate, 
             [FromQuery] DateTime endDate,
             [FromQuery] string? entryType,
-            [FromQuery] string? classId)
+            [FromQuery] string? classId,
+            [FromQuery] string? studentId)
         {
             if (endDate < startDate)
             {
@@ -37,7 +38,7 @@ namespace TPEdu_API.Controllers.ScheduleController
 
             try
             {
-                var schedule = await _scheduleViewService.GetTutorScheduleAsync(tutorId, startDate, endDate, entryType, classId);
+                var schedule = await _scheduleViewService.GetTutorScheduleAsync(tutorId, startDate, endDate, entryType, classId, studentId);
                 return Ok(ApiResponse<IEnumerable<ScheduleEntryDto>>.Ok(schedule));
             }
             catch (Exception ex)
@@ -54,7 +55,10 @@ namespace TPEdu_API.Controllers.ScheduleController
         /// </summary>
         [HttpGet("my-schedule")]
         [Authorize(Roles = "Student,Parent")] // only Student and Parent can access
-        public async Task<IActionResult> GetMySchedule([FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
+        public async Task<IActionResult> GetMySchedule(
+            [FromQuery] DateTime startDate, 
+            [FromQuery] DateTime endDate,
+            [FromQuery] string? tutorId)
         {
             if (endDate < startDate)
             {
@@ -66,7 +70,7 @@ namespace TPEdu_API.Controllers.ScheduleController
                 // take studentUserId from JWT token
                 var studentUserId = User.RequireUserId();
 
-                var schedule = await _scheduleViewService.GetStudentScheduleAsync(studentUserId, startDate, endDate);
+                var schedule = await _scheduleViewService.GetStudentScheduleAsync(studentUserId, startDate, endDate, tutorId);
                 return Ok(ApiResponse<IEnumerable<ScheduleEntryDto>>.Ok(schedule));
             }
             catch (Exception ex)

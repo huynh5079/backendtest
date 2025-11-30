@@ -16,12 +16,14 @@ namespace BusinessLayer.Service.Interface.IScheduleService
             DateTime startDate, 
             DateTime endDate, 
             string? entryType, 
-            string? classId = null);
+            string? classId = null,
+            string? filterByStudentId = null);
 
         // Get a student's schedule entries between startDate and endDate
         Task<IEnumerable<ScheduleEntryDto>> GetStudentScheduleAsync(
             string studentUserId, 
             DateTime startDate, 
-            DateTime endDate);
+            DateTime endDate,
+            string? filterByTutorId = null);
     }
 }

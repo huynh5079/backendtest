@@ -34,65 +34,44 @@ namespace BusinessLayer.Service.ScheduleService
             DateTime startDate, 
             DateTime endDate, 
             string? entryType,
-            string? classId = null)
+            string? classId = null,
+            string? filterByStudentId = null)
         {
             //  startDate, endDate to UTC, endDate is full day
             var startUtc = startDate.Date.ToUniversalTime();
             // endDate ưill be 00:00 the next day in UTC
             var endUtc = endDate.Date.AddDays(1).ToUniversalTime();
 
-            // define includes with Block
-            Func<IQueryable<ScheduleEntry>, IQueryable<ScheduleEntry>> includes = query =>
-                query.Include(se => se.Lesson)
-                     .Include(se => se.Block)
-                     .OrderBy(se => se.StartTime);
+            // Parse EntryType
+            EntryType? targetEntryType = null;
+            if (!string.IsNullOrEmpty(entryType) && Enum.TryParse<EntryType>(entryType.ToUpper(), out var type))
+            {
+                targetEntryType = type;
+            }
 
-            // create base filter expression
+            // Apply classId filter if provided
+            // Only applies to LESSON entries, BLOCK entries don't have Lesson/Class
             Expression<Func<ScheduleEntry, bool>> filter = se =>
                 se.TutorId == tutorId &&
                 se.DeletedAt == null &&
                 se.StartTime < endUtc &&
-                se.EndTime > startUtc;
+                se.EndTime > startUtc &&
+                // Filter Class
+                (string.IsNullOrEmpty(classId) || (se.Lesson != null && se.Lesson.ClassId == classId)) &&
+                // Filter EntryType
+                (targetEntryType == null || se.EntryType == targetEntryType) &&
+                // Filter Student
+                (string.IsNullOrEmpty(filterByStudentId) || (se.Lesson != null && se.Lesson.Class.ClassAssigns.Any(ca => ca.StudentId == filterByStudentId)));
 
-            // Apply classId filter if provided
-            // Only applies to LESSON entries, BLOCK entries don't have Lesson/Class
-            if (!string.IsNullOrEmpty(classId))
-            {
-                filter = se =>
-                    se.TutorId == tutorId &&
-                    se.DeletedAt == null &&
-                    se.StartTime < endUtc &&
-                    se.EndTime > startUtc &&
-                    se.Lesson != null &&
-                    se.Lesson.ClassId == classId;
-            }
+            // define includes
+            Func<IQueryable<ScheduleEntry>, IQueryable<ScheduleEntry>> includes = query =>
+                query.Include(se => se.Lesson)
+                        .ThenInclude(l => l.Class)
+                            .ThenInclude(c => c.ClassAssigns) // Include to check if belong to this class
+                     .Include(se => se.Block)
+                     .OrderBy(se => se.StartTime);
 
-            if (!string.IsNullOrEmpty(entryType) && Enum.TryParse<EntryType>(entryType.ToUpper(), out var type))
-            {
-                // if have classId -> filter add classId to base
-                if (!string.IsNullOrEmpty(classId))
-                {
-                    filter = se =>
-                        se.TutorId == tutorId &&
-                        se.DeletedAt == null &&
-                        se.StartTime < endUtc &&
-                        se.EndTime > startUtc &&
-                        se.Lesson != null &&
-                        se.Lesson.ClassId == classId &&
-                        se.EntryType == type;
-                }
-                // If no classId, just filter by type
-                else
-                {
-                    filter = se =>
-                        se.TutorId == tutorId &&
-                        se.DeletedAt == null &&
-                        se.StartTime < endUtc &&
-                        se.EndTime > startUtc &&
-                        se.EntryType == type;
-                }
-            }
-
+            // Query
             var scheduleEntries = await _uow.ScheduleEntries.GetAllAsync(
                 filter: filter,
                 includes: includes
@@ -113,11 +92,15 @@ namespace BusinessLayer.Service.ScheduleService
             });
         }
 
-        public async Task<IEnumerable<ScheduleEntryDto>> GetStudentScheduleAsync(string studentUserId, DateTime startDate, DateTime endDate)
+        public async Task<IEnumerable<ScheduleEntryDto>> GetStudentScheduleAsync(
+            string studentUserId, 
+            DateTime startDate, 
+            DateTime endDate,
+            string? filterByTutorId = null)
         {
             // take studentUserId, get StudentProfileId
             var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
-            if (studentProfileId == null)
+            if (string.IsNullOrEmpty(studentProfileId))
                 throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
 
             // change startDate, endDate to UTC, endDate is full day
@@ -132,7 +115,8 @@ namespace BusinessLayer.Service.ScheduleService
                     se.StartTime < endUtc &&
                     se.EndTime > startUtc &&
                     // check if the Lesson's Class has an assignment for this student
-                    se.Lesson.Class.ClassAssigns.Any(ca => ca.StudentId == studentProfileId),
+                    se.Lesson.Class.ClassAssigns.Any(ca => ca.StudentId == studentProfileId) &&
+                    (string.IsNullOrEmpty(filterByTutorId) || se.TutorId == filterByTutorId),
 
                 includes: query => query
                     .Include(se => se.Lesson)
@@ -149,6 +133,7 @@ namespace BusinessLayer.Service.ScheduleService
                 // Find attendance record for this student in the lesson
                 var myAttendance = se.Lesson?.Attendances?
                     .FirstOrDefault(a => a.StudentId == studentProfileId);
+
                 return new ScheduleEntryDto
                 {
                     Id = se.Id,
