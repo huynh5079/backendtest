@@ -17,7 +17,7 @@ namespace BusinessLayer.Service.Interface.IScheduleService
         /// <summary>
         /// Respond to direct request. Returns ClassId if accept=true, null if reject.
         /// </summary>
-        Task<string?> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept);
+        Task<string?> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept, string? meetingLink = null);
 
         // --- PUBLIC/SHARED Actions ---
         Task<ClassRequestResponseDto?> GetClassRequestByIdAsync(string id);

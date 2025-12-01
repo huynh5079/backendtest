@@ -62,7 +62,8 @@ namespace BusinessLayer.Service.ScheduleService
                 Id = Guid.NewGuid().ToString(),
                 TutorId = tutorProfileId,
                 ClassRequestId = dto.ClassRequestId,
-                Status = ApplicationStatus.Pending
+                Status = ApplicationStatus.Pending,
+                MeetingLink = dto.MeetingLink
             };
 
             await _uow.TutorApplications.CreateAsync(newApplication); // Unsave
@@ -168,9 +169,12 @@ namespace BusinessLayer.Service.ScheduleService
                         Subject = request.Subject,
                         EducationLevel = request.EducationLevel,
                         ClassStartDate = request.ClassStartDate,
-                        OnlineStudyLink = request.OnlineStudyLink,
                         StudentLimit = 1, // 1-1
-                        CurrentStudentCount = 1 
+                        CurrentStudentCount = 1 ,
+
+                        OnlineStudyLink = !string.IsNullOrEmpty(application.MeetingLink)
+                                            ? application.MeetingLink
+                                            : request.OnlineStudyLink
                     };
                     await _uow.Classes.CreateAsync(newClass); // no save
 
@@ -200,12 +204,12 @@ namespace BusinessLayer.Service.ScheduleService
 
                     // UPDATE STATUS (Close Request and Application)
                     application.Status = ApplicationStatus.Accepted;
-                    request.Status = ClassRequestStatus.Matched; // Đã khớp gia sư, chờ thanh toán (sẽ chuyển Ongoing khi đã thanh toán)
+                    request.Status = ClassRequestStatus.Matched; // Matched tutor to prevent more applications
 
                     await _uow.TutorApplications.UpdateAsync(application); // Unsave
                     await _uow.ClassRequests.UpdateAsync(request); // Unsave
 
-                    // CREATE CALENDAR (LESSONS AND SCHEDULE ENTRIES)
+                    // create schedule for class based on request schedule
                     await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
                         newClass.Id,
                         application.TutorId,
@@ -288,7 +292,10 @@ namespace BusinessLayer.Service.ScheduleService
                 Status = app.Status,
                 CreatedAt = app.CreatedAt,
                 TutorName = app.Tutor?.User?.UserName, // Include to get name, avatar
-                TutorAvatarUrl = app.Tutor?.User?.AvatarUrl // Include to get name, avatar
+                TutorAvatarUrl = app.Tutor?.User?.AvatarUrl, // Include to get name, avatar
+
+                // Update for link tranfer
+                MeetingLink = app.MeetingLink
             };
         }
 
