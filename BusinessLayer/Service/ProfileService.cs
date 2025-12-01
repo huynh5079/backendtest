@@ -172,7 +172,7 @@ namespace BusinessLayer.Service
             await _uow.Users.UpdateAsync(user);
 
             var sp = await _uow.StudentProfiles.GetByUserIdAsync(userId) ?? new StudentProfile { UserId = userId };
-            //if (dto.EducationLevelId != null) sp.EducationLevelId = dto.EducationLevelId;
+            if (dto.EducationLevel != null) sp.EducationLevel = dto.EducationLevel;
             if (dto.PreferredSubjects != null) sp.PreferredSubjects = dto.PreferredSubjects;
 
             if (string.IsNullOrEmpty(sp.Id))
