@@ -755,6 +755,184 @@ namespace BusinessLayer.Service
 
             return new OperationResult { Status = "Ok", Message = $"Đã tịch thu tiền cọc {depositAmount:N0} VND." };
         }
+
+        /// <summary>
+        /// Partial release escrow - Release một phần cho tutor (khi đã dạy một phần)
+        /// </summary>
+        public async Task<OperationResult> PartialReleaseAsync(string adminUserId, PartialReleaseEscrowRequest req, CancellationToken ct = default)
+        {
+            var esc = await _uow.Escrows.GetByIdAsync(req.EscrowId, ct);
+            if (esc == null) return new OperationResult { Status = "Fail", Message = "Escrow không tồn tại" };
+            if (esc.Status != EscrowStatus.Held && esc.Status != EscrowStatus.PartiallyReleased)
+                return new OperationResult { Status = "Fail", Message = "Escrow không ở trạng thái hợp lệ để partial release" };
+
+            if (req.ReleasePercentage <= 0 || req.ReleasePercentage > 1)
+                return new OperationResult { Status = "Fail", Message = "ReleasePercentage phải trong khoảng (0, 1]" };
+
+            using var tx = await _uow.BeginTransactionAsync();
+
+            var adminWallet = await GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
+            var tutorWallet = await GetOrCreateWalletAsync(esc.TutorUserId, ct);
+
+            // Tính số tiền còn lại có thể release
+            decimal remainingAmount = esc.GrossAmount - esc.ReleasedAmount;
+            decimal releaseAmount = Math.Round(remainingAmount * req.ReleasePercentage, 2, MidpointRounding.AwayFromZero);
+            
+            if (releaseAmount <= 0)
+                return new OperationResult { Status = "Fail", Message = "Không còn tiền để release" };
+
+            // Tính commission và net
+            var commission = Math.Round(releaseAmount * esc.CommissionRateSnapshot, 2, MidpointRounding.AwayFromZero);
+            var net = releaseAmount - commission;
+
+            if (adminWallet.Balance < net)
+                return new OperationResult { Status = "Fail", Message = "Số dư admin không đủ để giải ngân" };
+
+            adminWallet.Balance -= net;
+            tutorWallet.Balance += net;
+
+            await _uow.Transactions.AddAsync(new Transaction
+            {
+                WalletId = adminWallet.Id,
+                Type = TransactionType.PayoutOut,
+                Status = TransactionStatus.Succeeded,
+                Amount = -net,
+                Note = $"Partial release {req.ReleasePercentage:P0} for escrow {esc.Id}",
+                CounterpartyUserId = esc.TutorUserId
+            }, ct);
+
+            await _uow.Transactions.AddAsync(new Transaction
+            {
+                WalletId = tutorWallet.Id,
+                Type = TransactionType.PayoutIn,
+                Status = TransactionStatus.Succeeded,
+                Amount = net,
+                Note = $"Partial payout received for escrow {esc.Id}",
+                CounterpartyUserId = adminUserId
+            }, ct);
+
+            // Cập nhật escrow
+            esc.ReleasedAmount += releaseAmount;
+            if (esc.ReleasedAmount >= esc.GrossAmount)
+            {
+                esc.Status = EscrowStatus.Released;
+            }
+            else
+            {
+                esc.Status = EscrowStatus.PartiallyReleased;
+            }
+            await _uow.Escrows.UpdateAsync(esc);
+            await _uow.SaveChangesAsync();
+
+            // Ghi commission
+            await _uow.Transactions.AddAsync(new Transaction
+            {
+                WalletId = adminWallet.Id,
+                Type = TransactionType.Commission,
+                Status = TransactionStatus.Succeeded,
+                Amount = commission,
+                Note = $"Commission from partial release escrow {esc.Id}",
+                CounterpartyUserId = esc.TutorUserId
+            }, ct);
+
+            await tx.CommitAsync();
+
+            // Notification cho tutor
+            var notification = await _notificationService.CreateEscrowNotificationAsync(
+                esc.TutorUserId,
+                NotificationType.EscrowReleased,
+                net,
+                esc.ClassId,
+                esc.Id,
+                ct);
+            await _notificationService.SendRealTimeNotificationAsync(esc.TutorUserId, notification, ct);
+
+            return new OperationResult 
+            { 
+                Status = "Ok", 
+                Message = $"Đã giải ngân {releaseAmount:N0} VND ({req.ReleasePercentage:P0}) cho tutor." 
+            };
+        }
+
+        /// <summary>
+        /// Partial refund escrow - Refund một phần cho student (phần chưa học)
+        /// </summary>
+        public async Task<OperationResult> PartialRefundAsync(string adminUserId, PartialRefundEscrowRequest req, CancellationToken ct = default)
+        {
+            var esc = await _uow.Escrows.GetByIdAsync(req.EscrowId, ct);
+            if (esc == null) return new OperationResult { Status = "Fail", Message = "Escrow không tồn tại" };
+            if (esc.Status != EscrowStatus.Held && esc.Status != EscrowStatus.PartiallyReleased)
+                return new OperationResult { Status = "Fail", Message = "Escrow không ở trạng thái hợp lệ để partial refund" };
+
+            if (req.RefundPercentage <= 0 || req.RefundPercentage > 1)
+                return new OperationResult { Status = "Fail", Message = "RefundPercentage phải trong khoảng (0, 1]" };
+
+            using var tx = await _uow.BeginTransactionAsync();
+
+            var adminWallet = await GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
+            var studentWallet = await GetOrCreateWalletAsync(esc.StudentUserId, ct);
+
+            // Tính số tiền còn lại có thể refund (chưa release)
+            decimal remainingAmount = esc.GrossAmount - esc.ReleasedAmount - esc.RefundedAmount;
+            decimal refundAmount = Math.Round(remainingAmount * req.RefundPercentage, 2, MidpointRounding.AwayFromZero);
+            
+            if (refundAmount <= 0)
+                return new OperationResult { Status = "Fail", Message = "Không còn tiền để refund" };
+
+            if (adminWallet.Balance < refundAmount)
+                return new OperationResult { Status = "Fail", Message = "Số dư admin không đủ" };
+
+            adminWallet.Balance -= refundAmount;
+            studentWallet.Balance += refundAmount;
+
+            await _uow.Transactions.AddAsync(new Transaction
+            {
+                WalletId = adminWallet.Id,
+                Type = TransactionType.RefundOut,
+                Status = TransactionStatus.Succeeded,
+                Amount = -refundAmount,
+                Note = $"Partial refund {req.RefundPercentage:P0} for escrow {esc.Id}",
+                CounterpartyUserId = esc.StudentUserId
+            }, ct);
+
+            await _uow.Transactions.AddAsync(new Transaction
+            {
+                WalletId = studentWallet.Id,
+                Type = TransactionType.RefundIn,
+                Status = TransactionStatus.Succeeded,
+                Amount = refundAmount,
+                Note = $"Partial refund received for escrow {esc.Id}",
+                CounterpartyUserId = adminUserId
+            }, ct);
+
+            // Cập nhật escrow
+            esc.RefundedAmount += refundAmount;
+            if (esc.RefundedAmount + esc.ReleasedAmount >= esc.GrossAmount)
+            {
+                esc.Status = EscrowStatus.Refunded;
+                esc.RefundedAt = DateTime.UtcNow;
+            }
+            await _uow.Escrows.UpdateAsync(esc);
+            await _uow.SaveChangesAsync();
+
+            await tx.CommitAsync();
+
+            // Notification cho student
+            var notification = await _notificationService.CreateEscrowNotificationAsync(
+                esc.StudentUserId,
+                NotificationType.EscrowRefunded,
+                refundAmount,
+                esc.ClassId,
+                esc.Id,
+                ct);
+            await _notificationService.SendRealTimeNotificationAsync(esc.StudentUserId, notification, ct);
+
+            return new OperationResult 
+            { 
+                Status = "Ok", 
+                Message = $"Đã hoàn {refundAmount:N0} VND ({req.RefundPercentage:P0}) cho học sinh." 
+            };
+        }
     }
 }
 
