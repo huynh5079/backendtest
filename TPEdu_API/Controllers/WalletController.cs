@@ -81,6 +81,16 @@ namespace TPEdu_API.Controllers
             if (result.Status == "Fail") return BadRequest(result);
             return Ok(result);
         }
+
+        [HttpPost("transfer-to-admin")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> TransferToAdmin([FromBody] DepositWithdrawDto dto)
+        {
+            var userId = User.RequireUserId();
+            var result = await _walletService.TransferToAdminAsync(userId, dto.Amount, dto.Note);
+            if (result.Status == "Fail") return BadRequest(result);
+            return Ok(result);
+        }
     }
 }
 

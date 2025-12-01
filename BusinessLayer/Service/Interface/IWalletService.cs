@@ -22,5 +22,8 @@ namespace BusinessLayer.Service.Interface
 
         // (Tuỳ chọn) Parent nạp cho Student
         Task<OperationResult> DepositForStudentAsync(string payerUserId, string studentUserId, decimal amount, string? note, CancellationToken ct = default);
+
+        // Chuyển tiền trực tiếp vào ví admin (không làm mất ID admin)
+        Task<OperationResult> TransferToAdminAsync(string fromUserId, decimal amount, string? note, CancellationToken ct = default);
     }
 }
