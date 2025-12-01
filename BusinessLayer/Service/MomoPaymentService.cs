@@ -151,32 +151,66 @@ public class MomoPaymentService : IMomoPaymentService
                 return new MomoIpnResponseDto { ResultCode = 0, Message = "ORDER_NOT_FOUND" };
             }
 
-            await _uow.PaymentLogs.AddAsync(new PaymentLog
+            // Bước 1: Tạo và log IPN (sẽ được lưu sau)
+            var paymentLog = new PaymentLog
             {
                 PaymentId = payment.Id,
                 Event = "IPN",
                 Payload = JsonSerializer.Serialize(request, _jsonOptions)
-            }, ct);
+            };
+            await _uow.PaymentLogs.AddAsync(paymentLog, ct);
 
+            // Bước 2: Cập nhật thông tin payment cơ bản (ResultCode, Message)
             payment.ResultCode = request.ResultCode;
             payment.Message = request.Message;
 
+            // Bước 3: Xử lý dựa trên ResultCode
             if (request.ResultCode == 0)
             {
+                // Thanh toán thành công
                 if (payment.Status != PaymentStatus.Paid)
                 {
+                    // Cập nhật trạng thái payment thành Paid
                     payment.Status = PaymentStatus.Paid;
                     payment.PaidAt = DateTime.UtcNow;
                     payment.TransactionId = request.TransId;
 
-                    await ApplyPaymentSuccessAsync(payment, request, ct);
+                    // QUAN TRỌNG: Lưu trạng thái payment và log TRƯỚC (trước khi xử lý business logic)
+                    // Đảm bảo trạng thái payment luôn được cập nhật ngay cả khi business logic thất bại
+                    await _uow.SaveChangesAsync();
 
+                    // Bước 4: Áp dụng business logic (escrow/wallet deposit) - bọc trong try-catch
+                    // Nếu bước này thất bại, trạng thái payment đã được lưu là Paid (đúng)
+                    try
+                    {
+                        await ApplyPaymentSuccessAsync(payment, request, ct);
+                        // Lưu các thay đổi business logic (số dư ví, giao dịch, v.v.)
+                        await _uow.SaveChangesAsync();
+                    }
+                    catch (Exception ex)
+                    {
+                        // Ghi log lỗi nhưng không làm fail IPN response
+                        // Trạng thái payment đã là Paid, đây là trạng thái đúng
+                        _logger.LogError(ex, 
+                            "Lỗi khi áp dụng business logic cho payment {PaymentId} (OrderId: {OrderId}). " +
+                            "Trạng thái payment đã được cập nhật thành Paid. Lỗi: {ErrorMessage}", 
+                            payment.Id, payment.OrderId, ex.Message);
+                        
+                        // Tùy chọn: Có thể tạo notification hoặc alert ở đây để admin điều tra
+                    }
+                }
+                else
+                {
+                    // Payment đã được đánh dấu là Paid (IPN trùng lặp hoặc retry)
+                    // Chỉ cần lưu log và cập nhật message/resultCode
                     await _uow.SaveChangesAsync();
                 }
             }
             else
             {
+                // Thanh toán thất bại (ResultCode != 0)
                 payment.Status = PaymentStatus.Failed;
+                // Lưu trạng thái Failed và log
                 await _uow.SaveChangesAsync();
             }
 
