@@ -16,6 +16,14 @@ namespace BusinessLayer.DTOs.Schedule.Class
     }
 
     /// <summary>
+    /// DTO cho Tutor cancel class request
+    /// </summary>
+    public class CancelClassByTutorRequestDto
+    {
+        public string? Reason { get; set; } // Lý do hủy (optional)
+    }
+
+    /// <summary>
     /// Response khi cancel class
     /// </summary>
     public class CancelClassResponseDto

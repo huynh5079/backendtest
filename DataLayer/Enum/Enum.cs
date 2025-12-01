@@ -199,6 +199,7 @@ namespace DataLayer.Enum
         IncorrectInfo,     // Thông tin sai (giá, lịch, môn học)
         Other              // Lý do khác
     }
+
     //Schedule Entry Type  
     public enum EntryType
     {
