@@ -149,8 +149,7 @@ namespace BusinessLayer.Service.ScheduleService
                         throw new KeyNotFoundException("Không tìm thấy lớp học.");
 
                     // validate Class status
-                    if (targetClass.Status == ClassStatus.Pending ||
-                        targetClass.Status == ClassStatus.Completed ||
+                    if (targetClass.Status == ClassStatus.Completed ||
                         targetClass.Status == ClassStatus.Cancelled)
                     {
                         throw new InvalidOperationException($"Không thể rút khỏi lớp học đang ở trạng thái '{targetClass.Status}'.");
@@ -162,34 +161,53 @@ namespace BusinessLayer.Service.ScheduleService
                     // delete ClassAssign
                     _context.ClassAssigns.Remove(assignment); //using _context to avoid tracking issues
 
-                    // update Class
-                    targetClass.CurrentStudentCount--;
-
-                    // if no students left, set to Pending and remove future Lessons/ScheduleEntries
+                    // update Class, decrease student count
+                    if (targetClass.CurrentStudentCount > 0)
+                    {
+                        targetClass.CurrentStudentCount--;
+                    }
+                    else
+                    {
+                        // If CurrentStudentCount is already 0
+                        // Change to 0 to avoid negative values
+                        targetClass.CurrentStudentCount = 0;
+                    }
+                    // if no students left, set to Pending and clean up future Lessons/Schedules
                     if (targetClass.CurrentStudentCount == 0)
                     {
-                        targetClass.Status = ClassStatus.Pending;
+                        targetClass.Status = ClassStatus.Cancelled;
 
-                        // find future Lessons
-                        var futureLessons = await _context.Lessons
-                            .Where(l => l.ClassId == classId && l.Status == LessonStatus.SCHEDULED)
+                        // find and delete future ScheduleEntries and Lessons
+                        // include Lesson when querying ScheduleEntries
+                        var futureEntries = await _context.ScheduleEntries
+                            .Include(se => se.Lesson)
+                            .Where(se => se.Lesson.ClassId == classId && se.StartTime > DateTime.Now)
                             .ToListAsync();
 
-                        if (futureLessons.Any())
+                        if (futureEntries.Any())
                         {
-                            var futureLessonIds = futureLessons.Select(l => l.Id).ToList();
+                            // take lessonids of future entries to delete lessons
+                            // use Distinct to avoid duplicates
+                            var futureLessonIds = futureEntries
+                                .Select(se => se.LessonId)
+                                .Where(id => id != null)
+                                .Distinct()
+                                .ToList();
 
-                            var futureEntries = await _context.ScheduleEntries
-                                .Where(se => futureLessonIds.Contains(se.LessonId))
-                                .ToListAsync();
-
-                            // delete ScheduleEntries
+                            // delete future ScheduleEntries first (FK constraints)
                             _context.ScheduleEntries.RemoveRange(futureEntries);
-                            // delete Lessons
-                            _context.Lessons.RemoveRange(futureLessons);
+
+                            // find and delete future Lessons related
+                            if (futureLessonIds.Any())
+                            {
+                                var futureLessons = await _context.Lessons
+                                    .Where(l => futureLessonIds.Contains(l.Id))
+                                    .ToListAsync();
+
+                                _context.Lessons.RemoveRange(futureLessons);
+                            }
                         }
                     }
-
                     await _uow.Classes.UpdateAsync(targetClass); // non save
 
                     // save all
@@ -312,35 +330,95 @@ namespace BusinessLayer.Service.ScheduleService
             };
         }
 
-        public async Task<List<TutorStudentDto>> GetStudentsByTutorAsync(string tutorUserId)
+        //public async Task<List<TutorStudentDto>> GetStudentsByTutorAsync(string tutorUserId)
+        //{
+        //    var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
+        //    if (tutorProfileId == null)
+        //        throw new UnauthorizedAccessException("Tài khoản gia sư không hợp lệ.");
+
+        //    // Lấy tất cả ClassAssign thuộc về các lớp của Tutor này
+        //    // Điều kiện: Lớp của Tutor && Học sinh đã được Approved
+        //    var assigns = await _uow.ClassAssigns.GetAllAsync(
+        //        filter: ca => ca.Class != null &&
+        //                      ca.Class.TutorId == tutorProfileId &&
+        //                      ca.ApprovalStatus == ApprovalStatus.Approved,
+        //        includes: q => q.Include(ca => ca.Class)
+        //                        .Include(ca => ca.Student).ThenInclude(s => s!.User)
+        //    );
+
+        //    return assigns.Select(ca => new TutorStudentDto
+        //    {
+        //        StudentId = ca.StudentId!,
+        //        StudentUserId = ca.Student?.UserId ?? "",
+        //        StudentName = ca.Student?.User?.UserName ?? "N/A",
+        //        StudentEmail = ca.Student?.User?.Email,
+        //        StudentPhone = ca.Student?.User?.Phone,
+        //        StudentAvatarUrl = ca.Student?.User?.AvatarUrl,
+
+        //        ClassId = ca.ClassId!,
+        //        ClassTitle = ca.Class?.Title ?? "N/A",
+        //        StudentLimit = ca.Class?.StudentLimit ?? 0,
+        //        JoinedAt = ca.EnrolledAt ?? ca.CreatedAt
+        //    }).ToList();
+        //}
+
+        // Filter students by tutor and class
+        public async Task<List<RelatedResourceDto>> GetMyTutorsAsync(string studentUserId)
         {
-            var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
-            if (tutorProfileId == null)
-                throw new UnauthorizedAccessException("Tài khoản gia sư không hợp lệ.");
+            // take student profile id
+            var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
 
-            // Lấy tất cả ClassAssign thuộc về các lớp của Tutor này
-            // Điều kiện: Lớp của Tutor && Học sinh đã được Approved
-            var assigns = await _uow.ClassAssigns.GetAllAsync(
-                filter: ca => ca.Class != null &&
-                              ca.Class.TutorId == tutorProfileId &&
-                              ca.ApprovalStatus == ApprovalStatus.Approved,
-                includes: q => q.Include(ca => ca.Class)
-                                .Include(ca => ca.Student).ThenInclude(s => s!.User)
-            );
+            // Check null
+            if (studentProfileId == null) return new List<RelatedResourceDto>();
 
-            return assigns.Select(ca => new TutorStudentDto
+            var tutors = await _context.ClassAssigns
+                .Include(ca => ca.Class)
+                    .ThenInclude(c => c.Tutor)
+                        .ThenInclude(t => t.User)
+                .Where(ca => ca.StudentId == studentProfileId
+                             && ca.Class.Status != ClassStatus.Cancelled)
+                .Select(ca => ca.Class.Tutor)
+                .Distinct()
+                .ToListAsync();
+
+            return tutors.Select(t => new RelatedResourceDto
             {
-                StudentId = ca.StudentId!,
-                StudentUserId = ca.Student?.UserId ?? "",
-                StudentName = ca.Student?.User?.UserName ?? "N/A",
-                StudentEmail = ca.Student?.User?.Email,
-                StudentPhone = ca.Student?.User?.Phone,
-                StudentAvatarUrl = ca.Student?.User?.AvatarUrl,
+                ProfileId = t.Id.ToString(), // TutorId thường là chuỗi
+                UserId = t.UserId,
+                FullName = t.User?.UserName ?? t.User?.UserName ?? "N/A",
+                AvatarUrl = t.User?.AvatarUrl,
+                Email = t.User?.Email,
+                Phone = t.User?.Phone
+            }).ToList();
+        }
 
-                ClassId = ca.ClassId!,
-                ClassTitle = ca.Class?.Title ?? "N/A",
-                StudentLimit = ca.Class?.StudentLimit ?? 0,
-                JoinedAt = ca.EnrolledAt ?? ca.CreatedAt
+        public async Task<List<RelatedResourceDto>> GetMyStudentsAsync(string tutorUserId)
+        {
+            // SỬA LỖI 2: Gọi đúng tên hàm trong Interface
+            var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
+
+            // SỬA LỖI 1: tutorProfileId là string?, check null trực tiếp
+            if (string.IsNullOrEmpty(tutorProfileId)) return new List<RelatedResourceDto>();
+
+            var students = await _context.ClassAssigns
+                .Include(ca => ca.Class)
+                .Include(ca => ca.Student)
+                    .ThenInclude(s => s.User)
+                // SỬA LỖI 1: So sánh trực tiếp, KHÔNG dùng .Value
+                .Where(ca => ca.Class.TutorId == tutorProfileId
+                             && ca.Class.Status != ClassStatus.Cancelled)
+                .Select(ca => ca.Student)
+                .Distinct()
+                .ToListAsync();
+
+            return students.Select(s => new RelatedResourceDto
+            {
+                ProfileId = s.Id.ToString(),
+                UserId = s.UserId,
+                FullName = s.User?.UserName ?? s.User?.UserName ?? "N/A",
+                AvatarUrl = s.User?.AvatarUrl,
+                Email = s.User?.Email,
+                Phone = s.User?.Phone
             }).ToList();
         }
 
