@@ -256,8 +256,21 @@ public class MomoPaymentService : IMomoPaymentService
             else
             {
                 // Thanh toán thất bại (ResultCode != 0)
-                payment.Status = PaymentStatus.Failed;
-                // Lưu trạng thái Failed và log
+                // Kiểm tra xem có phải payment expired không
+                var messageLower = request.Message?.ToLowerInvariant() ?? string.Empty;
+                if (messageLower.Contains("hết hạn") || messageLower.Contains("expired") || 
+                    messageLower.Contains("không tồn tại") || messageLower.Contains("not found"))
+                {
+                    payment.Status = PaymentStatus.Expired;
+                    _logger.LogInformation(
+                        "Payment {PaymentId} (OrderId: {OrderId}) đã hết hạn. Message: {Message}",
+                        payment.Id, payment.OrderId, request.Message);
+                }
+                else
+                {
+                    payment.Status = PaymentStatus.Failed;
+                }
+                // Lưu trạng thái và log
                 await _uow.SaveChangesAsync();
             }
 
@@ -316,6 +329,31 @@ public class MomoPaymentService : IMomoPaymentService
         var momoResponse = JsonSerializer.Deserialize<MomoQueryResponse>(responseContent, _jsonOptions)
             ?? throw new InvalidOperationException("MoMo query response invalid.");
 
+        // Cập nhật payment status nếu cần
+        if (momoResponse.ResultCode != 0)
+        {
+            var messageLower = momoResponse.Message?.ToLowerInvariant() ?? string.Empty;
+            if (messageLower.Contains("hết hạn") || messageLower.Contains("expired") || 
+                messageLower.Contains("không tồn tại") || messageLower.Contains("not found"))
+            {
+                if (payment.Status != PaymentStatus.Expired)
+                {
+                    payment.Status = PaymentStatus.Expired;
+                    payment.Message = momoResponse.Message;
+                    await _uow.SaveChangesAsync();
+                    _logger.LogInformation(
+                        "Payment {PaymentId} (OrderId: {OrderId}) đã được cập nhật thành Expired từ Query. Message: {Message}",
+                        payment.Id, payment.OrderId, momoResponse.Message);
+                }
+            }
+            else if (payment.Status == PaymentStatus.Pending)
+            {
+                payment.Status = PaymentStatus.Failed;
+                payment.Message = momoResponse.Message;
+                await _uow.SaveChangesAsync();
+            }
+        }
+
         return new MomoQueryResponseDto
         {
             PaymentId = payment.Id,
@@ -323,7 +361,8 @@ public class MomoPaymentService : IMomoPaymentService
             ResultCode = momoResponse.ResultCode,
             Message = momoResponse.Message,
             TransId = momoResponse.TransId,
-            Status = momoResponse.ResultCode == 0 ? "SUCCESS" : "FAILED",
+            Status = payment.Status == PaymentStatus.Expired ? "EXPIRED" : 
+                     (momoResponse.ResultCode == 0 ? "SUCCESS" : "FAILED"),
             Amount = momoResponse.Amount,
             ResponseTime = momoResponse.ResponseTime
         };
