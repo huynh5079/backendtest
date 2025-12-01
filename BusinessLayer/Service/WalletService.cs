@@ -280,7 +280,12 @@ namespace BusinessLayer.Service
             }
         }
 
-        public async Task<OperationResult> TransferToAdminAsync(string fromUserId, decimal amount, string? note, CancellationToken ct = default)
+        /// <summary>
+        /// User chuyển tiền của chính họ vào ví admin (dùng cho Student/Parent/Tutor)
+        /// API này tự động lấy SystemWalletUserId từ config, không cần userId của admin
+        /// Đảm bảo không làm mất ID admin vì tự động lấy từ SystemWalletOptions
+        /// </summary>
+        public async Task<OperationResult> TransferToAdminAsync(string userId, decimal amount, string? note, CancellationToken ct = default)
         {
             if (amount <= 0) return new OperationResult { Status = "Fail", Message = "Amount must be > 0" };
             if (string.IsNullOrWhiteSpace(_systemWalletOptions.SystemWalletUserId))
@@ -290,38 +295,38 @@ namespace BusinessLayer.Service
 
             using var tx = await _uow.BeginTransactionAsync();
 
-            var fromWallet = await GetMyWalletAsync(fromUserId, ct);
+            var userWallet = await GetMyWalletAsync(userId, ct);
             var adminWallet = await GetMyWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
 
-            if (fromWallet.IsFrozen) return new OperationResult { Status = "Fail", Message = "Sender wallet is frozen" };
+            if (userWallet.IsFrozen) return new OperationResult { Status = "Fail", Message = "Your wallet is frozen" };
             if (adminWallet.IsFrozen) return new OperationResult { Status = "Fail", Message = "Admin wallet is frozen" };
-            if (fromWallet.Balance < amount) return new OperationResult { Status = "Fail", Message = "Insufficient balance" };
+            if (userWallet.Balance < amount) return new OperationResult { Status = "Fail", Message = "Insufficient balance" };
 
-            fromWallet.Balance -= amount;
+            userWallet.Balance -= amount;
             adminWallet.Balance += amount;
 
-            await _uow.Wallets.Update(fromWallet);
+            await _uow.Wallets.Update(userWallet);
             await _uow.Wallets.Update(adminWallet);
 
-            var fromTransaction = new Transaction
+            var userTransaction = new Transaction
             {
-                WalletId = fromWallet.Id,
+                WalletId = userWallet.Id,
                 Type = TransactionType.TransferOut,
                 Status = TransactionStatus.Succeeded,
                 Amount = amount,
-                Note = note ?? "Transfer to admin",
+                Note = note ?? "Chuyển tiền vào ví admin",
                 CounterpartyUserId = _systemWalletOptions.SystemWalletUserId
             };
-            await _uow.Transactions.AddAsync(fromTransaction, ct);
+            await _uow.Transactions.AddAsync(userTransaction, ct);
 
             var adminTransaction = new Transaction
             {
                 WalletId = adminWallet.Id,
-                Type = TransactionType.EscrowIn,
+                Type = TransactionType.TransferIn,
                 Status = TransactionStatus.Succeeded,
                 Amount = amount,
-                Note = note ?? $"Received from {fromUserId}",
-                CounterpartyUserId = fromUserId
+                Note = note ?? $"Nhận tiền từ user {userId}",
+                CounterpartyUserId = userId
             };
             await _uow.Transactions.AddAsync(adminTransaction, ct);
 
@@ -329,20 +334,20 @@ namespace BusinessLayer.Service
             {
                 await _uow.SaveChangesAsync();
 
-                var fromNotification = await _notificationService.CreateWalletNotificationAsync(
-                    fromUserId,
+                var userNotification = await _notificationService.CreateWalletNotificationAsync(
+                    userId,
                     NotificationType.WalletTransferOut,
                     amount,
-                    note,
-                    fromTransaction.Id,
+                    note ?? "Chuyển tiền vào ví admin",
+                    userTransaction.Id,
                     ct);
 
                 await _uow.SaveChangesAsync();
 
-                await _notificationService.SendRealTimeNotificationAsync(fromUserId, fromNotification, ct);
+                await _notificationService.SendRealTimeNotificationAsync(userId, userNotification, ct);
 
                 await tx.CommitAsync();
-                return new OperationResult { Status = "Ok", Message = "Transfer to admin successful" };
+                return new OperationResult { Status = "Ok", Message = "Chuyển tiền vào ví admin thành công" };
             }
             catch (DbUpdateConcurrencyException)
             {

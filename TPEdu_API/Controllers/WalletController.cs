@@ -82,8 +82,13 @@ namespace TPEdu_API.Controllers
             return Ok(result);
         }
 
+        /// <summary>
+        /// User chuyển tiền của chính họ vào ví admin (dùng cho Student/Parent/Tutor)
+        /// API này tự động lấy SystemWalletUserId từ config, không cần userId của admin
+        /// Đảm bảo không làm mất ID admin vì tự động lấy từ SystemWalletOptions
+        /// </summary>
         [HttpPost("transfer-to-admin")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Student,Parent,Tutor")]
         public async Task<IActionResult> TransferToAdmin([FromBody] DepositWithdrawDto dto)
         {
             var userId = User.RequireUserId();

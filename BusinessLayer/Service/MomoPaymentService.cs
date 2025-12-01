@@ -151,7 +151,12 @@ public class MomoPaymentService : IMomoPaymentService
                 return new MomoIpnResponseDto { ResultCode = 0, Message = "ORDER_NOT_FOUND" };
             }
 
-            // Bước 1: Tạo và log IPN (sẽ được lưu sau)
+            // Bước 1: Log thông tin IPN request để debug
+            _logger.LogInformation(
+                "Nhận IPN từ MoMo: OrderId={OrderId}, ResultCode={ResultCode}, TransId={TransId}, Message={Message}",
+                request.OrderId, request.ResultCode, request.TransId ?? "NULL", request.Message);
+
+            // Bước 2: Tạo và log IPN (sẽ được lưu sau)
             var paymentLog = new PaymentLog
             {
                 PaymentId = payment.Id,
@@ -160,11 +165,11 @@ public class MomoPaymentService : IMomoPaymentService
             };
             await _uow.PaymentLogs.AddAsync(paymentLog, ct);
 
-            // Bước 2: Cập nhật thông tin payment cơ bản (ResultCode, Message)
+            // Bước 3: Cập nhật thông tin payment cơ bản (ResultCode, Message)
             payment.ResultCode = request.ResultCode;
             payment.Message = request.Message;
 
-            // Bước 3: Xử lý dựa trên ResultCode
+            // Bước 4: Xử lý dựa trên ResultCode
             if (request.ResultCode == 0)
             {
                 // Thanh toán thành công
@@ -173,7 +178,21 @@ public class MomoPaymentService : IMomoPaymentService
                     // Cập nhật trạng thái payment thành Paid
                     payment.Status = PaymentStatus.Paid;
                     payment.PaidAt = DateTime.UtcNow;
-                    payment.TransactionId = request.TransId;
+                    
+                    // Cập nhật TransactionId nếu có
+                    if (!string.IsNullOrWhiteSpace(request.TransId))
+                    {
+                        payment.TransactionId = request.TransId;
+                        _logger.LogInformation(
+                            "Đã cập nhật TransactionId={TransactionId} cho payment {PaymentId} (OrderId: {OrderId})",
+                            request.TransId, payment.Id, payment.OrderId);
+                    }
+                    else
+                    {
+                        _logger.LogWarning(
+                            "MoMo IPN thành công nhưng TransId rỗng cho payment {PaymentId} (OrderId: {OrderId})",
+                            payment.Id, payment.OrderId);
+                    }
 
                     // QUAN TRỌNG: Lưu trạng thái payment và log TRƯỚC (trước khi xử lý business logic)
                     // Đảm bảo trạng thái payment luôn được cập nhật ngay cả khi business logic thất bại
@@ -183,18 +202,31 @@ public class MomoPaymentService : IMomoPaymentService
                     // Nếu bước này thất bại, trạng thái payment đã được lưu là Paid (đúng)
                     try
                     {
+                        _logger.LogInformation(
+                            "Bắt đầu áp dụng business logic cho payment {PaymentId} (OrderId: {OrderId}, ContextType: {ContextType}, ContextId: {ContextId})",
+                            payment.Id, payment.OrderId, payment.ContextType, payment.ContextId);
+                        
                         await ApplyPaymentSuccessAsync(payment, request, ct);
+                        
+                        _logger.LogInformation(
+                            "Business logic đã được áp dụng thành công cho payment {PaymentId}. Đang lưu thay đổi...",
+                            payment.Id);
+                        
                         // Lưu các thay đổi business logic (số dư ví, giao dịch, v.v.)
                         await _uow.SaveChangesAsync();
+                        
+                        _logger.LogInformation(
+                            "Đã lưu thành công business logic cho payment {PaymentId} (OrderId: {OrderId})",
+                            payment.Id, payment.OrderId);
                     }
                     catch (Exception ex)
                     {
-                        // Ghi log lỗi nhưng không làm fail IPN response
-                        // Trạng thái payment đã là Paid, đây là trạng thái đúng
+                        // Ghi log lỗi chi tiết với stack trace đầy đủ
                         _logger.LogError(ex, 
-                            "Lỗi khi áp dụng business logic cho payment {PaymentId} (OrderId: {OrderId}). " +
-                            "Trạng thái payment đã được cập nhật thành Paid. Lỗi: {ErrorMessage}", 
-                            payment.Id, payment.OrderId, ex.Message);
+                            "LỖI NGHIÊM TRỌNG: Không thể áp dụng business logic cho payment {PaymentId} (OrderId: {OrderId}, ContextType: {ContextType}, ContextId: {ContextId}). " +
+                            "Trạng thái payment đã được cập nhật thành Paid nhưng tiền CHƯA được cộng vào ví. " +
+                            "Lỗi: {ErrorMessage}. StackTrace: {StackTrace}",
+                            payment.Id, payment.OrderId, payment.ContextType, payment.ContextId, ex.Message, ex.StackTrace);
                         
                         // Tùy chọn: Có thể tạo notification hoặc alert ở đây để admin điều tra
                     }
@@ -202,7 +234,22 @@ public class MomoPaymentService : IMomoPaymentService
                 else
                 {
                     // Payment đã được đánh dấu là Paid (IPN trùng lặp hoặc retry)
-                    // Chỉ cần lưu log và cập nhật message/resultCode
+                    // Cập nhật TransactionId nếu chưa có hoặc nếu request có TransId mới
+                    if (string.IsNullOrWhiteSpace(payment.TransactionId) && !string.IsNullOrWhiteSpace(request.TransId))
+                    {
+                        payment.TransactionId = request.TransId;
+                        _logger.LogInformation(
+                            "Đã cập nhật TransactionId={TransactionId} cho payment đã Paid {PaymentId} (OrderId: {OrderId}) - IPN retry",
+                            request.TransId, payment.Id, payment.OrderId);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(request.TransId) && payment.TransactionId != request.TransId)
+                    {
+                        _logger.LogWarning(
+                            "IPN retry với TransId khác: Payment {PaymentId} có TransactionId={OldTransId}, IPN gửi TransId={NewTransId}",
+                            payment.Id, payment.TransactionId, request.TransId);
+                    }
+                    
+                    // Lưu log và cập nhật message/resultCode
                     await _uow.SaveChangesAsync();
                 }
             }
@@ -504,31 +551,76 @@ public class MomoPaymentService : IMomoPaymentService
 
     private async Task ApplyWalletDepositAsync(Payment payment, MomoIpnRequestDto request, CancellationToken ct)
     {
-        var wallet = await _walletService.GetMyWalletAsync(payment.ContextId, ct);
-        wallet.Balance += payment.Amount;
-        await _uow.Wallets.Update(wallet);
+        _logger.LogInformation(
+            "Bắt đầu cộng tiền vào ví cho payment {PaymentId} (OrderId: {OrderId}, UserId: {UserId}, Amount: {Amount})",
+            payment.Id, payment.OrderId, payment.ContextId, payment.Amount);
 
-        var transaction = new Transaction
+        try
         {
-            WalletId = wallet.Id,
-            Type = TransactionType.Credit,
-            Status = TransactionStatus.Succeeded,
-            Amount = payment.Amount,
-            Note = $"MoMo wallet deposit {payment.OrderId}",
-            CounterpartyUserId = payment.ContextId
-        };
+            // Bước 1: Lấy hoặc tạo wallet
+            var wallet = await _walletService.GetMyWalletAsync(payment.ContextId, ct);
+            _logger.LogInformation(
+                "Đã lấy wallet {WalletId} cho user {UserId}. Số dư hiện tại: {CurrentBalance}",
+                wallet.Id, payment.ContextId, wallet.Balance);
 
-        await _uow.Transactions.AddAsync(transaction, ct);
+            // Bước 2: Cộng tiền vào ví
+            var oldBalance = wallet.Balance;
+            wallet.Balance += payment.Amount;
+            await _uow.Wallets.Update(wallet);
+            _logger.LogInformation(
+                "Đã cập nhật số dư ví: {OldBalance} -> {NewBalance} (+{Amount})",
+                oldBalance, wallet.Balance, payment.Amount);
 
-        var notification = await _notificationService.CreateWalletNotificationAsync(
-            payment.ContextId,
-            NotificationType.WalletDeposit,
-            payment.Amount,
-            $"Nạp ví qua MoMo (order {payment.OrderId})",
-            payment.Id,
-            ct);
+            // Bước 3: Tạo transaction record
+            var transaction = new Transaction
+            {
+                WalletId = wallet.Id,
+                Type = TransactionType.Credit,
+                Status = TransactionStatus.Succeeded,
+                Amount = payment.Amount,
+                Note = $"MoMo wallet deposit {payment.OrderId}",
+                CounterpartyUserId = payment.ContextId
+            };
 
-        await _notificationService.SendRealTimeNotificationAsync(payment.ContextId, notification, ct);
+            await _uow.Transactions.AddAsync(transaction, ct);
+            _logger.LogInformation(
+                "Đã tạo transaction {TransactionId} cho wallet {WalletId}",
+                transaction.Id, wallet.Id);
+
+            // Bước 4: Tạo và gửi notification (nếu lỗi ở đây không ảnh hưởng đến việc cộng tiền)
+            try
+            {
+                var notification = await _notificationService.CreateWalletNotificationAsync(
+                    payment.ContextId,
+                    NotificationType.WalletDeposit,
+                    payment.Amount,
+                    $"Nạp ví qua MoMo (order {payment.OrderId})",
+                    payment.Id,
+                    ct);
+
+                await _notificationService.SendRealTimeNotificationAsync(payment.ContextId, notification, ct);
+                _logger.LogInformation("Đã gửi notification thành công cho user {UserId}", payment.ContextId);
+            }
+            catch (Exception notifEx)
+            {
+                // Notification lỗi không ảnh hưởng đến việc cộng tiền
+                _logger.LogWarning(notifEx,
+                    "Không thể gửi notification cho user {UserId} nhưng tiền đã được cộng vào ví",
+                    payment.ContextId);
+            }
+
+            _logger.LogInformation(
+                "Hoàn thành cộng tiền vào ví cho payment {PaymentId} (OrderId: {OrderId})",
+                payment.Id, payment.OrderId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "LỖI khi cộng tiền vào ví cho payment {PaymentId} (OrderId: {OrderId}, UserId: {UserId}, Amount: {Amount}). " +
+                "Lỗi: {ErrorMessage}. StackTrace: {StackTrace}",
+                payment.Id, payment.OrderId, payment.ContextId, payment.Amount, ex.Message, ex.StackTrace);
+            throw; // Re-throw để catch ở trên có thể log và xử lý
+        }
     }
 
     private async Task<Wallet> CreateWalletAsync(string userId, CancellationToken ct)
