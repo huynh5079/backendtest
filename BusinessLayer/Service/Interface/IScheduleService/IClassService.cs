@@ -24,6 +24,9 @@ namespace BusinessLayer.Service.Interface.IScheduleService
         Task<bool> DeleteClassAsync(string tutorUserId, string classId);
         Task<bool> CompleteClassAsync(string tutorUserId, string classId); // Hoàn thành lớp và giải ngân escrow
 
+        // === Tutor (Class cancellation) ===
+        Task<CancelClassResponseDto> CancelClassByTutorAsync(string tutorUserId, string classId, string? reason); // Tutor hủy lớp sớm hoặc bỏ giữa chừng
+
         // === Admin (Class cancellation) ===
         Task<CancelClassResponseDto> CancelClassByAdminAsync(string adminUserId, CancelClassRequestDto request); // Admin hủy lớp
         Task<CancelClassResponseDto> CancelStudentEnrollmentAsync(string adminUserId, string classId, string studentId, ClassCancelReason reason, string? note); // Admin hủy 1 học sinh khỏi lớp

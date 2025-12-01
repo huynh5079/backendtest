@@ -107,6 +107,9 @@ namespace BusinessLayer.Service.ScheduleService
                 }
             }
 
+            // Kiểm tra duplicate class - Phòng chống trùng lặp
+            await CheckForDuplicateClassAsync(tutorId, createDto);
+
             var newClass = new Class(); // create outside transaction for return purpose
             var executionStrategy = _context.Database.CreateExecutionStrategy();
 
@@ -329,12 +332,47 @@ namespace BusinessLayer.Service.ScheduleService
             if (targetClass.Status != ClassStatus.Ongoing)
                 throw new InvalidOperationException($"Chỉ có thể hoàn thành lớp học đang ở trạng thái Ongoing.");
 
+            // Kiểm tra số buổi đã hoàn thành ≥ 80%
+            var completedLessons = await _context.Lessons
+                .Where(l => l.ClassId == classId && l.Status == LessonStatus.COMPLETED)
+                .CountAsync();
+            
+            var totalLessons = await _context.Lessons
+                .Where(l => l.ClassId == classId)
+                .CountAsync();
+
+            if (totalLessons == 0)
+                throw new InvalidOperationException("Lớp học chưa có buổi học nào. Không thể hoàn thành.");
+
+            decimal completionPercentage = (decimal)completedLessons / totalLessons;
+            const decimal REQUIRED_COMPLETION_PERCENTAGE = 0.8m; // 80%
+
+            if (completionPercentage < REQUIRED_COMPLETION_PERCENTAGE)
+            {
+                throw new InvalidOperationException(
+                    $"Không thể hoàn thành lớp học. Yêu cầu hoàn thành ít nhất {REQUIRED_COMPLETION_PERCENTAGE * 100}% số buổi học. " +
+                    $"Hiện tại: {completedLessons}/{totalLessons} buổi ({completionPercentage * 100:F1}%).");
+            }
+
+            // Kiểm tra duplicate prevention - Đảm bảo escrow chưa được release
             // Tìm tất cả Escrow của lớp này (với lớp group có nhiều escrow)
             var escrows = await _mainUow.Escrows.GetAllAsync(
                 filter: e => e.ClassId == classId && e.Status == EscrowStatus.Held);
 
             if (!escrows.Any())
                 throw new InvalidOperationException("Không tìm thấy escrow cho lớp học này. Vui lòng kiểm tra lại.");
+
+            // Kiểm tra xem có escrow nào đã được release chưa (duplicate prevention)
+            var alreadyReleasedEscrows = await _mainUow.Escrows.GetAllAsync(
+                filter: e => e.ClassId == classId && 
+                           (e.Status == EscrowStatus.Released || e.Status == EscrowStatus.PartiallyReleased));
+
+            if (alreadyReleasedEscrows.Any())
+            {
+                throw new InvalidOperationException(
+                    "Không thể hoàn thành lớp học. Một số escrow đã được giải ngân trước đó. " +
+                    "Vui lòng liên hệ admin để kiểm tra.");
+            }
 
             // Cập nhật trạng thái lớp
             targetClass.Status = ClassStatus.Completed;
@@ -373,6 +411,235 @@ namespace BusinessLayer.Service.ScheduleService
             return true;
         }
 
+        /// <summary>
+        /// Tutor hủy lớp sớm hoặc bỏ giữa chừng
+        /// - Tutor cancel sớm (chưa dạy hoặc mới dạy ít buổi) → Refund full cho HS, Forfeit deposit
+        /// - Tutor bỏ giữa chừng (đã dạy một phần) → Partial release cho tutor, refund phần còn lại cho HS, Forfeit deposit
+        /// </summary>
+        public async Task<CancelClassResponseDto> CancelClassByTutorAsync(string tutorUserId, string classId, string? reason)
+        {
+            var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
+            if (tutorProfileId == null)
+                throw new UnauthorizedAccessException("Tài khoản gia sư không hợp lệ.");
+
+            var classEntity = await _uow.Classes.GetByIdAsync(classId);
+            if (classEntity == null)
+                throw new KeyNotFoundException("Không tìm thấy lớp học.");
+
+            // Kiểm tra quyền sở hữu
+            if (classEntity.TutorId != tutorProfileId)
+                throw new UnauthorizedAccessException("Bạn không có quyền hủy lớp học này.");
+
+            // Không cho phép hủy nếu đã Completed hoặc Cancelled
+            if (classEntity.Status == ClassStatus.Completed)
+                throw new InvalidOperationException("Không thể hủy lớp đã hoàn thành.");
+            if (classEntity.Status == ClassStatus.Cancelled)
+                throw new InvalidOperationException("Lớp học đã bị hủy rồi.");
+
+            // Kiểm tra số buổi đã học
+            var completedLessons = await _context.Lessons
+                .Where(l => l.ClassId == classId && l.Status == LessonStatus.COMPLETED)
+                .CountAsync();
+            
+            var totalLessons = await _context.Lessons
+                .Where(l => l.ClassId == classId)
+                .CountAsync();
+
+            bool hasStartedTeaching = completedLessons > 0;
+            decimal teachingPercentage = totalLessons > 0 
+                ? (decimal)completedLessons / totalLessons 
+                : 0;
+
+            // Lấy tất cả escrow của lớp
+            var escrows = await _mainUow.Escrows.GetAllAsync(
+                filter: e => e.ClassId == classId && 
+                           (e.Status == EscrowStatus.Held || e.Status == EscrowStatus.PartiallyReleased));
+
+            // Lấy tutor deposit
+            var tutorDeposit = await _mainUow.TutorDepositEscrows.GetByClassIdAsync(classId);
+
+            using var tx = await _mainUow.BeginTransactionAsync();
+
+            int refundedCount = 0;
+            decimal totalRefunded = 0;
+            bool depositForfeited = false;
+            decimal? depositForfeitAmount = null;
+
+            try
+            {
+                if (!hasStartedTeaching)
+                {
+                    // Tutor cancel sớm - Chưa dạy buổi nào
+                    // → Refund full cho tất cả học sinh, Forfeit deposit về ví admin
+                    foreach (var esc in escrows)
+                    {
+                        if (esc.Status == EscrowStatus.Held)
+                        {
+                            var refundResult = await _escrowService.RefundAsync(tutorUserId, new RefundEscrowRequest { EscrowId = esc.Id });
+                            if (refundResult.Status == "Ok")
+                            {
+                                refundedCount++;
+                                totalRefunded += esc.GrossAmount;
+                            }
+                        }
+                        else if (esc.Status == EscrowStatus.PartiallyReleased)
+                        {
+                            // Refund phần còn lại
+                            decimal remainingPercentage = 1.0m - (esc.ReleasedAmount / esc.GrossAmount);
+                            if (remainingPercentage > 0)
+                            {
+                                var partialRefundResult = await _escrowService.PartialRefundAsync(tutorUserId, new PartialRefundEscrowRequest
+                                {
+                                    EscrowId = esc.Id,
+                                    RefundPercentage = remainingPercentage
+                                });
+                                
+                                if (partialRefundResult.Status == "Ok")
+                                {
+                                    refundedCount++;
+                                    totalRefunded += esc.GrossAmount * remainingPercentage;
+                                }
+                            }
+                        }
+                    }
+
+                    // Forfeit deposit về ví admin (system)
+                    if (tutorDeposit != null && tutorDeposit.Status == TutorDepositStatus.Held)
+                    {
+                        var forfeitResult = await _escrowService.ForfeitDepositAsync(tutorUserId, new ForfeitDepositRequest
+                        {
+                            TutorDepositEscrowId = tutorDeposit.Id,
+                            RefundToStudent = false, // Trả về ví admin (system) như đền bù
+                            Reason = $"Gia sư hủy lớp sớm (chưa dạy buổi nào): {reason ?? "Không có lý do"}"
+                        });
+                        depositForfeited = forfeitResult.Status == "Ok";
+                        if (depositForfeited)
+                        {
+                            depositForfeitAmount = tutorDeposit.DepositAmount;
+                        }
+                    }
+                }
+                else
+                {
+                    // Tutor bỏ giữa chừng - Đã dạy một phần
+                    // → Partial release cho tutor theo % đã dạy, refund phần còn lại cho HS, Forfeit deposit
+                    foreach (var esc in escrows)
+                    {
+                        if (esc.Status == EscrowStatus.Held || esc.Status == EscrowStatus.PartiallyReleased)
+                        {
+                            // Release cho tutor theo % đã dạy
+                            decimal alreadyReleasedPercentage = esc.Status == EscrowStatus.PartiallyReleased
+                                ? esc.ReleasedAmount / esc.GrossAmount
+                                : 0;
+
+                            decimal remainingToRelease = teachingPercentage - alreadyReleasedPercentage;
+                            if (remainingToRelease > 0)
+                            {
+                                await _escrowService.PartialReleaseAsync(tutorUserId, new PartialReleaseEscrowRequest
+                                {
+                                    EscrowId = esc.Id,
+                                    ReleasePercentage = remainingToRelease
+                                });
+                            }
+
+                            // Refund phần còn lại cho HS
+                            decimal remainingPercentage = 1.0m - teachingPercentage;
+                            if (remainingPercentage > 0)
+                            {
+                                var partialRefundResult = await _escrowService.PartialRefundAsync(tutorUserId, new PartialRefundEscrowRequest
+                                {
+                                    EscrowId = esc.Id,
+                                    RefundPercentage = remainingPercentage
+                                });
+                                
+                                if (partialRefundResult.Status == "Ok")
+                                {
+                                    refundedCount++;
+                                    totalRefunded += esc.GrossAmount * remainingPercentage;
+                                }
+                            }
+                        }
+                    }
+
+                    // Forfeit deposit về ví admin
+                    if (tutorDeposit != null && tutorDeposit.Status == TutorDepositStatus.Held)
+                    {
+                        var forfeitResult = await _escrowService.ForfeitDepositAsync(tutorUserId, new ForfeitDepositRequest
+                        {
+                            TutorDepositEscrowId = tutorDeposit.Id,
+                            RefundToStudent = false, // Trả về ví admin
+                            Reason = $"Gia sư bỏ giữa chừng (đã dạy {completedLessons}/{totalLessons} buổi): {reason ?? "Không có lý do"}"
+                        });
+                        depositForfeited = forfeitResult.Status == "Ok";
+                        if (depositForfeited)
+                        {
+                            depositForfeitAmount = tutorDeposit.DepositAmount;
+                        }
+                    }
+                }
+
+                // Cập nhật trạng thái lớp
+                classEntity.Status = ClassStatus.Cancelled;
+                await _uow.Classes.UpdateAsync(classEntity);
+
+                // Xóa future lessons
+                var futureLessons = await _context.Lessons
+                    .Where(l => l.ClassId == classId && l.Status == LessonStatus.SCHEDULED)
+                    .ToListAsync();
+
+                if (futureLessons.Any())
+                {
+                    var futureLessonIds = futureLessons.Select(l => l.Id).ToList();
+                    var futureEntries = await _context.ScheduleEntries
+                        .Where(se => futureLessonIds.Contains(se.LessonId))
+                        .ToListAsync();
+
+                    _context.ScheduleEntries.RemoveRange(futureEntries);
+                    _context.Lessons.RemoveRange(futureLessons);
+                }
+
+                await _uow.SaveChangesAsync();
+                await _mainUow.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                // Gửi notification cho tất cả học sinh
+                var studentUserIds = escrows.Select(e => e.StudentUserId).Distinct().ToList();
+                foreach (var studentUserId in studentUserIds)
+                {
+                    string message = hasStartedTeaching
+                        ? $"Gia sư đã hủy lớp học (đã dạy {completedLessons}/{totalLessons} buổi). {reason ?? ""}"
+                        : $"Gia sư đã hủy lớp học trước khi bắt đầu. {reason ?? ""}";
+                    
+                    var studentNotification = await _notificationService.CreateAccountNotificationAsync(
+                        studentUserId,
+                        NotificationType.ClassCancelled,
+                        message,
+                        classId);
+                    await _uow.SaveChangesAsync();
+                    await _notificationService.SendRealTimeNotificationAsync(studentUserId, studentNotification);
+                }
+
+                return new CancelClassResponseDto
+                {
+                    ClassId = classId,
+                    NewStatus = ClassStatus.Cancelled,
+                    Reason = ClassCancelReason.TutorFault,
+                    RefundedEscrowsCount = refundedCount,
+                    TotalRefundedAmount = totalRefunded,
+                    DepositRefunded = depositForfeited,
+                    DepositRefundAmount = depositForfeitAmount,
+                    Message = hasStartedTeaching
+                        ? $"Đã hủy lớp. Đã hoàn {refundedCount} escrow, tổng {totalRefunded:N0} VND. Deposit đã bị tịch thu."
+                        : $"Đã hủy lớp sớm. Đã hoàn {refundedCount} escrow, tổng {totalRefunded:N0} VND. Deposit đã bị tịch thu."
+                };
+            }
+            catch (Exception)
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
+        }
+
         #endregion
 
         #region Admin Actions
@@ -400,6 +667,28 @@ namespace BusinessLayer.Service.ScheduleService
                 .CountAsync();
 
             bool hasStartedTeaching = completedLessons > 0; // Đã có ít nhất 1 buổi completed
+
+            // Kiểm tra ≥80% hoàn thành - Không cho phép hủy nếu đã hoàn thành ≥80% (trừ một số lý do đặc biệt)
+            decimal completionPercentage = totalLessons > 0 
+                ? (decimal)completedLessons / totalLessons 
+                : 0;
+            
+            bool isEightyPercentOrMoreCompleted = completionPercentage >= 0.8m;
+            
+            // Nếu đã hoàn thành ≥80%, chỉ cho phép hủy với các lý do đặc biệt
+            if (isEightyPercentOrMoreCompleted)
+            {
+                bool isAllowedReason = request.Reason == ClassCancelReason.SystemError 
+                                    || request.Reason == ClassCancelReason.PolicyViolation
+                                    || request.Reason == ClassCancelReason.DuplicateClass;
+                
+                if (!isAllowedReason)
+                {
+                    throw new InvalidOperationException(
+                        $"Không thể hủy lớp học đã hoàn thành {completionPercentage:P0} ({completedLessons}/{totalLessons} buổi). " +
+                        "Chỉ có thể hủy với lý do: Lỗi hệ thống, Vi phạm chính sách, hoặc Lớp trùng lặp.");
+                }
+            }
 
             // Lấy tất cả escrow của lớp
             var escrows = await _mainUow.Escrows.GetAllAsync(
@@ -964,6 +1253,97 @@ namespace BusinessLayer.Service.ScheduleService
         #endregion
 
         #region Helper
+
+        /// <summary>
+        /// Kiểm tra duplicate class - Phòng chống trùng lặp
+        /// Kiểm tra xem có lớp học tương tự đã tồn tại với:
+        /// - Cùng gia sư
+        /// - Cùng môn học
+        /// - Cùng cấp độ
+        /// - Cùng mode (Online/Offline)
+        /// - Lịch học trùng lặp (cùng ngày và thời gian chồng chéo)
+        /// - Giá tương tự (trong khoảng ±10%)
+        /// </summary>
+        private async Task CheckForDuplicateClassAsync(string tutorId, CreateClassDto createDto)
+        {
+            await CheckForDuplicateClassAsync(
+                tutorId,
+                createDto.Subject,
+                createDto.EducationLevel,
+                createDto.Mode,
+                createDto.Price,
+                createDto.ScheduleRules.Select(r => new { r.DayOfWeek, r.StartTime, r.EndTime }).ToList()
+            );
+        }
+
+        /// <summary>
+        /// Overload method để kiểm tra duplicate với các tham số trực tiếp
+        /// </summary>
+        private async Task CheckForDuplicateClassAsync(
+            string tutorId,
+            string subject,
+            string educationLevel,
+            ClassMode mode,
+            decimal price,
+            IEnumerable<dynamic> scheduleRules)
+        {
+            // Tìm các lớp học của cùng gia sư với cùng môn học, cấp độ và mode
+            var existingClasses = await _uow.Classes.GetAllAsync(
+                filter: c => c.TutorId == tutorId
+                           && c.Subject == subject
+                           && c.EducationLevel == educationLevel
+                           && c.Mode == mode
+                           && c.DeletedAt == null
+                           && (c.Status == ClassStatus.Pending || c.Status == ClassStatus.Active || c.Status == ClassStatus.Ongoing),
+                includes: q => q.Include(c => c.ClassSchedules)
+            );
+
+            if (!existingClasses.Any())
+                return; // Không có lớp nào tương tự
+
+            // Kiểm tra giá tương tự (trong khoảng ±10%)
+            decimal priceTolerance = price * 0.1m;
+            var similarPriceClasses = existingClasses
+                .Where(c => c.Price.HasValue && Math.Abs(c.Price.Value - price) <= priceTolerance)
+                .ToList();
+
+            if (!similarPriceClasses.Any())
+                return; // Không có lớp nào có giá tương tự
+
+            // Kiểm tra lịch học trùng lặp
+            foreach (var existingClass in similarPriceClasses)
+            {
+                if (existingClass.ClassSchedules == null || !existingClass.ClassSchedules.Any())
+                    continue;
+
+                // So sánh từng lịch học trong lớp mới với các lịch học trong lớp hiện có
+                foreach (var newSchedule in scheduleRules)
+                {
+                    foreach (var existingSchedule in existingClass.ClassSchedules)
+                    {
+                        // Kiểm tra cùng ngày trong tuần
+                        if ((DayOfWeek)existingSchedule.DayOfWeek == newSchedule.DayOfWeek)
+                        {
+                            // Kiểm tra thời gian chồng chéo
+                            // Hai khoảng thời gian chồng chéo nếu: start1 < end2 && start2 < end1
+                            TimeSpan newStart = newSchedule.StartTime;
+                            TimeSpan newEnd = newSchedule.EndTime;
+                            TimeSpan existingStart = existingSchedule.StartTime;
+                            TimeSpan existingEnd = existingSchedule.EndTime;
+
+                            if (newStart < existingEnd && existingStart < newEnd)
+                            {
+                                throw new InvalidOperationException(
+                                    $"Đã tồn tại lớp học tương tự (ID: {existingClass.Id}, Tiêu đề: {existingClass.Title}) " +
+                                    $"với cùng môn học, cấp độ, mode và lịch học trùng lặp vào {newSchedule.DayOfWeek} " +
+                                    $"từ {newStart:hh\\:mm} đến {newEnd:hh\\:mm}. " +
+                                    "Vui lòng kiểm tra lại hoặc hủy lớp học trùng lặp trước khi tạo lớp mới.");
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         private ClassDto MapToClassDto(Class cls, List<RecurringScheduleRuleDto> rules = null)
         {
