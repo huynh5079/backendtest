@@ -50,6 +50,7 @@ namespace TPEdu_API.Controllers
                 Type = t.Type.ToString(),
                 Amount = t.Amount,
                 Status = t.Status.ToString(),
+                Note = t.Note,
                 CreatedAt = t.CreatedAt
             });
             return Ok(new { items = transactions, page = pageNumber, size = pageSize, total });
@@ -84,7 +85,6 @@ namespace TPEdu_API.Controllers
 
         /// <summary>
         /// User chuyển tiền của chính họ vào ví admin (dùng cho Student/Parent/Tutor)
-        /// API này tự động lấy SystemWalletUserId từ config, không cần userId của admin
         /// Đảm bảo không làm mất ID admin vì tự động lấy từ SystemWalletOptions
         /// </summary>
         [HttpPost("transfer-to-admin")]

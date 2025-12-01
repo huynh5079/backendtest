@@ -213,11 +213,44 @@ public class MomoPaymentService : IMomoPaymentService
                             payment.Id);
                         
                         // Lưu các thay đổi business logic (số dư ví, giao dịch, v.v.)
-                        await _uow.SaveChangesAsync();
-                        
+                        var savedCount = await _uow.SaveChangesAsync();
                         _logger.LogInformation(
-                            "Đã lưu thành công business logic cho payment {PaymentId} (OrderId: {OrderId})",
-                            payment.Id, payment.OrderId);
+                            "Đã lưu thành công business logic cho payment {PaymentId} (OrderId: {OrderId}). Số entities đã lưu: {SavedCount}",
+                            payment.Id, payment.OrderId, savedCount);
+                        
+                        // Kiểm tra xem transaction đã được lưu chưa (chỉ cho WalletDeposit)
+                        if (payment.ContextType == PaymentContextType.WalletDeposit)
+                        {
+                            try
+                            {
+                                var wallet = await _walletService.GetMyWalletAsync(payment.ContextId, ct);
+                                var (transactions, total) = await _uow.Transactions.GetByWalletIdAsync(wallet.Id, 1, 10, ct);
+                                var hasTransaction = transactions.Any(t => 
+                                    t.Type == TransactionType.Credit && 
+                                    t.Status == TransactionStatus.Succeeded &&
+                                    t.Note != null && 
+                                    t.Note.Contains(payment.OrderId));
+                                
+                                if (hasTransaction)
+                                {
+                                    _logger.LogInformation(
+                                        "Đã xác nhận transaction đã được lưu vào database cho payment {PaymentId} (OrderId: {OrderId})",
+                                        payment.Id, payment.OrderId);
+                                }
+                                else
+                                {
+                                    _logger.LogWarning(
+                                        "CẢNH BÁO: Transaction CHƯA được tìm thấy trong database sau khi SaveChangesAsync cho payment {PaymentId} (OrderId: {OrderId})",
+                                        payment.Id, payment.OrderId);
+                                }
+                            }
+                            catch (Exception checkEx)
+                            {
+                                _logger.LogWarning(checkEx,
+                                    "Không thể kiểm tra transaction sau khi lưu cho payment {PaymentId} (OrderId: {OrderId})",
+                                    payment.Id, payment.OrderId);
+                            }
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -234,6 +267,47 @@ public class MomoPaymentService : IMomoPaymentService
                 else
                 {
                     // Payment đã được đánh dấu là Paid (IPN trùng lặp hoặc retry)
+                    // QUAN TRỌNG: Kiểm tra xem business logic đã được thực thi chưa
+                    // Nếu chưa (có thể do lỗi lần trước), cần retry business logic
+                    
+                    _logger.LogInformation(
+                        "IPN retry cho payment đã Paid {PaymentId} (OrderId: {OrderId}). Kiểm tra business logic đã được thực thi chưa...",
+                        payment.Id, payment.OrderId);
+                    
+                    // Kiểm tra xem đã có transaction cho payment này chưa
+                    var hasTransaction = await CheckIfBusinessLogicAppliedAsync(payment, ct);
+                    
+                    if (!hasTransaction)
+                    {
+                        // Business logic chưa được thực thi (có thể do lỗi lần trước)
+                        // Retry business logic
+                        _logger.LogWarning(
+                            "Payment {PaymentId} (OrderId: {OrderId}) đã Paid nhưng business logic CHƯA được thực thi. Đang retry...",
+                            payment.Id, payment.OrderId);
+                        
+                        try
+                        {
+                            await ApplyPaymentSuccessAsync(payment, request, ct);
+                            await _uow.SaveChangesAsync();
+                            _logger.LogInformation(
+                                "Đã retry thành công business logic cho payment {PaymentId} (OrderId: {OrderId})",
+                                payment.Id, payment.OrderId);
+                        }
+                        catch (Exception retryEx)
+                        {
+                            _logger.LogError(retryEx,
+                                "LỖI khi retry business logic cho payment {PaymentId} (OrderId: {OrderId}). " +
+                                "Lỗi: {ErrorMessage}",
+                                payment.Id, payment.OrderId, retryEx.Message);
+                        }
+                    }
+                    else
+                    {
+                        _logger.LogInformation(
+                            "Business logic đã được thực thi cho payment {PaymentId} (OrderId: {OrderId}). IPN retry bình thường.",
+                            payment.Id, payment.OrderId);
+                    }
+                    
                     // Cập nhật TransactionId nếu chưa có hoặc nếu request có TransId mới
                     if (string.IsNullOrWhiteSpace(payment.TransactionId) && !string.IsNullOrWhiteSpace(request.TransId))
                     {
@@ -611,20 +685,31 @@ public class MomoPaymentService : IMomoPaymentService
                 oldBalance, wallet.Balance, payment.Amount);
 
             // Bước 3: Tạo transaction record
+            // Lưu TransactionId từ MoMo vào Note để hiển thị trong lịch sử
+            // Ưu tiên lấy từ payment.TransactionId, nếu chưa có thì lấy từ request.TransId
+            var momoTransId = !string.IsNullOrWhiteSpace(payment.TransactionId) 
+                ? payment.TransactionId 
+                : (!string.IsNullOrWhiteSpace(request.TransId) ? request.TransId : null);
+            
+            var note = !string.IsNullOrWhiteSpace(momoTransId)
+                ? $"MoMo wallet deposit {payment.OrderId} (TransId: {momoTransId})"
+                : $"MoMo wallet deposit {payment.OrderId}";
+            
             var transaction = new Transaction
             {
                 WalletId = wallet.Id,
                 Type = TransactionType.Credit,
                 Status = TransactionStatus.Succeeded,
                 Amount = payment.Amount,
-                Note = $"MoMo wallet deposit {payment.OrderId}",
+                Note = note,
                 CounterpartyUserId = payment.ContextId
             };
 
             await _uow.Transactions.AddAsync(transaction, ct);
             _logger.LogInformation(
-                "Đã tạo transaction {TransactionId} cho wallet {WalletId}",
-                transaction.Id, wallet.Id);
+                "Đã tạo transaction object cho wallet {WalletId}. TransactionId={TransactionId}, WalletId={WalletId}, Amount={Amount}, Type={Type}, Note={Note}. " +
+                "Transaction sẽ được lưu khi SaveChangesAsync được gọi.",
+                wallet.Id, transaction.Id, wallet.Id, transaction.Amount, transaction.Type, transaction.Note);
 
             // Bước 4: Tạo và gửi notification (nếu lỗi ở đây không ảnh hưởng đến việc cộng tiền)
             try
@@ -668,6 +753,46 @@ public class MomoPaymentService : IMomoPaymentService
         await _uow.Wallets.AddAsync(wallet, ct);
         await _uow.SaveChangesAsync();
         return wallet;
+    }
+
+    /// <summary>
+    /// Kiểm tra xem business logic đã được thực thi cho payment chưa
+    /// Bằng cách kiểm tra xem đã có transaction với note chứa OrderId chưa
+    /// </summary>
+    private async Task<bool> CheckIfBusinessLogicAppliedAsync(Payment payment, CancellationToken ct)
+    {
+        try
+        {
+            switch (payment.ContextType)
+            {
+                case PaymentContextType.WalletDeposit:
+                    // Kiểm tra xem đã có transaction Credit với note chứa OrderId chưa
+                    var wallet = await _walletService.GetMyWalletAsync(payment.ContextId, ct);
+                    var (transactions, _) = await _uow.Transactions.GetByWalletIdAsync(wallet.Id, 1, 10, ct);
+                    var hasTransaction = transactions.Any(t => 
+                        t.Type == TransactionType.Credit && 
+                        t.Status == TransactionStatus.Succeeded &&
+                        t.Note != null && 
+                        t.Note.Contains(payment.OrderId));
+                    return hasTransaction;
+
+                case PaymentContextType.Escrow:
+                    // Kiểm tra xem escrow đã được đánh dấu là Held chưa
+                    var escrow = await _uow.Escrows.GetByIdAsync(payment.ContextId, ct);
+                    if (escrow == null) return false;
+                    return escrow.Status == EscrowStatus.Held;
+
+                default:
+                    return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Không thể kiểm tra business logic cho payment {PaymentId} (OrderId: {OrderId}). Giả định là chưa thực thi.",
+                payment.Id, payment.OrderId);
+            return false; // Nếu không kiểm tra được, giả định là chưa thực thi để retry
+        }
     }
 
     #endregion
