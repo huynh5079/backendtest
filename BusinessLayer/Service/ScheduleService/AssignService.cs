@@ -123,7 +123,7 @@ namespace BusinessLayer.Service.ScheduleService
                     await transaction.CommitAsync();
 
                     // Gửi notification cho student khi enroll thành công
-                    var studentProfile = await _uow.StudentProfiles.GetAsync(
+                    var studentProfile = await _mainUow.StudentProfiles.GetAsync(
                         filter: s => s.Id == studentProfileId,
                         includes: q => q.Include(s => s.User));
                     if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
@@ -145,7 +145,7 @@ namespace BusinessLayer.Service.ScheduleService
                     }
 
                     // Gửi notification cho tutor khi có học sinh mới enroll vào lớp
-                    var tutorProfile = await _uow.TutorProfiles.GetByIdAsync(targetClass.TutorId);
+                    var tutorProfile = await _mainUow.TutorProfiles.GetByIdAsync(targetClass.TutorId);
                     if (tutorProfile != null && !string.IsNullOrEmpty(tutorProfile.UserId))
                     {
                         try

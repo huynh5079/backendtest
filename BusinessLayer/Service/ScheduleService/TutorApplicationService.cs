@@ -16,6 +16,7 @@ namespace BusinessLayer.Service.ScheduleService
     public class TutorApplicationService : ITutorApplicationService
     {
         private readonly IScheduleUnitOfWork _uow;
+        private readonly IUnitOfWork _mainUow;
         private readonly TpeduContext _context;
         private readonly ITutorProfileService _tutorProfileService;
         private readonly IStudentProfileService _studentProfileService;
@@ -24,6 +25,7 @@ namespace BusinessLayer.Service.ScheduleService
 
         public TutorApplicationService(
             IScheduleUnitOfWork uow,
+            IUnitOfWork mainUow,
             TpeduContext context,
             ITutorProfileService tutorProfileService,
             IStudentProfileService studentProfileService,
@@ -31,6 +33,7 @@ namespace BusinessLayer.Service.ScheduleService
             INotificationService notificationService)
         {
             _uow = uow;
+            _mainUow = mainUow;
             _context = context;
             _tutorProfileService = tutorProfileService;
             _studentProfileService = studentProfileService;
@@ -77,13 +80,13 @@ namespace BusinessLayer.Service.ScheduleService
             // Gửi notification cho student khi có gia sư mới apply vào request
             if (classRequest.StudentId != null)
             {
-                var studentProfile = await _uow.StudentProfiles.GetByIdAsync(classRequest.StudentId);
+                var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(classRequest.StudentId);
                 if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
                 {
                     try
                     {
                         // Lấy thông tin tutor để lấy tên
-                        var tutorProfile = await _uow.TutorProfiles.GetAsync(
+                        var tutorProfile = await _mainUow.TutorProfiles.GetAsync(
                             filter: t => t.Id == tutorProfileId,
                             includes: q => q.Include(t => t.User));
                         var tutorName = tutorProfile?.User?.UserName ?? "một gia sư";
@@ -260,7 +263,7 @@ namespace BusinessLayer.Service.ScheduleService
                     await transaction.CommitAsync();
 
                     // Gửi notification cho tutor khi application được accept
-                    var tutorProfile = await _uow.TutorProfiles.GetByIdAsync(application.TutorId);
+                    var tutorProfile = await _mainUow.TutorProfiles.GetByIdAsync(application.TutorId);
                     if (tutorProfile != null && !string.IsNullOrEmpty(tutorProfile.UserId))
                     {
                         try
@@ -281,7 +284,7 @@ namespace BusinessLayer.Service.ScheduleService
                     }
 
                     // Gửi notification cho student khi accept application và class được tạo
-                    var studentProfile = await _uow.StudentProfiles.GetByIdAsync(studentProfileId);
+                    var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(studentProfileId);
                     if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
                     {
                         try
@@ -334,7 +337,7 @@ namespace BusinessLayer.Service.ScheduleService
             await _uow.SaveChangesAsync(); // Save
 
             // Gửi notification cho tutor khi application bị reject
-            var tutorProfile = await _uow.TutorProfiles.GetByIdAsync(application.TutorId);
+            var tutorProfile = await _mainUow.TutorProfiles.GetByIdAsync(application.TutorId);
             if (tutorProfile != null && !string.IsNullOrEmpty(tutorProfile.UserId))
             {
                 try

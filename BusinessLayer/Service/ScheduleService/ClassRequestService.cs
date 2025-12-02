@@ -17,6 +17,7 @@ namespace BusinessLayer.Service.ScheduleService;
 public class ClassRequestService : IClassRequestService
 {
     private readonly IScheduleUnitOfWork _uow;
+    private readonly IUnitOfWork _mainUow;
     private readonly IStudentProfileService _studentProfileService;
     private readonly ITutorProfileService _tutorProfileService;
     private readonly TpeduContext _context;
@@ -26,6 +27,7 @@ public class ClassRequestService : IClassRequestService
 
     public ClassRequestService(
         IScheduleUnitOfWork uow,
+        IUnitOfWork mainUow,
         IStudentProfileService studentProfileService,
         ITutorProfileService tutorProfileService,
         TpeduContext context,
@@ -34,6 +36,7 @@ public class ClassRequestService : IClassRequestService
         INotificationService notificationService)
     {
         _uow = uow;
+        _mainUow = mainUow;
         _studentProfileService = studentProfileService;
         _tutorProfileService = tutorProfileService;
         _context = context;
@@ -121,12 +124,12 @@ public class ClassRequestService : IClassRequestService
                 // Gửi notification cho tutor nếu là direct request (có TutorId)
                 if (!string.IsNullOrEmpty(dto.TutorId))
                 {
-                    var tutorProfile = await _uow.TutorProfiles.GetByIdAsync(dto.TutorId);
+                    var tutorProfile = await _mainUow.TutorProfiles.GetByIdAsync(dto.TutorId);
                     if (tutorProfile != null && !string.IsNullOrEmpty(tutorProfile.UserId))
                     {
                         try
                         {
-                            var studentProfile = await _uow.StudentProfiles.GetAsync(
+                            var studentProfile = await _mainUow.StudentProfiles.GetAsync(
                                 filter: s => s.Id == targetStudentProfileId,
                                 includes: q => q.Include(s => s.User));
                             var studentName = studentProfile?.User?.UserName ?? "một học sinh";
@@ -331,7 +334,7 @@ public class ClassRequestService : IClassRequestService
             await _uow.SaveChangesAsync();
 
             // Gửi notification cho student khi request bị reject
-            var studentProfile = await _uow.StudentProfiles.GetByIdAsync(request.StudentId ?? string.Empty);
+            var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(request.StudentId ?? string.Empty);
             if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
             {
                 try
@@ -427,7 +430,7 @@ public class ClassRequestService : IClassRequestService
                 await transaction.CommitAsync();
 
                 // Gửi notification cho student khi request được accept và class được tạo
-                var studentProfile = await _uow.StudentProfiles.GetByIdAsync(request.StudentId ?? string.Empty);
+                var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(request.StudentId ?? string.Empty);
                 if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId) && createdClassId != null)
                 {
                     try
