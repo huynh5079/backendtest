@@ -222,16 +222,39 @@ namespace DataLayer.Enum
         WalletWithdraw,           // Rút tiền thành công
         WalletTransferIn,         // Nhận chuyển tiền
         WalletTransferOut,        // Chuyển tiền đi
+        PaymentFailed,            // Thanh toán thất bại
         EscrowPaid,               // Đã thanh toán escrow
         EscrowReleased,           // Escrow đã được giải ngân (cho tutor)
         EscrowRefunded,           // Escrow đã được hoàn tiền (cho payer)
         PayoutReceived,           // Nhận thanh toán từ escrow (cho tutor)
         ClassCancelled,           // Lớp học đã bị hủy (gửi cho tutor và HS)
+        ClassEnrollmentSuccess,   // Ghi danh lớp học thành công (gửi cho student)
+        StudentEnrolledInClass,   // Có học sinh mới ghi danh vào lớp (gửi cho tutor)
+        TutorDepositRefunded,     // Hoàn tiền cọc cho gia sư
+        TutorDepositForfeited,    // Tịch thu tiền cọc gia sư
+
+        // Tutor Application
+        TutorApplicationReceived,  // Có gia sư mới ứng tuyển vào request
+        TutorApplicationAccepted, // Đơn ứng tuyển được chấp nhận
+        TutorApplicationRejected, // Đơn ứng tuyển bị từ chối
+
+        // Class Request
+        ClassRequestReceived,     // Có yêu cầu lớp học mới (gửi cho tutor khi student tạo direct request)
+        ClassRequestAccepted,      // Yêu cầu lớp học được chấp nhận
+        ClassRequestRejected,     // Yêu cầu lớp học bị từ chối
+        ClassCreatedFromRequest,  // Lớp học được tạo từ yêu cầu
+
+        // Lesson & Attendance
+        LessonCompleted,          // Buổi học đã hoàn thành
+        AttendanceMarked,         // Điểm danh đã được ghi nhận
 
         // Reschedule Lessons
         LessonRescheduleRequest,  // Gửi cho Student/Parent khi có yêu cầu mới
         LessonRescheduleAccepted, // Gửi cho Tutor khi được chấp nhận
-        LessonRescheduleRejected  // Gửi cho Tutor khi bị từ chối
+        LessonRescheduleRejected, // Gửi cho Tutor khi bị từ chối
+
+        // Feedback
+        FeedbackCreated           // Đánh giá mới được tạo
     }
 
     // Notification Status

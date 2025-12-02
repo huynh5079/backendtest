@@ -20,19 +20,22 @@ namespace BusinessLayer.Service.ScheduleService
         private readonly ITutorProfileService _tutorProfileService;
         private readonly IStudentProfileService _studentProfileService;
         private readonly IScheduleGenerationService _scheduleGenerationService;
+        private readonly INotificationService _notificationService;
 
         public TutorApplicationService(
             IScheduleUnitOfWork uow,
             TpeduContext context,
             ITutorProfileService tutorProfileService,
             IStudentProfileService studentProfileService,
-            IScheduleGenerationService scheduleGenerationService)
+            IScheduleGenerationService scheduleGenerationService,
+            INotificationService notificationService)
         {
             _uow = uow;
             _context = context;
             _tutorProfileService = tutorProfileService;
             _studentProfileService = studentProfileService;
             _scheduleGenerationService = scheduleGenerationService;
+            _notificationService = notificationService;
         }
 
         #region Tutor's Actions
@@ -44,7 +47,9 @@ namespace BusinessLayer.Service.ScheduleService
                 throw new UnauthorizedAccessException("Tài khoản gia sư không hợp lệ.");
 
             // Check if ClassRequest exists and is Active   
-            var classRequest = await _uow.ClassRequests.GetByIdAsync(dto.ClassRequestId);
+            var classRequest = await _uow.ClassRequests.GetAsync(
+                filter: cr => cr.Id == dto.ClassRequestId,
+                includes: q => q.Include(cr => cr.Student).ThenInclude(s => s.User));
             if (classRequest == null)
                 throw new KeyNotFoundException("Không tìm thấy yêu cầu lớp học.");
             //if (classRequest.Status != ClassRequestStatus.Pending)
@@ -68,6 +73,34 @@ namespace BusinessLayer.Service.ScheduleService
 
             await _uow.TutorApplications.CreateAsync(newApplication); // Unsave
             await _uow.SaveChangesAsync(); // Save
+
+            // Gửi notification cho student khi có gia sư mới apply vào request
+            if (classRequest.StudentId != null)
+            {
+                var studentProfile = await _uow.StudentProfiles.GetByIdAsync(classRequest.StudentId);
+                if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
+                {
+                    try
+                    {
+                        // Lấy thông tin tutor để lấy tên
+                        var tutorProfile = await _uow.TutorProfiles.GetAsync(
+                            filter: t => t.Id == tutorProfileId,
+                            includes: q => q.Include(t => t.User));
+                        var tutorName = tutorProfile?.User?.UserName ?? "một gia sư";
+                        var notification = await _notificationService.CreateAccountNotificationAsync(
+                            studentProfile.UserId,
+                            NotificationType.TutorApplicationReceived,
+                            $"{tutorName} đã ứng tuyển vào yêu cầu lớp học của bạn. Vui lòng xem xét và chấp nhận.",
+                            dto.ClassRequestId);
+                        await _uow.SaveChangesAsync();
+                        await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, notification);
+                    }
+                    catch (Exception notifEx)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                    }
+                }
+            }
 
             return MapToResponseDto(newApplication); // DTO
         }
@@ -225,6 +258,47 @@ namespace BusinessLayer.Service.ScheduleService
 
                     // Commit transaction
                     await transaction.CommitAsync();
+
+                    // Gửi notification cho tutor khi application được accept
+                    var tutorProfile = await _uow.TutorProfiles.GetByIdAsync(application.TutorId);
+                    if (tutorProfile != null && !string.IsNullOrEmpty(tutorProfile.UserId))
+                    {
+                        try
+                        {
+                            var notification = await _notificationService.CreateAccountNotificationAsync(
+                                tutorProfile.UserId,
+                                NotificationType.TutorApplicationAccepted,
+                                $"Đơn ứng tuyển của bạn đã được chấp nhận. Lớp học đã được tạo.",
+                                newClass.Id);
+                            await _uow.SaveChangesAsync();
+                            await _notificationService.SendRealTimeNotificationAsync(tutorProfile.UserId, notification);
+                        }
+                        catch (Exception notifEx)
+                        {
+                            // Log nhưng không throw để không ảnh hưởng đến business logic
+                            System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                        }
+                    }
+
+                    // Gửi notification cho student khi accept application và class được tạo
+                    var studentProfile = await _uow.StudentProfiles.GetByIdAsync(studentProfileId);
+                    if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
+                    {
+                        try
+                        {
+                            var classCreatedNotification = await _notificationService.CreateAccountNotificationAsync(
+                                studentProfile.UserId,
+                                NotificationType.ClassCreatedFromRequest,
+                                "Lớp học đã được tạo từ yêu cầu của bạn. Vui lòng thanh toán để bắt đầu học.",
+                                newClass.Id);
+                            await _uow.SaveChangesAsync();
+                            await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, classCreatedNotification);
+                        }
+                        catch (Exception notifEx)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                        }
+                    }
                 }
                 catch (Exception)
                 {
@@ -258,6 +332,28 @@ namespace BusinessLayer.Service.ScheduleService
 
             await _uow.TutorApplications.UpdateAsync(application); // Unsave
             await _uow.SaveChangesAsync(); // Save
+
+            // Gửi notification cho tutor khi application bị reject
+            var tutorProfile = await _uow.TutorProfiles.GetByIdAsync(application.TutorId);
+            if (tutorProfile != null && !string.IsNullOrEmpty(tutorProfile.UserId))
+            {
+                try
+                {
+                    var notification = await _notificationService.CreateAccountNotificationAsync(
+                        tutorProfile.UserId,
+                        NotificationType.TutorApplicationRejected,
+                        $"Đơn ứng tuyển của bạn đã bị từ chối.",
+                        application.Id);
+                    await _uow.SaveChangesAsync();
+                    await _notificationService.SendRealTimeNotificationAsync(tutorProfile.UserId, notification);
+                }
+                catch (Exception notifEx)
+                {
+                    // Log nhưng không throw để không ảnh hưởng đến business logic
+                    System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                }
+            }
+
             return true;
         }
 

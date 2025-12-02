@@ -346,6 +346,29 @@ public class MomoPaymentService : IMomoPaymentService
                 }
                 // Lưu trạng thái và log
                 await _uow.SaveChangesAsync();
+
+                // Gửi notification cho user khi payment fails
+                if (!string.IsNullOrEmpty(payment.ContextId) && payment.Status == PaymentStatus.Failed)
+                {
+                    try
+                    {
+                        var notification = await _notificationService.CreateWalletNotificationAsync(
+                            payment.ContextId,
+                            NotificationType.PaymentFailed,
+                            payment.Amount,
+                            $"Thanh toán thất bại: {request.Message}",
+                            payment.Id,
+                            ct);
+                        await _uow.SaveChangesAsync();
+                        await _notificationService.SendRealTimeNotificationAsync(payment.ContextId, notification, ct);
+                    }
+                    catch (Exception notifEx)
+                    {
+                        _logger.LogWarning(notifEx,
+                            "Không thể gửi notification payment failed cho user {UserId}",
+                            payment.ContextId);
+                    }
+                }
             }
 
             return new MomoIpnResponseDto { ResultCode = 0, Message = "OK" };
@@ -425,6 +448,29 @@ public class MomoPaymentService : IMomoPaymentService
                 payment.Status = PaymentStatus.Failed;
                 payment.Message = momoResponse.Message;
                 await _uow.SaveChangesAsync();
+
+                // Gửi notification cho user khi payment fails
+                if (!string.IsNullOrEmpty(payment.ContextId))
+                {
+                    try
+                    {
+                        var notification = await _notificationService.CreateWalletNotificationAsync(
+                            payment.ContextId,
+                            NotificationType.PaymentFailed,
+                            payment.Amount,
+                            $"Thanh toán thất bại: {momoResponse.Message}",
+                            payment.Id,
+                            ct);
+                        await _uow.SaveChangesAsync();
+                        await _notificationService.SendRealTimeNotificationAsync(payment.ContextId, notification, ct);
+                    }
+                    catch (Exception notifEx)
+                    {
+                        _logger.LogWarning(notifEx,
+                            "Không thể gửi notification payment failed cho user {UserId}",
+                            payment.ContextId);
+                    }
+                }
             }
         }
 

@@ -753,6 +753,27 @@ namespace BusinessLayer.Service
             await _uow.SaveChangesAsync();
             await tx.CommitAsync();
 
+            // Gửi notification cho tutor khi deposit bị forfeited
+            if (!string.IsNullOrEmpty(tutorDeposit.TutorUserId))
+            {
+                try
+                {
+                    var notification = await _notificationService.CreateWalletNotificationAsync(
+                        tutorDeposit.TutorUserId,
+                        NotificationType.TutorDepositForfeited,
+                        depositAmount,
+                        $"Tiền cọc đã bị tịch thu: {req.Reason}",
+                        tutorDeposit.Id,
+                        ct);
+                    await _uow.SaveChangesAsync();
+                    await _notificationService.SendRealTimeNotificationAsync(tutorDeposit.TutorUserId, notification, ct);
+                }
+                catch (Exception notifEx)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                }
+            }
+
             return new OperationResult { Status = "Ok", Message = $"Đã tịch thu tiền cọc {depositAmount:N0} VND." };
         }
 
