@@ -24,6 +24,7 @@ namespace BusinessLayer.Service.ScheduleService
         private readonly ITutorProfileService _tutorProfileService;
         private readonly IScheduleGenerationService _scheduleGenerationService;
         private readonly IEscrowService _escrowService;
+        private readonly INotificationService _notificationService;
 
         public AssignService(
             TpeduContext context,
@@ -32,7 +33,8 @@ namespace BusinessLayer.Service.ScheduleService
             IStudentProfileService studentProfileService,
             ITutorProfileService tutorProfileService,
             IScheduleGenerationService scheduleGenerationService,
-            IEscrowService escrowService)
+            IEscrowService escrowService,
+            INotificationService notificationService)
         {
             _context = context;
             _uow = uow;
@@ -41,6 +43,7 @@ namespace BusinessLayer.Service.ScheduleService
             _tutorProfileService = tutorProfileService;
             _scheduleGenerationService = scheduleGenerationService;
             _escrowService = escrowService;
+            _notificationService = notificationService;
         }
 
         public async Task<ClassDto> AssignRecurringClassAsync(string studentUserId, string classId)
@@ -118,6 +121,49 @@ namespace BusinessLayer.Service.ScheduleService
                     // save all
                     await _uow.SaveChangesAsync();
                     await transaction.CommitAsync();
+
+                    // Gửi notification cho student khi enroll thành công
+                    var studentProfile = await _mainUow.StudentProfiles.GetAsync(
+                        filter: s => s.Id == studentProfileId,
+                        includes: q => q.Include(s => s.User));
+                    if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
+                    {
+                        try
+                        {
+                            var notification = await _notificationService.CreateAccountNotificationAsync(
+                                studentProfile.UserId,
+                                NotificationType.ClassEnrollmentSuccess,
+                                $"Bạn đã ghi danh vào lớp học '{targetClass.Title}' thành công.",
+                                targetClass.Id);
+                            await _uow.SaveChangesAsync();
+                            await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, notification);
+                        }
+                        catch (Exception notifEx)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                        }
+                    }
+
+                    // Gửi notification cho tutor khi có học sinh mới enroll vào lớp
+                    var tutorProfile = await _mainUow.TutorProfiles.GetByIdAsync(targetClass.TutorId);
+                    if (tutorProfile != null && !string.IsNullOrEmpty(tutorProfile.UserId))
+                    {
+                        try
+                        {
+                            var studentName = studentProfile?.User?.UserName ?? "một học sinh";
+                            var notification = await _notificationService.CreateAccountNotificationAsync(
+                                tutorProfile.UserId,
+                                NotificationType.StudentEnrolledInClass,
+                                $"{studentName} đã ghi danh vào lớp học '{targetClass.Title}' của bạn.",
+                                targetClass.Id);
+                            await _uow.SaveChangesAsync();
+                            await _notificationService.SendRealTimeNotificationAsync(tutorProfile.UserId, notification);
+                        }
+                        catch (Exception notifEx)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                        }
+                    }
                 }
                 catch (Exception)
                 {

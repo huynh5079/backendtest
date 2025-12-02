@@ -1221,6 +1221,27 @@ namespace BusinessLayer.Service.ScheduleService
             await _mainUow.TutorDepositEscrows.UpdateAsync(deposit);
 
             await _mainUow.SaveChangesAsync();
+
+            // Gửi notification cho tutor khi deposit được refund
+            if (!string.IsNullOrEmpty(deposit.TutorUserId))
+            {
+                try
+                {
+                    var notification = await _notificationService.CreateWalletNotificationAsync(
+                        deposit.TutorUserId,
+                        NotificationType.TutorDepositRefunded,
+                        deposit.DepositAmount,
+                        $"Tiền cọc đã được hoàn lại: {reason}",
+                        deposit.Id);
+                    await _mainUow.SaveChangesAsync();
+                    await _notificationService.SendRealTimeNotificationAsync(deposit.TutorUserId, notification);
+                }
+                catch (Exception notifEx)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                }
+            }
+
             return true;
         }
 
