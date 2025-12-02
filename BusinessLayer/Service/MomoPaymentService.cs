@@ -22,6 +22,7 @@ public class MomoPaymentService : IMomoPaymentService
     private readonly IUnitOfWork _uow;
     private readonly INotificationService _notificationService;
     private readonly IWalletService _walletService;
+    private readonly IEmailService _emailService;
     private readonly ILogger<MomoPaymentService> _logger;
     private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -34,6 +35,7 @@ public class MomoPaymentService : IMomoPaymentService
         IUnitOfWork uow,
         INotificationService notificationService,
         IWalletService walletService,
+        IEmailService emailService,
         ILogger<MomoPaymentService> logger)
     {
         _httpClientFactory = httpClientFactory;
@@ -42,6 +44,7 @@ public class MomoPaymentService : IMomoPaymentService
         _uow = uow;
         _notificationService = notificationService;
         _walletService = walletService;
+        _emailService = emailService;
         _logger = logger;
     }
 
@@ -706,6 +709,55 @@ public class MomoPaymentService : IMomoPaymentService
             ct);
 
         await _notificationService.SendRealTimeNotificationAsync(escrow.StudentUserId ?? string.Empty, notification, ct);
+
+        // Send invoice email
+        if (!string.IsNullOrWhiteSpace(escrow.StudentUserId))
+        {
+            try
+            {
+                var studentUser = await _uow.Users.GetByIdAsync(escrow.StudentUserId);
+                if (studentUser != null && !string.IsNullOrWhiteSpace(studentUser.Email))
+                {
+                    string? classTitle = null;
+                    string? classSubject = null;
+                    
+                    if (!string.IsNullOrWhiteSpace(escrow.ClassId))
+                    {
+                        var classEntity = await _uow.Classes.GetByIdAsync(escrow.ClassId);
+                        if (classEntity != null)
+                        {
+                            classTitle = classEntity.Title;
+                            classSubject = classEntity.Subject;
+                        }
+                    }
+                    
+                    var invoiceNumber = $"INV-{payment.OrderId}";
+                    var description = !string.IsNullOrWhiteSpace(classTitle) 
+                        ? $"Thanh toán học phí lớp học: {classTitle}"
+                        : $"Thanh toán học phí qua MoMo";
+                    
+                    await _emailService.SendInvoiceEmailAsync(
+                        studentUser.Email,
+                        studentUser.UserName ?? studentUser.Email,
+                        invoiceNumber,
+                        payment.OrderId,
+                        payment.TransactionId,
+                        payment.Amount,
+                        description,
+                        classTitle,
+                        classSubject);
+                    
+                    _logger.LogInformation("Đã gửi email hóa đơn cho user {UserId} (Email: {Email}) cho payment {PaymentId}",
+                        escrow.StudentUserId, studentUser.Email, payment.Id);
+                }
+            }
+            catch (Exception emailEx)
+            {
+                // Email lỗi không ảnh hưởng đến payment processing
+                _logger.LogWarning(emailEx, "Không thể gửi email hóa đơn cho user {UserId} cho payment {PaymentId}",
+                    escrow.StudentUserId, payment.Id);
+            }
+        }
     }
 
     private async Task ApplyWalletDepositAsync(Payment payment, MomoIpnRequestDto request, CancellationToken ct)
@@ -722,15 +774,24 @@ public class MomoPaymentService : IMomoPaymentService
                 "Đã lấy wallet {WalletId} cho user {UserId}. Số dư hiện tại: {CurrentBalance}",
                 wallet.Id, payment.ContextId, wallet.Balance);
 
-            // Bước 2: Cộng tiền vào ví
-            var oldBalance = wallet.Balance;
-            wallet.Balance += payment.Amount;
-            await _uow.Wallets.Update(wallet);
+            // Bước 2: Reload wallet từ DB với tracking để EF có thể update
+            // (Vì GetMyWalletAsync dùng AsNoTracking, nên cần reload để track)
+            var trackedWallet = await _uow.Wallets.GetByIdAsync(wallet.Id);
+            if (trackedWallet == null)
+            {
+                _logger.LogError("Không tìm thấy wallet {WalletId} trong database sau khi GetMyWalletAsync", wallet.Id);
+                throw new InvalidOperationException($"Wallet {wallet.Id} not found in database");
+            }
+
+            // Bước 3: Cộng tiền vào ví
+            var oldBalance = trackedWallet.Balance;
+            trackedWallet.Balance += payment.Amount;
+            await _uow.Wallets.Update(trackedWallet);
             _logger.LogInformation(
                 "Đã cập nhật số dư ví: {OldBalance} -> {NewBalance} (+{Amount})",
-                oldBalance, wallet.Balance, payment.Amount);
+                oldBalance, trackedWallet.Balance, payment.Amount);
 
-            // Bước 3: Tạo transaction record
+            // Bước 4: Tạo transaction record
             // Lưu TransactionId từ MoMo vào Note để hiển thị trong lịch sử
             // Ưu tiên lấy từ payment.TransactionId, nếu chưa có thì lấy từ request.TransId
             var momoTransId = !string.IsNullOrWhiteSpace(payment.TransactionId) 
@@ -743,7 +804,7 @@ public class MomoPaymentService : IMomoPaymentService
             
             var transaction = new Transaction
             {
-                WalletId = wallet.Id,
+                WalletId = trackedWallet.Id,
                 Type = TransactionType.Credit,
                 Status = TransactionStatus.Succeeded,
                 Amount = payment.Amount,
@@ -755,7 +816,7 @@ public class MomoPaymentService : IMomoPaymentService
             _logger.LogInformation(
                 "Đã tạo transaction object cho wallet {WalletId}. TransactionId={TransactionId}, WalletId={WalletId}, Amount={Amount}, Type={Type}, Note={Note}. " +
                 "Transaction sẽ được lưu khi SaveChangesAsync được gọi.",
-                wallet.Id, transaction.Id, wallet.Id, transaction.Amount, transaction.Type, transaction.Note);
+                trackedWallet.Id, transaction.Id, trackedWallet.Id, transaction.Amount, transaction.Type, transaction.Note);
 
             // Bước 4: Tạo và gửi notification (nếu lỗi ở đây không ảnh hưởng đến việc cộng tiền)
             try
@@ -777,6 +838,36 @@ public class MomoPaymentService : IMomoPaymentService
                 _logger.LogWarning(notifEx,
                     "Không thể gửi notification cho user {UserId} nhưng tiền đã được cộng vào ví",
                     payment.ContextId);
+            }
+
+            // Bước 5: Gửi email hóa đơn (nếu lỗi ở đây không ảnh hưởng đến việc cộng tiền)
+            try
+            {
+                var user = await _uow.Users.GetByIdAsync(payment.ContextId);
+                if (user != null && !string.IsNullOrWhiteSpace(user.Email))
+                {
+                    var invoiceNumber = $"INV-{payment.OrderId}";
+                    var description = $"Nạp tiền vào ví qua MoMo";
+                    
+                    await _emailService.SendInvoiceEmailAsync(
+                        user.Email,
+                        user.UserName ?? user.Email,
+                        invoiceNumber,
+                        payment.OrderId,
+                        payment.TransactionId,
+                        payment.Amount,
+                        description);
+                    
+                    _logger.LogInformation("Đã gửi email hóa đơn cho user {UserId} (Email: {Email}) cho payment {PaymentId}",
+                        payment.ContextId, user.Email, payment.Id);
+                }
+            }
+            catch (Exception emailEx)
+            {
+                // Email lỗi không ảnh hưởng đến việc cộng tiền
+                _logger.LogWarning(emailEx,
+                    "Không thể gửi email hóa đơn cho user {UserId} cho payment {PaymentId} nhưng tiền đã được cộng vào ví",
+                    payment.ContextId, payment.Id);
             }
 
             _logger.LogInformation(

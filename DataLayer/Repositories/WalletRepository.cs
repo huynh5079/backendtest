@@ -1,4 +1,5 @@
 ﻿// TUYỆT ĐỐI KHÔNG: using System.Transactions;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -27,8 +28,23 @@ namespace DataLayer.Repositories
         
         public new Task Update(WalletEntity entity)
         {
-            _context.Wallets.Attach(entity);
-            _context.Entry(entity).State = EntityState.Modified;
+            // Kiểm tra xem entity đã được track chưa
+            var trackedEntity = _context.Wallets.Local.FirstOrDefault(e => e.Id == entity.Id);
+            if (trackedEntity != null)
+            {
+                // Entity đã được track, cập nhật giá trị từ entity mới
+                trackedEntity.Balance = entity.Balance;
+                trackedEntity.IsFrozen = entity.IsFrozen;
+                trackedEntity.Currency = entity.Currency;
+                _context.Entry(trackedEntity).State = EntityState.Modified;
+            }
+            else
+            {
+                // Entity chưa được track, attach và set state
+                // QUAN TRỌNG: Phải set giá trị trước khi attach để EF biết giá trị mới
+                _context.Wallets.Attach(entity);
+                _context.Entry(entity).State = EntityState.Modified;
+            }
             return Task.CompletedTask;
         }
     }
