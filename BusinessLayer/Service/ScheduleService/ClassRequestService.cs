@@ -277,7 +277,7 @@ public class ClassRequestService : IClassRequestService
         return requests.Select(MapToResponseDto);
     }
 
-    public async Task<string?> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept)
+    public async Task<string?> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept, string? meetingLink = null)
     {
         var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
         if (tutorProfileId == null)
@@ -295,14 +295,14 @@ public class ClassRequestService : IClassRequestService
 
         if (!accept)
         {
-            // Reject: chỉ cập nhật status
+            // Reject: only update status
             request.Status = ClassRequestStatus.Rejected;
             await _uow.ClassRequests.UpdateAsync(request);
             await _uow.SaveChangesAsync();
             return null; // Reject không tạo Class, trả về null
         }
 
-        // Accept: Tạo Class + ClassAssign + Schedule
+        // Accept: create Class + ClassAssign + Schedule
         string? createdClassId = null;
         var executionStrategy = _context.Database.CreateExecutionStrategy();
             await executionStrategy.ExecuteAsync(async () =>
@@ -327,27 +327,28 @@ public class ClassRequestService : IClassRequestService
                     Subject = request.Subject,
                     EducationLevel = request.EducationLevel,
                     ClassStartDate = request.ClassStartDate,
-                    OnlineStudyLink = request.OnlineStudyLink,
                     StudentLimit = 1, // 1-1
-                    CurrentStudentCount = 1
+                    CurrentStudentCount = 1,
+                    // link tranfer
+                    OnlineStudyLink = !string.IsNullOrEmpty(meetingLink) ? meetingLink : request.OnlineStudyLink
                 };
                 await _uow.Classes.CreateAsync(newClass);
-                // Lưu ClassId để trả về (sử dụng closure)
+                // save ClassId for closure
                 createdClassId = newClass.Id;
 
-                // 2. Tạo ClassAssign với PaymentStatus = Pending
+                // create ClassAssign vs PaymentStatus = Pending
                 var newAssignment = new ClassAssign
                 {
                     Id = Guid.NewGuid().ToString(),
                     ClassId = newClass.Id,
                     StudentId = request.StudentId,
-                    PaymentStatus = PaymentStatus.Pending, // Chưa thanh toán - sẽ thanh toán qua /escrow/pay
-                    ApprovalStatus = ApprovalStatus.Approved, // Tutor đã accept request = Approved
+                    PaymentStatus = PaymentStatus.Pending, // unpaid, will navigate to payment
+                    ApprovalStatus = ApprovalStatus.Approved, // Tutor accepted, request = Approved
                     EnrolledAt = DateTime.UtcNow
                 };
                 await _uow.ClassAssigns.CreateAsync(newAssignment);
 
-                // 3. Copy schedule từ ClassRequestSchedules sang ClassSchedules
+                // copy schedule from ClassRequestSchedules to ClassSchedules
                 var newClassSchedules = request.ClassRequestSchedules.Select(reqSchedule => new ClassSchedule
                 {
                     Id = Guid.NewGuid().ToString(),
@@ -358,11 +359,11 @@ public class ClassRequestService : IClassRequestService
                 }).ToList();
                 await _context.ClassSchedules.AddRangeAsync(newClassSchedules);
 
-                // 4. Cập nhật ClassRequest status
-                request.Status = ClassRequestStatus.Matched; // Đã khớp gia sư, chờ thanh toán
+                // update request status
+                request.Status = ClassRequestStatus.Matched; // matched tutor and created class
                 await _uow.ClassRequests.UpdateAsync(request);
 
-                // 5. Tạo Calendar (Lessons và Schedule entries)
+                // call schedule generation
                 await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
                     newClass.Id,
                     tutorProfileId,
@@ -370,7 +371,7 @@ public class ClassRequestService : IClassRequestService
                     request.ClassRequestSchedules
                 );
 
-                // 6. Save tất cả
+                // save all
                 await _uow.SaveChangesAsync();
                 await transaction.CommitAsync();
             }
@@ -381,7 +382,7 @@ public class ClassRequestService : IClassRequestService
             }
         });
 
-        return createdClassId; // Trả về ClassId nếu accept, null nếu reject
+        return createdClassId; // return created ClassId
     }
 
     #endregion
