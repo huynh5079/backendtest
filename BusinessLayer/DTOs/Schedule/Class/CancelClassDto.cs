@@ -15,16 +15,14 @@ namespace BusinessLayer.DTOs.Schedule.Class
     }
 
     /// <summary>
-    /// DTO cho Admin cancel class request (dùng trong service layer)
+    /// DTO cho Admin cancel class request (có ClassId từ route)
     /// </summary>
     public class CancelClassRequestDto
     {
         public string ClassId { get; set; } = default!;
         public ClassCancelReason Reason { get; set; }
-        public string? Note { get; set; } // Ghi chú lý do hủy chi tiết
-        
-        // Optional: Nếu chỉ hủy 1 học sinh (cho group class)
-        public string? StudentId { get; set; } // Nếu null = hủy cả lớp, nếu có = chỉ hủy 1 HS
+        public string? Note { get; set; }
+        public string? StudentId { get; set; }
     }
 
     /// <summary>
