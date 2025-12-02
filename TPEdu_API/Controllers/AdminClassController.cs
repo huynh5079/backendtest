@@ -23,7 +23,7 @@ namespace TPEdu_API.Controllers
         /// Admin hủy lớp học (toàn bộ lớp)
         /// </summary>
         [HttpPost("{classId}/cancel")]
-        public async Task<IActionResult> CancelClass(string classId, [FromBody] CancelClassRequestDto request)
+        public async Task<IActionResult> CancelClass(string classId, [FromBody] CancelClassRequestBodyDto body)
         {
             try
             {
@@ -31,8 +31,14 @@ namespace TPEdu_API.Controllers
                 if (string.IsNullOrEmpty(adminUserId))
                     return Unauthorized(new { message = "Token không hợp lệ." });
 
-                // Đảm bảo ClassId trong request khớp với route
-                request.ClassId = classId;
+                // Map từ body DTO sang request DTO (có ClassId)
+                var request = new CancelClassRequestDto
+                {
+                    ClassId = classId,
+                    Reason = body.Reason,
+                    Note = body.Note,
+                    StudentId = body.StudentId
+                };
 
                 var result = await _classService.CancelClassByAdminAsync(adminUserId, request);
                 
