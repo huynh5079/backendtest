@@ -104,7 +104,9 @@ namespace BusinessLayer.Service.ScheduleService
                 includes: q => q.Include(a => a.Tutor).ThenInclude(t => t.User) // Include để lấy tên
             );
 
-            return applications.Select(MapToResponseDto);
+            return applications
+                .OrderByDescending(a => a.CreatedAt)
+                .Select(MapToResponseDto);
         }
 
         #endregion
@@ -275,7 +277,9 @@ namespace BusinessLayer.Service.ScheduleService
                 includes: q => q.Include(a => a.Tutor).ThenInclude(t => t.User) // Include to get name, avatar
             );
 
-            return applications.Select(MapToResponseDto);
+            return applications
+                .OrderByDescending(a => a.CreatedAt)
+                .Select(MapToResponseDto);
         }
 
         #endregion

@@ -63,7 +63,9 @@ namespace BusinessLayer.Service.ScheduleService
                                 .Include(c => c.Tutor).ThenInclude(t => t.User)
             );
             // use MapToClassDto to delegate mapping
-            return classes.Select(cls => MapToClassDto(cls));
+            return classes
+                .OrderByDescending(c => c.CreatedAt)
+                .Select(cls => MapToClassDto(cls));
         }
 
         public async Task<PaginationResult<ClassDto>> SearchAndFilterAvailableAsync(ClassSearchFilterDto filter)
@@ -167,7 +169,9 @@ namespace BusinessLayer.Service.ScheduleService
                 includes: q => q.Include(c => c.ClassSchedules)
                                 .Include(c => c.Tutor).ThenInclude(t => t.User)
             );
-            return classes.Select(cls => MapToClassDto(cls));
+            return classes
+                .OrderByDescending(c => c.CreatedAt)
+                .Select(cls => MapToClassDto(cls));
         }
 
         public async Task<ClassDto?> UpdateClassAsync(string tutorUserId, string classId, UpdateClassDto dto)
