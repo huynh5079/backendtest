@@ -33,15 +33,17 @@ namespace DataLayer.Repositories
             if (trackedEntity != null)
             {
                 // Entity đã được track, cập nhật giá trị từ entity mới
+                // QUAN TRỌNG: Cập nhật giá trị trên tracked entity
                 trackedEntity.Balance = entity.Balance;
                 trackedEntity.IsFrozen = entity.IsFrozen;
                 trackedEntity.Currency = entity.Currency;
+                // Đảm bảo state là Modified để EF biết cần update
                 _context.Entry(trackedEntity).State = EntityState.Modified;
             }
             else
             {
                 // Entity chưa được track, attach và set state
-                // QUAN TRỌNG: Phải set giá trị trước khi attach để EF biết giá trị mới
+                // QUAN TRỌNG: Attach entity với giá trị mới, sau đó set state = Modified
                 _context.Wallets.Attach(entity);
                 _context.Entry(entity).State = EntityState.Modified;
             }
