@@ -1013,16 +1013,58 @@ public class MomoPaymentService : IMomoPaymentService
                 }
             }
 
+            // QUAN TRỌNG: Đảm bảo payment status = Paid trước khi apply business logic
+            if (payment.Status != PaymentStatus.Paid)
+            {
+                _logger.LogWarning(
+                    "⚠️ [Retry] Payment {PaymentId} (OrderId: {OrderId}) có status {Status} khác Paid. Không thể apply business logic.",
+                    payment.Id, payment.OrderId, payment.Status);
+                return new OperationResult 
+                { 
+                    Status = "Fail", 
+                    Message = $"Payment status phải là Paid mới có thể cộng tiền. Status hiện tại: {payment.Status}" 
+                };
+            }
+
             // Kiểm tra xem đã có transaction chưa
             var hasTransaction = await CheckIfBusinessLogicAppliedAsync(payment, ct);
             if (hasTransaction)
             {
+                // QUAN TRỌNG: Nếu đã có transaction nhưng status != Paid, cần update status = Paid
+                if (payment.Status != PaymentStatus.Paid)
+                {
+                    _logger.LogWarning(
+                        "⚠️ [Retry] Payment {PaymentId} (OrderId: {OrderId}) đã có transaction nhưng status = {Status}. Tự động update status = Paid.",
+                        payment.Id, payment.OrderId, payment.Status);
+                    payment.Status = PaymentStatus.Paid;
+                    if (payment.PaidAt == null)
+                    {
+                        payment.PaidAt = DateTime.UtcNow;
+                    }
+                    payment.ResultCode = 0;
+                    payment.Message = "Thành công.";
+                    await _uow.SaveChangesAsync();
+                    _logger.LogInformation(
+                        "✅ [Retry] Đã update payment status = Paid cho payment {PaymentId} (OrderId: {OrderId})",
+                        payment.Id, payment.OrderId);
+                }
                 return new OperationResult { Status = "Ok", Message = "Payment already processed. Transaction exists." };
             }
 
             _logger.LogInformation(
                 "🔄 [Retry] User {UserId} đang retry payment {PaymentId} (OrderId: {OrderId}, Status: {Status})",
                 userId, payment.Id, payment.OrderId, payment.Status);
+
+            // Đảm bảo payment status = Paid và có PaidAt
+            if (payment.PaidAt == null)
+            {
+                payment.PaidAt = DateTime.UtcNow;
+            }
+            if (payment.ResultCode == null || payment.ResultCode != 0)
+            {
+                payment.ResultCode = 0;
+                payment.Message = "Thành công.";
+            }
 
             // Tạo MomoIpnRequestDto để retry (không validate signature)
             var ipnRequest = new MomoIpnRequestDto
@@ -1040,7 +1082,7 @@ public class MomoPaymentService : IMomoPaymentService
                 ResponseTime = payment.PaidAt != null 
                     ? new DateTimeOffset(payment.PaidAt.Value, TimeSpan.Zero).ToUnixTimeMilliseconds() 
                     : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                ResultCode = payment.ResultCode ?? 0,
+                ResultCode = 0, // Luôn là 0 (thành công) khi retry
                 TransId = payment.TransactionId ?? string.Empty,
                 Signature = string.Empty // Không validate signature cho retry
             };
