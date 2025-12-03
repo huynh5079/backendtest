@@ -288,7 +288,9 @@ public class ClassRequestService : IClassRequestService
                             .Include(cr => cr.ClassRequestSchedules)
         );
 
-        return requests.Select(MapToResponseDto);
+        return requests
+            .OrderByDescending(cr => cr.CreatedAt)
+            .Select(MapToResponseDto);
     }
 
     #endregion
@@ -307,7 +309,9 @@ public class ClassRequestService : IClassRequestService
                             .Include(cr => cr.ClassRequestSchedules)
         );
 
-        return requests.Select(MapToResponseDto);
+        return requests
+            .OrderByDescending(cr => cr.CreatedAt)
+            .Select(MapToResponseDto);
     }
 
     public async Task<string?> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept, string? meetingLink = null)
