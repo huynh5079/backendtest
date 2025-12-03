@@ -39,7 +39,8 @@ namespace BusinessLayer.Service.ScheduleService
             DateTime endDate, 
             string? entryType,
             string? classId = null,
-            string? filterByStudentId = null)
+            string? filterByStudentId = null, 
+            string? classStatus = null)
         {
             //  startDate, endDate to UTC, endDate is full day
             var startUtc = startDate.Date.ToUniversalTime();
@@ -52,7 +53,12 @@ namespace BusinessLayer.Service.ScheduleService
             {
                 targetEntryType = type;
             }
-
+            // Parse ClassStatus
+            ClassStatus? targetClassStatus = null;
+            if (!string.IsNullOrEmpty(classStatus) && Enum.TryParse<ClassStatus>(classStatus, true, out var status))
+            {
+                targetClassStatus = status;
+            }
             // Apply classId filter if provided
             // Only applies to LESSON entries, BLOCK entries don't have Lesson/Class
             Expression<Func<ScheduleEntry, bool>> filter = se =>
@@ -65,7 +71,8 @@ namespace BusinessLayer.Service.ScheduleService
                 // Filter EntryType
                 (targetEntryType == null || se.EntryType == targetEntryType) &&
                 // Filter Student
-                (string.IsNullOrEmpty(filterByStudentId) || (se.Lesson != null && se.Lesson.Class.ClassAssigns.Any(ca => ca.StudentId == filterByStudentId)));
+                (string.IsNullOrEmpty(filterByStudentId) || (se.Lesson != null && se.Lesson.Class.ClassAssigns.Any(ca => ca.StudentId == filterByStudentId))) &&
+                (targetClassStatus == null || (se.Lesson != null && se.Lesson.Class.Status == targetClassStatus));
 
             // define includes
             Func<IQueryable<ScheduleEntry>, IQueryable<ScheduleEntry>> includes = query =>
@@ -100,65 +107,24 @@ namespace BusinessLayer.Service.ScheduleService
             string studentUserId, 
             DateTime startDate, 
             DateTime endDate,
-            string? filterByTutorId = null)
+            string? filterByTutorId = null, 
+            string? classStatus = null)
         {
-            // take studentUserId, get StudentProfileId
             var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
             if (string.IsNullOrEmpty(studentProfileId))
                 throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
 
-            // change startDate, endDate to UTC, endDate is full day
-            var startUtc = startDate.Date.ToUniversalTime();
-            var endUtc = endDate.Date.AddDays(1).ToUniversalTime();
-
-            // qyuery ScheduleEntries
-            var scheduleEntries = await _uow.ScheduleEntries.GetAllAsync(
-                filter: se =>
-                    se.DeletedAt == null &&
-                    se.EntryType == EntryType.LESSON && // student only see LESSON
-                    se.StartTime < endUtc &&
-                    se.EndTime > startUtc &&
-                    // check if the Lesson's Class has an assignment for this student
-                    se.Lesson.Class.ClassAssigns.Any(ca => ca.StudentId == studentProfileId) &&
-                    (string.IsNullOrEmpty(filterByTutorId) || se.TutorId == filterByTutorId),
-
-                includes: query => query
-                    .Include(se => se.Lesson)
-                        .ThenInclude(l => l.Class)
-                            .ThenInclude(c => c.ClassAssigns)
-                    .Include(se => se.Lesson)
-                        .ThenInclude(l => l.Attendances)
-                    .OrderBy(se => se.StartTime)
-            );
-                
-            // map to DTO
-            return scheduleEntries.Select(se =>
-            {
-                // Find attendance record for this student in the lesson
-                var myAttendance = se.Lesson?.Attendances?
-                    .FirstOrDefault(a => a.StudentId == studentProfileId);
-
-                return new ScheduleEntryDto
-                {
-                    Id = se.Id,
-                    TutorId = se.TutorId,
-                    StartTime = se.StartTime,
-                    EndTime = se.EndTime,
-                    EntryType = se.EntryType,
-                    LessonId = se.LessonId,
-                    ClassId = se.Lesson?.ClassId,   // take from Lesson
-                    Title = se.Lesson?.Title,   // take from Lesson
-                    // Map attendance status if exists
-                    AttendanceStatus = myAttendance?.Status.ToString()
-                };
-            });
+            // Reuse logic nội bộ để tránh lặp code và đảm bảo ClassStatus được xử lý
+            return await GetScheduleByStudentProfileIdInternal(studentProfileId, startDate, endDate, filterByTutorId, classStatus);
         }
 
         public async Task<IEnumerable<ScheduleEntryDto>> GetChildScheduleAsync(
             string parentUserId,
             string childProfileId,
             DateTime startDate,
-            DateTime endDate)
+            DateTime endDate,
+            string? filterByTutorId = null,
+            string? classStatus = null)
         {
             // validate parent-child relationship
             var isChild = await _parentChildrenService.IsChildOfParentAsync(parentUserId, childProfileId);
@@ -174,13 +140,15 @@ namespace BusinessLayer.Service.ScheduleService
             // Cách nhanh nhất hiện tại: Reuse logic query của GetStudentScheduleAsync nhưng viết lại đoạn đầu
             // Để tránh phụ thuộc UserId, mình sẽ tách logic query ra private method (Refactoring).
 
-            return await GetScheduleByStudentProfileIdInternal(childProfileId, startDate, endDate);
+            return await GetScheduleByStudentProfileIdInternal(childProfileId, startDate, endDate, filterByTutorId, classStatus);
         }
 
         public async Task<IEnumerable<ScheduleEntryDto>> GetAllChildrenScheduleAsync(
             string parentUserId,
             DateTime startDate,
-            DateTime endDate)
+            DateTime endDate,
+            string? filterByTutorId = null,
+            string? classStatus = null)
         {
             // take all children IDs of this parent
             var childrenIds = await _parentChildrenService.GetChildrenInfoByParentUserIdAsync(parentUserId);
@@ -193,7 +161,7 @@ namespace BusinessLayer.Service.ScheduleService
             // can be optimized with when parallel tasks if needed
             foreach (var child in childrenIds)
             {
-                var childSchedule = await GetScheduleByStudentProfileIdInternal(child.StudentId, startDate, endDate);
+                var childSchedule = await GetScheduleByStudentProfileIdInternal(child.StudentId, startDate, endDate, filterByTutorId, classStatus);
 
                 // create new list to avoid modifying reference
                 var labeledSchedule = childSchedule.Select(s =>
@@ -225,10 +193,18 @@ namespace BusinessLayer.Service.ScheduleService
             string studentProfileId,
             DateTime startDate,
             DateTime endDate,
-            string? filterByTutorId = null)
+            string? filterByTutorId = null, 
+            string? classStatus = null)
         {
             var startUtc = startDate.Date.ToUniversalTime();
             var endUtc = endDate.Date.AddDays(1).ToUniversalTime();
+
+            // 1. Parse ClassStatus (CẦN BỔ SUNG ĐOẠN NÀY)
+            ClassStatus? targetClassStatus = null;
+            if (!string.IsNullOrEmpty(classStatus) && Enum.TryParse<ClassStatus>(classStatus, true, out var status))
+            {
+                targetClassStatus = status;
+            }
 
             var scheduleEntries = await _uow.ScheduleEntries.GetAllAsync(
                 filter: se =>
@@ -237,7 +213,10 @@ namespace BusinessLayer.Service.ScheduleService
                     se.StartTime < endUtc &&
                     se.EndTime > startUtc &&
                     se.Lesson.Class.ClassAssigns.Any(ca => ca.StudentId == studentProfileId) &&
-                    (string.IsNullOrEmpty(filterByTutorId) || se.TutorId == filterByTutorId),
+                    // filter by TutorId if provided
+                    (string.IsNullOrEmpty(filterByTutorId) || se.TutorId == filterByTutorId) &&
+                    // Check Class Status
+                    (targetClassStatus == null || se.Lesson.Class.Status == targetClassStatus),
 
                 includes: query => query
                     .Include(se => se.Lesson)
@@ -262,7 +241,7 @@ namespace BusinessLayer.Service.ScheduleService
                     LessonId = se.LessonId,
                     ClassId = se.Lesson?.ClassId,
                     Title = se.Lesson?.Title,
-                    AttendanceStatus = myAttendance?.Status.ToString()
+                    AttendanceStatus = myAttendance?.Status.ToString(),
                 };
             });
         }
