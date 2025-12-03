@@ -117,7 +117,8 @@ namespace BusinessLayer.Service
                 TeachingSubjects = tp?.TeachingSubjects,
                 TeachingLevel = tp?.TeachingLevel,
                 SpecialSkills = tp?.SpecialSkills,
-                Rating = tp?.Rating
+                Rating = tp?.Rating,
+                ReviewStatus = tp?.ReviewStatus.ToString()
             };
 
             // Media (nếu cần)
