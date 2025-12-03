@@ -88,6 +88,14 @@ public class MomoPaymentService : IMomoPaymentService
                 }
                 else
                 {
+                    // Security: Only allow users to deposit into their own wallet
+                    if (request.ContextId != userId)
+                    {
+                        throw new UnauthorizedAccessException(
+                            $"You can only create WalletDeposit payment for your own account. " +
+                            $"Provided ContextId: {request.ContextId}, Your UserId: {userId}");
+                    }
+                    
                     // Validate that the provided ContextId is a valid user
                     var user = await _uow.Users.GetByIdAsync(request.ContextId);
                     if (user == null)
