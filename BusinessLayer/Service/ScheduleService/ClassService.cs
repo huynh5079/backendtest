@@ -382,7 +382,11 @@ namespace BusinessLayer.Service.ScheduleService
             return new ClassDto
             {
                 Id = cls.Id,
+                // Tutor identity fields
                 TutorId = cls.TutorId,
+                TutorUserId = cls.Tutor?.UserId,
+                TutorName = cls.Tutor?.User?.UserName ?? cls.Tutor?.User?.UserName ?? "N/A",
+                // other class fields
                 Title = cls.Title,
                 Description = cls.Description,
                 Subject = cls.Subject,
