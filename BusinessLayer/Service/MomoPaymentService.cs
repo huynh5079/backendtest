@@ -703,10 +703,12 @@ public class MomoPaymentService : IMomoPaymentService
         // Nếu MoMo báo thanh toán thành công (ResultCode = 0)
         if (momoResponse.ResultCode == 0)
         {
-            // Cập nhật payment status thành Paid nếu chưa Paid
-            bool wasPending = payment.Status == PaymentStatus.Pending;
-            if (wasPending)
+            // QUAN TRỌNG: Cập nhật payment status thành Paid nếu chưa Paid (kể cả khi status = Failed)
+            // Vì có thể payment đã bị set Failed trước đó do query khi chưa thanh toán
+            bool wasNotPaid = payment.Status != PaymentStatus.Paid;
+            if (wasNotPaid)
             {
+                var oldStatus = payment.Status;
                 payment.Status = PaymentStatus.Paid;
                 payment.PaidAt = DateTime.UtcNow;
                 payment.ResultCode = momoResponse.ResultCode;
@@ -720,8 +722,8 @@ public class MomoPaymentService : IMomoPaymentService
                 
                 await _uow.SaveChangesAsync();
                 _logger.LogInformation(
-                    "💰 [Query] Payment {PaymentId} (OrderId: {OrderId}) đã được cập nhật thành Paid từ Query. TransId: {TransId}",
-                    payment.Id, payment.OrderId, momoResponse.TransId ?? "NULL");
+                    "💰 [Query] Payment {PaymentId} (OrderId: {OrderId}) đã được cập nhật từ {OldStatus} thành Paid từ Query. TransId: {TransId}",
+                    payment.Id, payment.OrderId, oldStatus, momoResponse.TransId ?? "NULL");
             }
             
             // Kiểm tra xem đã có transaction chưa
@@ -861,6 +863,17 @@ public class MomoPaymentService : IMomoPaymentService
                         "Payment {PaymentId} (OrderId: {OrderId}) đã được cập nhật thành Expired từ Query. Message: {Message}",
                         payment.Id, payment.OrderId, momoResponse.Message);
                 }
+            }
+            // QUAN TRỌNG: Không set Failed nếu message là "chờ người dùng xác nhận" (vẫn là Pending)
+            else if (messageLower.Contains("chờ người dùng") || messageLower.Contains("đã được khởi tạo") ||
+                     messageLower.Contains("waiting") || messageLower.Contains("pending"))
+            {
+                // Giữ nguyên status = Pending, không set Failed
+                _logger.LogInformation(
+                    "Payment {PaymentId} (OrderId: {OrderId}) vẫn đang chờ người dùng xác nhận. Giữ nguyên status = Pending.",
+                    payment.Id, payment.OrderId);
+                payment.Message = momoResponse.Message; // Cập nhật message nhưng không đổi status
+                await _uow.SaveChangesAsync();
             }
             else if (payment.Status == PaymentStatus.Pending)
             {
