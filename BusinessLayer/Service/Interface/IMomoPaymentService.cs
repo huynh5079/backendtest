@@ -16,5 +16,11 @@ public interface IMomoPaymentService
     Task<MomoRefundResponseDto> RefundPaymentAsync(string paymentId, decimal amount, string description, CancellationToken ct = default);
 
     Task<OperationResult> RetryPaymentAsync(string paymentId, string userId, CancellationToken ct = default);
+    
+    Task<OperationResult> RetryPaymentByOrderIdAsync(string orderId, string userId, CancellationToken ct = default);
+    
+    Task<MomoIpnResponseDto> TestIpnByRequestIdAsync(string requestId, CancellationToken ct = default);
+    
+    Task<PaymentStatusDto> GetPaymentStatusAsync(string paymentId, string userId, CancellationToken ct = default);
 }
 

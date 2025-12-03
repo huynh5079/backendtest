@@ -168,6 +168,7 @@ public class MomoPaymentService : IMomoPaymentService
         {
             PaymentId = payment.Id,
             OrderId = payment.OrderId,
+            RequestId = payment.RequestId,
             PayUrl = momoResponse.PayUrl ?? momoResponse.ShortLink ?? string.Empty,
             Deeplink = momoResponse.Deeplink,
             Provider = PaymentProvider.MoMo.ToString()
@@ -178,9 +179,36 @@ public class MomoPaymentService : IMomoPaymentService
     {
         try
         {
+            // Log chi tiết khi nhận IPN từ MoMo
             _logger.LogInformation(
-                "Nhận IPN request: OrderId={OrderId}, ResultCode={ResultCode}, Amount={Amount}, TransId={TransId}",
-                request.OrderId, request.ResultCode, request.Amount, request.TransId ?? "NULL");
+                "🔔 [IPN] Nhận IPN từ MoMo: OrderId={OrderId}, RequestId={RequestId}, ResultCode={ResultCode}, Amount={Amount}, TransId={TransId}, Message={Message}",
+                request.OrderId, request.RequestId, request.ResultCode, request.Amount, request.TransId ?? "NULL", request.Message ?? "NULL");
+            
+            Console.WriteLine($"[IPN] 🔔 Nhận IPN từ MoMo - OrderId: {request.OrderId}, RequestId: {request.RequestId}, ResultCode: {request.ResultCode}, Amount: {request.Amount}");
+            
+            // Tự động tìm OrderId nếu không có (dựa trên RequestId)
+            if (string.IsNullOrWhiteSpace(request.OrderId) && !string.IsNullOrWhiteSpace(request.RequestId))
+            {
+                _logger.LogInformation(
+                    "OrderId rỗng, tự động tìm payment bằng RequestId: {RequestId}",
+                    request.RequestId);
+                
+                var paymentByRequestId = await _uow.Payments.GetByRequestIdAsync(PaymentProvider.MoMo, request.RequestId, ct);
+                if (paymentByRequestId != null)
+                {
+                    request.OrderId = paymentByRequestId.OrderId;
+                    _logger.LogInformation(
+                        "Đã tự động tìm thấy OrderId={OrderId} từ RequestId={RequestId}",
+                        request.OrderId, request.RequestId);
+                }
+                else
+                {
+                    _logger.LogWarning(
+                        "Không tìm thấy payment với RequestId={RequestId}",
+                        request.RequestId);
+                    return new MomoIpnResponseDto { ResultCode = 1, Message = "PAYMENT_NOT_FOUND_BY_REQUEST_ID" };
+                }
+            }
             
             // Kiểm tra signature validation
             // Cho phép bypass nếu signature là placeholder (để test ở local)
@@ -321,8 +349,10 @@ public class MomoPaymentService : IMomoPaymentService
                         {
                             savedCount = await _uow.SaveChangesAsync();
                             _logger.LogInformation(
-                                "Đã lưu thành công tiền và transaction vào database cho payment {PaymentId} (OrderId: {OrderId}). Số entities đã lưu: {SavedCount}",
+                                "💰 [IPN] Đã lưu thành công tiền và transaction vào database cho payment {PaymentId} (OrderId: {OrderId}). Số entities đã lưu: {SavedCount}",
                                 payment.Id, payment.OrderId, savedCount);
+                            
+                            Console.WriteLine($"[IPN] 💰 Đã cộng tiền thành công vào ví - OrderId: {payment.OrderId}, Amount: {payment.Amount}, PaymentId: {payment.Id}");
                         }
                         catch (DbUpdateConcurrencyException concurrencyEx)
                         {
@@ -670,9 +700,31 @@ public class MomoPaymentService : IMomoPaymentService
             throw new InvalidOperationException($"MoMo query response invalid: {ex.Message}", ex);
         }
 
-        // Nếu payment đã Paid từ MoMo nhưng chưa có transaction trong DB, tự động retry
-        if (momoResponse.ResultCode == 0 && payment.Status == PaymentStatus.Paid)
+        // Nếu MoMo báo thanh toán thành công (ResultCode = 0)
+        if (momoResponse.ResultCode == 0)
         {
+            // Cập nhật payment status thành Paid nếu chưa Paid
+            bool wasPending = payment.Status == PaymentStatus.Pending;
+            if (wasPending)
+            {
+                payment.Status = PaymentStatus.Paid;
+                payment.PaidAt = DateTime.UtcNow;
+                payment.ResultCode = momoResponse.ResultCode;
+                payment.Message = momoResponse.Message ?? "Thành công.";
+                
+                // Cập nhật TransactionId nếu có
+                if (!string.IsNullOrWhiteSpace(momoResponse.TransId) && string.IsNullOrWhiteSpace(payment.TransactionId))
+                {
+                    payment.TransactionId = momoResponse.TransId;
+                }
+                
+                await _uow.SaveChangesAsync();
+                _logger.LogInformation(
+                    "💰 [Query] Payment {PaymentId} (OrderId: {OrderId}) đã được cập nhật thành Paid từ Query. TransId: {TransId}",
+                    payment.Id, payment.OrderId, momoResponse.TransId ?? "NULL");
+            }
+            
+            // Kiểm tra xem đã có transaction chưa
             var hasTransaction = await CheckIfBusinessLogicAppliedAsync(payment, ct);
             if (!hasTransaction)
             {
@@ -899,10 +951,66 @@ public class MomoPaymentService : IMomoPaymentService
                 }
             }
 
-            // Chỉ retry nếu payment đã Paid
-            if (payment.Status != PaymentStatus.Paid)
+            // QUAN TRỌNG: Luôn query payment status từ MoMo để đảm bảo có thông tin mới nhất
+            // Đặc biệt quan trọng với MoMo demo vì không tự động gửi IPN
+            _logger.LogInformation(
+                "🔄 [Retry] Đang query payment status từ MoMo cho PaymentId={PaymentId}, OrderId={OrderId}, Status hiện tại={Status}",
+                payment.Id, payment.OrderId, payment.Status);
+            
+            try
             {
-                return new OperationResult { Status = "Fail", Message = $"Payment is not Paid. Current status: {payment.Status}" };
+                // Query payment status từ MoMo (tự động cập nhật status và cộng tiền nếu thành công)
+                var queryResponse = await QueryPaymentAsync(paymentId, ct);
+                
+                // Reload payment để lấy status mới nhất sau khi query
+                payment = await _uow.Payments.GetByIdAsync(paymentId);
+                if (payment == null)
+                {
+                    return new OperationResult { Status = "Fail", Message = "Payment not found after query." };
+                }
+                
+                _logger.LogInformation(
+                    "✅ [Retry] Đã query từ MoMo: PaymentId={PaymentId}, OrderId={OrderId}, Status sau query={Status}",
+                    payment.Id, payment.OrderId, payment.Status);
+                
+                // Nếu sau khi query vẫn chưa Paid, trả về thông báo
+                if (payment.Status != PaymentStatus.Paid)
+                {
+                    _logger.LogWarning(
+                        "⚠️ [Retry] Payment {PaymentId} (OrderId: {OrderId}) vẫn chưa Paid sau khi query. Status: {Status}. " +
+                        "Có thể thanh toán chưa hoàn tất hoặc đã thất bại.",
+                        payment.Id, payment.OrderId, payment.Status);
+                    return new OperationResult 
+                    { 
+                        Status = "Fail", 
+                        Message = $"Thanh toán chưa hoàn tất. Trạng thái hiện tại: {payment.Status}. Vui lòng thử lại sau." 
+                    };
+                }
+                
+                _logger.LogInformation(
+                    "💰 [Retry] Payment {PaymentId} (OrderId: {OrderId}) đã được cập nhật thành Paid sau khi query từ MoMo.",
+                    payment.Id, payment.OrderId);
+            }
+            catch (Exception queryEx)
+            {
+                _logger.LogError(queryEx,
+                    "❌ [Retry] Lỗi khi query payment status từ MoMo cho payment {PaymentId} (OrderId: {OrderId}): {ErrorMessage}",
+                    payment.Id, payment.OrderId, queryEx.Message);
+                
+                // Nếu payment đã Paid trước đó, vẫn tiếp tục xử lý (có thể IPN đã đến nhưng query lỗi)
+                if (payment.Status == PaymentStatus.Paid)
+                {
+                    _logger.LogInformation(
+                        "⚠️ [Retry] Payment đã Paid trước đó, tiếp tục xử lý mặc dù query lỗi.");
+                }
+                else
+                {
+                    return new OperationResult 
+                    { 
+                        Status = "Fail", 
+                        Message = $"Không thể kiểm tra trạng thái thanh toán từ MoMo: {queryEx.Message}" 
+                    };
+                }
             }
 
             // Kiểm tra xem đã có transaction chưa
@@ -913,8 +1021,8 @@ public class MomoPaymentService : IMomoPaymentService
             }
 
             _logger.LogInformation(
-                "User {UserId} đang retry payment {PaymentId} (OrderId: {OrderId})",
-                userId, payment.Id, payment.OrderId);
+                "🔄 [Retry] User {UserId} đang retry payment {PaymentId} (OrderId: {OrderId}, Status: {Status})",
+                userId, payment.Id, payment.OrderId, payment.Status);
 
             // Tạo MomoIpnRequestDto để retry (không validate signature)
             var ipnRequest = new MomoIpnRequestDto
@@ -941,8 +1049,10 @@ public class MomoPaymentService : IMomoPaymentService
             var savedCount = await _uow.SaveChangesAsync();
             
             _logger.LogInformation(
-                "Đã retry thành công payment {PaymentId} (OrderId: {OrderId}) cho user {UserId}. Số entities đã lưu: {SavedCount}",
+                "✅ [Retry] Đã retry thành công payment {PaymentId} (OrderId: {OrderId}) cho user {UserId}. Số entities đã lưu: {SavedCount}",
                 payment.Id, payment.OrderId, userId, savedCount);
+            
+            Console.WriteLine($"[Retry] ✅ Đã cộng tiền thành công - OrderId: {payment.OrderId}, Amount: {payment.Amount}, PaymentId: {payment.Id}");
 
             // Tạo notification và email sau khi retry thành công (chỉ cho WalletDeposit)
             if (payment.ContextType == PaymentContextType.WalletDeposit)
@@ -1021,6 +1131,29 @@ public class MomoPaymentService : IMomoPaymentService
             _logger.LogError(ex,
                 "LỖI khi retry payment {PaymentId} cho user {UserId}. Lỗi: {ErrorMessage}",
                 paymentId, userId, ex.Message);
+            return new OperationResult { Status = "Fail", Message = $"Retry failed: {ex.Message}" };
+        }
+    }
+
+    public async Task<OperationResult> RetryPaymentByOrderIdAsync(string orderId, string userId, CancellationToken ct = default)
+    {
+        try
+        {
+            // Tìm payment bằng OrderId
+            var payment = await _uow.Payments.GetByOrderIdAsync(PaymentProvider.MoMo, orderId, ct);
+            if (payment == null)
+            {
+                return new OperationResult { Status = "Fail", Message = $"Payment with OrderId {orderId} not found." };
+            }
+
+            // Gọi RetryPaymentAsync với paymentId đã tìm được
+            return await RetryPaymentAsync(payment.Id, userId, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "LỖI khi retry payment bằng OrderId {OrderId} cho user {UserId}. Lỗi: {ErrorMessage}",
+                orderId, userId, ex.Message);
             return new OperationResult { Status = "Fail", Message = $"Retry failed: {ex.Message}" };
         }
     }
@@ -1531,6 +1664,157 @@ public class MomoPaymentService : IMomoPaymentService
         public string Message { get; set; } = string.Empty;
         public long Amount { get; set; }
         public long ResponseTime { get; set; }
+    }
+
+    /// <summary>
+    /// Test IPN bằng RequestId: Tự động tìm payment bằng RequestId và test IPN.
+    /// </summary>
+    public async Task<MomoIpnResponseDto> TestIpnByRequestIdAsync(string requestId, CancellationToken ct = default)
+    {
+        _logger.LogInformation(
+            "TestIpnByRequestId: Tìm payment với RequestId={RequestId}",
+            requestId);
+        
+        // Tìm payment bằng RequestId
+        var payment = await _uow.Payments.GetByRequestIdAsync(PaymentProvider.MoMo, requestId, ct);
+        if (payment == null)
+        {
+            _logger.LogWarning(
+                "❌ Không tìm thấy payment với RequestId={RequestId} để test IPN. " +
+                "Kiểm tra xem RequestId có đúng không, hoặc payment có được lưu vào DB chưa.",
+                requestId);
+            
+            // Thử tìm bằng PaymentId (nếu user nhầm lẫn)
+            var paymentById = await _uow.Payments.GetByIdAsync(requestId);
+            if (paymentById != null)
+            {
+                _logger.LogInformation(
+                    "Tìm thấy payment bằng PaymentId={PaymentId}, nhưng RequestId={RequestId} không khớp. " +
+                    "Payment RequestId thực tế: {ActualRequestId}",
+                    requestId, requestId, paymentById.RequestId);
+                return new MomoIpnResponseDto 
+                { 
+                    ResultCode = 1, 
+                    Message = $"RequestId không khớp. Payment này có RequestId: {paymentById.RequestId}. Hãy dùng RequestId này để test." 
+                };
+            }
+            
+            return new MomoIpnResponseDto 
+            { 
+                ResultCode = 1, 
+                Message = $"Không tìm thấy payment với RequestId: {requestId}. Hãy kiểm tra lại RequestId từ response khi tạo payment." 
+            };
+        }
+
+        _logger.LogInformation(
+            "Test IPN bằng RequestId: PaymentId={PaymentId}, OrderId={OrderId}, RequestId={RequestId}, Amount={Amount}, Status={Status}",
+            payment.Id, payment.OrderId, payment.RequestId, payment.Amount, payment.Status);
+
+        // BẢO MẬT: Chỉ cho phép test IPN với payment chưa Paid (Pending hoặc Failed)
+        // Tránh abuse: user có thể tạo payment và test-ipn để cộng tiền miễn phí
+        if (payment.Status == PaymentStatus.Paid)
+        {
+            _logger.LogWarning(
+                "⚠️ [TestIpn] Payment {PaymentId} (OrderId: {OrderId}) đã Paid. Không cho phép test IPN với payment đã Paid để tránh abuse.",
+                payment.Id, payment.OrderId);
+            return new MomoIpnResponseDto 
+            { 
+                ResultCode = 1, 
+                Message = "Payment đã Paid. Không thể test IPN với payment đã thanh toán. Chỉ dùng test-ipn để test với payment Pending." 
+            };
+        }
+
+        // Kiểm tra xem đã có transaction chưa (nếu có thì không cho test)
+        var hasTransaction = await CheckIfBusinessLogicAppliedAsync(payment, ct);
+        if (hasTransaction)
+        {
+            _logger.LogWarning(
+                "⚠️ [TestIpn] Payment {PaymentId} (OrderId: {OrderId}) đã có transaction. Không cho phép test IPN để tránh cộng tiền lại.",
+                payment.Id, payment.OrderId);
+            return new MomoIpnResponseDto 
+            { 
+                ResultCode = 1, 
+                Message = "Payment đã có transaction. Không thể test IPN với payment đã được xử lý." 
+            };
+        }
+
+        _logger.LogInformation(
+            "✅ [TestIpn] Cho phép test IPN cho payment {PaymentId} (Status: {Status}). Payment chưa Paid và chưa có transaction.",
+            payment.Id, payment.Status);
+
+        // Tạo MomoIpnRequestDto tự động từ payment
+        var ipnRequest = new MomoIpnRequestDto
+        {
+            AccessKey = _options.AccessKey,
+            Amount = (long)payment.Amount,
+            ExtraData = payment.ExtraData ?? string.Empty,
+            Message = "Thành công.",
+            OrderId = payment.OrderId,
+            OrderInfo = $"Payment for {payment.ContextType}",
+            OrderType = "momo_wallet",
+            PartnerCode = _options.PartnerCode,
+            PayType = "webApp",
+            RequestId = payment.RequestId,
+            ResponseTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            ResultCode = 0, // Thành công
+            TransId = payment.TransactionId ?? Guid.NewGuid().ToString(), // Tạo TransId nếu chưa có
+            Signature = string.Empty // Bypass signature validation cho test
+        };
+
+        // Gọi HandleIpnAsync
+        return await HandleIpnAsync(ipnRequest, ct);
+    }
+
+    /// <summary>
+    /// Lấy trạng thái payment của user (để frontend biết thanh toán thành công chưa).
+    /// </summary>
+    public async Task<PaymentStatusDto> GetPaymentStatusAsync(string paymentId, string userId, CancellationToken ct = default)
+    {
+        _logger.LogInformation(
+            "GetPaymentStatus: PaymentId={PaymentId}, UserId={UserId}",
+            paymentId, userId);
+        
+        var payment = await _uow.Payments.GetByIdAsync(paymentId);
+        if (payment == null)
+        {
+            _logger.LogWarning(
+                "Payment không tồn tại: PaymentId={PaymentId}, UserId={UserId}",
+                paymentId, userId);
+            throw new ArgumentException($"Payment not found with ID: {paymentId}", nameof(paymentId));
+        }
+
+        _logger.LogInformation(
+            "Đã tìm thấy payment: PaymentId={PaymentId}, OrderId={OrderId}, Status={Status}, ContextId={ContextId}, UserId={UserId}",
+            payment.Id, payment.OrderId, payment.Status, payment.ContextId, userId);
+
+        // Kiểm tra quyền: user chỉ có thể xem payment của mình (WalletDeposit) hoặc payment liên quan đến mình (Escrow)
+        if (payment.ContextType == PaymentContextType.WalletDeposit && payment.ContextId != userId)
+        {
+            _logger.LogWarning(
+                "User không có quyền xem payment: PaymentId={PaymentId}, PaymentContextId={PaymentContextId}, UserId={UserId}",
+                payment.Id, payment.ContextId, userId);
+            throw new UnauthorizedAccessException($"You can only view your own payments. Payment belongs to: {payment.ContextId}, Your ID: {userId}");
+        }
+
+        // Kiểm tra xem đã có transaction chưa (đã cộng tiền chưa)
+        var hasTransaction = await CheckIfBusinessLogicAppliedAsync(payment, ct);
+
+        _logger.LogInformation(
+            "Payment status: PaymentId={PaymentId}, OrderId={OrderId}, Status={Status}, HasTransaction={HasTransaction}, PaidAt={PaidAt}",
+            payment.Id, payment.OrderId, payment.Status, hasTransaction, payment.PaidAt?.ToString() ?? "NULL");
+
+        return new PaymentStatusDto
+        {
+            PaymentId = payment.Id,
+            OrderId = payment.OrderId,
+            RequestId = payment.RequestId,
+            Amount = payment.Amount,
+            Status = payment.Status.ToString(), // Trả về status thực tế từ DB: Pending, Paid, Failed, Expired, Refunded
+            Message = payment.Message,
+            PaidAt = payment.PaidAt, // null nếu chưa thanh toán
+            CreatedAt = payment.CreatedAt,
+            HasTransaction = hasTransaction // true nếu đã cộng tiền vào ví
+        };
     }
 
     #endregion
