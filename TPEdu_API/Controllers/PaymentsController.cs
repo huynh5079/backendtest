@@ -1,4 +1,5 @@
 using BusinessLayer.DTOs.Payment;
+using BusinessLayer.DTOs.Wallet;
 using BusinessLayer.Service.Interface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -41,14 +42,51 @@ public class PaymentsController : ControllerBase
     }
 
     /// <summary>
-    /// Query trạng thái thanh toán từ MoMo.
+    /// Query trạng thái thanh toán từ MoMo (Admin only).
     /// </summary>
     [HttpGet("{paymentId}/query")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> QueryPayment(string paymentId, CancellationToken ct)
     {
-        var response = await _momoPaymentService.QueryPaymentAsync(paymentId, ct);
-        return Ok(response);
+        try
+        {
+            var response = await _momoPaymentService.QueryPaymentAsync(paymentId, ct);
+            return Ok(response);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { Status = "Fail", Message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { Status = "Fail", Message = $"Lỗi hệ thống: {ex.Message}" });
+        }
+    }
+
+    /// <summary>
+    /// Retry payment processing cho payment của user hiện tại (nếu payment đã Paid nhưng chưa có transaction).
+    /// Cho phép retry WalletDeposit payment ngay cả khi ContextId khác UserId (có thể là admin retry).
+    /// </summary>
+    [HttpPost("{paymentId}/retry")]
+    [Authorize]
+    public async Task<IActionResult> RetryPayment(string paymentId, CancellationToken ct)
+    {
+        try
+        {
+            var userId = User.RequireUserId();
+            var response = await _momoPaymentService.RetryPaymentAsync(paymentId, userId, ct);
+            if (response.Status == "Fail")
+                return BadRequest(response);
+            return Ok(response);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { Status = "Fail", Message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { Status = "Fail", Message = $"Lỗi hệ thống: {ex.Message}" });
+        }
     }
 
     /// <summary>
