@@ -55,19 +55,46 @@ public class MomoPaymentService : IMomoPaymentService
         if (request.Amount <= 0)
             throw new ArgumentOutOfRangeException(nameof(request.Amount), "Amount must be greater than 0.");
 
-        // Validate context
+        // Determine ContextId based on ContextType
+        string contextId;
         switch (request.ContextType)
         {
             case PaymentContextType.Escrow:
+                // Escrow requires ContextId
+                if (string.IsNullOrWhiteSpace(request.ContextId))
+                    throw new ArgumentException("ContextId is required for Escrow payment.", nameof(request.ContextId));
+                
                 var escrow = await _uow.Escrows.GetByIdAsync(request.ContextId, ct);
                 if (escrow == null)
                     throw new ArgumentException("Escrow not found.", nameof(request.ContextId));
+                
+                contextId = request.ContextId;
                 break;
 
             case PaymentContextType.WalletDeposit:
-                var user = await _uow.Users.GetByIdAsync(request.ContextId);
-                if (user == null)
-                    throw new ArgumentException("User not found.", nameof(request.ContextId));
+                // WalletDeposit: use userId if ContextId is not provided
+                if (string.IsNullOrWhiteSpace(request.ContextId))
+                {
+                    // Use userId from the authenticated user
+                    // Validate user exists
+                    var authenticatedUser = await _uow.Users.GetByIdAsync(userId);
+                    if (authenticatedUser == null)
+                        throw new ArgumentException("Authenticated user not found.", nameof(userId));
+                    
+                    contextId = userId;
+                    _logger.LogInformation(
+                        "WalletDeposit payment: ContextId not provided, using userId from authentication: {UserId}",
+                        userId);
+                }
+                else
+                {
+                    // Validate that the provided ContextId is a valid user
+                    var user = await _uow.Users.GetByIdAsync(request.ContextId);
+                    if (user == null)
+                        throw new ArgumentException("User not found.", nameof(request.ContextId));
+                    
+                    contextId = request.ContextId;
+                }
                 break;
 
             default:
@@ -83,7 +110,7 @@ public class MomoPaymentService : IMomoPaymentService
             Currency = "VND",
             Status = PaymentStatus.Pending,
             ContextType = request.ContextType,
-            ContextId = request.ContextType == PaymentContextType.WalletDeposit ? request.ContextId : request.ContextId,
+            ContextId = contextId,
             Message = request.Description,
             ExtraData = request.ExtraData,
         };
