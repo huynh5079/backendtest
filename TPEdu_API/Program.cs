@@ -112,6 +112,7 @@ builder.Services.AddScoped<IClassStatusCheckService, ClassStatusCheckService>();
 builder.Services.AddHostedService<ClassStatusCheckBackgroundService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<INotificationHubService, NotificationHubService>();
+builder.Services.AddSingleton<TPEdu_API.Services.ChatConnectionManager>();
 builder.Services.AddScoped<IChatHubService, TPEdu_API.Services.ChatHubService>();
 builder.Services.AddScoped<IChatService, ChatService>();
 builder.Services.AddScoped<IConversationService, ConversationService>();
