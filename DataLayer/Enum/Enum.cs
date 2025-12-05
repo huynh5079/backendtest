@@ -289,4 +289,10 @@ namespace DataLayer.Enum
         GroupClassOnline = 3,    // Nhiều học sinh Online: 10%
         GroupClassOffline = 4,   // Nhiều học sinh Offline: 12%
     }
+
+    public enum QuizType
+    {
+        Practice,  // Bài tập ôn tập - không giới hạn số lần làm
+        Test       // Bài kiểm tra - có giới hạn số lần làm
+    }
 }
