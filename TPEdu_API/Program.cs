@@ -122,6 +122,10 @@ builder.Services.AddScoped<ILessonMaterialService, LessonMaterialService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IFavoriteTutorService, FavoriteTutorService>();
 
+// Quiz Feature Services
+builder.Services.AddScoped<IQuizFileParserService, QuizFileParserService>();
+builder.Services.AddScoped<IQuizService, QuizService>();
+
 // Schedule Transactions
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
 builder.Services.AddScoped<ITutorApplicationService, TutorApplicationService>();
@@ -162,6 +166,13 @@ builder.Services.AddScoped<IFavoriteTutorRepository, FavoriteTutorRepository>();
 builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
 builder.Services.AddScoped<ITutorDepositEscrowRepository, TutorDepositEscrowRepository>();
 builder.Services.AddScoped<ISystemSettingsRepository, SystemSettingsRepository>();
+
+// Quiz Feature Repositories
+builder.Services.AddScoped<IQuizRepository, QuizRepository>();
+builder.Services.AddScoped<IQuizQuestionRepository, QuizQuestionRepository>();
+builder.Services.AddScoped<IStudentQuizAttemptRepository, StudentQuizAttemptRepository>();
+builder.Services.AddScoped<IStudentQuizAnswerRepository, StudentQuizAnswerRepository>();
+
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // Schedule Transactions
