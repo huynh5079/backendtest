@@ -43,6 +43,12 @@ public partial class TpeduContext : DbContext
     public virtual DbSet<FavoriteTutor> FavoriteTutors { get; set; }
     public virtual DbSet<TutorDepositEscrow> TutorDepositEscrows { get; set; }
     public virtual DbSet<SystemSettings> SystemSettings { get; set; }
+    
+    // Quiz feature DbSets
+    public virtual DbSet<Quiz> Quizzes { get; set; }
+    public virtual DbSet<QuizQuestion> QuizQuestions { get; set; }
+    public virtual DbSet<StudentQuizAttempt> StudentQuizAttempts { get; set; }
+    public virtual DbSet<StudentQuizAnswer> StudentQuizAnswers { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -832,6 +838,100 @@ public partial class TpeduContext : DbContext
                 .HasConstraintName("FK_FavoriteTutor_TutorProfile");
         });
         
+        // ===== Quiz Feature Configurations =====
+        
+        modelBuilder.Entity<Quiz>(entity =>
+        {
+            entity.ToTable("Quiz");
+            
+            entity.HasIndex(e => e.LessonId, "IX_Quiz_LessonId");
+            
+            entity.Property(e => e.Title).HasMaxLength(500).IsRequired();
+            entity.Property(e => e.Description).HasMaxLength(2000);
+            entity.Property(e => e.QuizType).HasConversion<string>().HasMaxLength(50);
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+            
+            entity.HasOne(d => d.Lesson)
+                .WithMany()
+                .HasForeignKey(d => d.LessonId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_Quiz_Lesson");
+        });
+        
+        modelBuilder.Entity<QuizQuestion>(entity =>
+        {
+            entity.ToTable("QuizQuestion");
+            
+            entity.HasIndex(e => e.QuizId, "IX_QuizQuestion_QuizId");
+            entity.HasIndex(e => new { e.QuizId, e.OrderIndex }, "IX_QuizQuestion_Quiz_Order");
+            
+            entity.Property(e => e.QuestionText).HasMaxLength(1000).IsRequired();
+            entity.Property(e => e.OptionA).HasMaxLength(500).IsRequired();
+            entity.Property(e => e.OptionB).HasMaxLength(500).IsRequired();
+            entity.Property(e => e.OptionC).HasMaxLength(500).IsRequired();
+            entity.Property(e => e.OptionD).HasMaxLength(500).IsRequired();
+            entity.Property(e => e.CorrectAnswer).HasMaxLength(1).IsRequired();
+            entity.Property(e => e.Explanation).HasMaxLength(1000);
+            entity.Property(e => e.Points).HasDefaultValue(1);
+            
+            entity.HasOne(d => d.Quiz)
+                .WithMany(q => q.Questions)
+                .HasForeignKey(d => d.QuizId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_QuizQuestion_Quiz");
+        });
+        
+        modelBuilder.Entity<StudentQuizAttempt>(entity =>
+        {
+            entity.ToTable("StudentQuizAttempt");
+            
+            entity.HasIndex(e => e.QuizId, "IX_StudentQuizAttempt_QuizId");
+            entity.HasIndex(e => e.StudentProfileId, "IX_StudentQuizAttempt_StudentProfileId");
+            entity.HasIndex(e => new { e.StudentProfileId, e.QuizId, e.StartedAt }, 
+                "IX_StudentQuizAttempt_Student_Quiz_Date");
+            
+            entity.Property(e => e.ScorePercentage).HasColumnType("decimal(5,2)");
+            entity.Property(e => e.IsCompleted).HasDefaultValue(false);
+            entity.Property(e => e.IsPassed).HasDefaultValue(false);
+            
+            entity.HasOne(d => d.Quiz)
+                .WithMany(q => q.Attempts)
+                .HasForeignKey(d => d.QuizId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_StudentQuizAttempt_Quiz");
+            
+            entity.HasOne(d => d.Student)
+                .WithMany()
+                .HasForeignKey(d => d.StudentProfileId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_StudentQuizAttempt_StudentProfile");
+        });
+        
+       modelBuilder.Entity<StudentQuizAnswer>(entity =>
+        {
+            entity.ToTable("StudentQuizAnswer");
+            
+            entity.HasIndex(e => e.AttemptId, "IX_StudentQuizAnswer_AttemptId");
+            entity.HasIndex(e => e.QuestionId, "IX_StudentQuizAnswer_QuestionId");
+            entity.HasIndex(e => new { e.AttemptId, e.QuestionId }, 
+                "UQ_StudentQuizAnswer_Attempt_Question")
+                .IsUnique();
+            
+            entity.Property(e => e.SelectedAnswer).HasMaxLength(4);
+            entity.Property(e => e.IsCorrect).HasDefaultValue(false);
+            
+            entity.HasOne(d => d.Attempt)
+                .WithMany(a => a.Answers)
+                .HasForeignKey(d => d.AttemptId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_StudentQuizAnswer_Attempt");
+            
+            entity.HasOne(d => d.Question)
+                .WithMany(q => q.StudentAnswers)
+                .HasForeignKey(d => d.QuestionId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_StudentQuizAnswer_Question");
+        });
 
         OnModelCreatingPartial(modelBuilder);
     }
