@@ -19,6 +19,11 @@ namespace BusinessLayer.DTOs.Schedule.Lesson
         public string ClassId { get; set; }
         public string ClassTitle { get; set; }
         public ClassMode Mode { get; set; } // "Online" hoặc "Offline"
+        public string Subject { get; set; }
+        public string EducationLevel { get; set; }
+        public string Location { get; set; }
+        public string OnlineStudyLink { get; set; }
+        public string TutorUserId { get; set; }
 
         // Students in the lesson roster
         public List<LessonRosterItemDto> Students { get; set; } = new List<LessonRosterItemDto>();
