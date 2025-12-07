@@ -149,6 +149,11 @@ namespace BusinessLayer.Service.ScheduleService
                 ClassId = lesson.ClassId!,
                 ClassTitle = classEntity.Title ?? "",
                 Mode = classEntity.Mode,
+                Subject = classEntity.Subject ?? "N/A",
+                EducationLevel = classEntity.EducationLevel ?? "N/A",
+                Location = classEntity.Location ?? "N/A",
+                OnlineStudyLink = classEntity.OnlineStudyLink ?? "",
+                TutorUserId = tutorUserId,
                 Students = roster
             };
         }
