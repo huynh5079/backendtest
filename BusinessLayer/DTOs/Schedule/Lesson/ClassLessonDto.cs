@@ -29,11 +29,16 @@ namespace BusinessLayer.DTOs.Schedule.Lesson
         public DateTime EndTime { get; set; }
 
         // Class information
+        public string ClassId { get; set; }
         public string ClassTitle { get; set; }
+        public ClassMode Mode { get; set; }
         public string Subject { get; set; }
         public string EducationLevel { get; set; }
+        public string Location { get; set; }
+        public string OnlineStudyLink { get; set; }
 
         // tutor information
         public string TutorName { get; set; }
+        public string TutorUserId { get; set; }
     }
 }
