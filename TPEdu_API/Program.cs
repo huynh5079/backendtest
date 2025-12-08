@@ -119,13 +119,16 @@ builder.Services.AddScoped<IConversationService, ConversationService>();
 builder.Services.AddScoped<IMomoPaymentService, MomoPaymentService>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
-builder.Services.AddScoped<ILessonMaterialService, LessonMaterialService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IFavoriteTutorService, FavoriteTutorService>();
 
 // Quiz Feature Services
 builder.Services.AddScoped<IQuizFileParserService, QuizFileParserService>();
 builder.Services.AddScoped<IQuizService, QuizService>();
+
+// Video Analysis Services (phải đăng ký trước LessonMaterialService)
+builder.Services.AddScoped<IVideoAnalysisService, VideoAnalysisService>();
+builder.Services.AddScoped<ILessonMaterialService, LessonMaterialService>();
 
 // Schedule Transactions
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
@@ -174,6 +177,7 @@ builder.Services.AddScoped<IQuizRepository, QuizRepository>();
 builder.Services.AddScoped<IQuizQuestionRepository, QuizQuestionRepository>();
 builder.Services.AddScoped<IStudentQuizAttemptRepository, StudentQuizAttemptRepository>();
 builder.Services.AddScoped<IStudentQuizAnswerRepository, StudentQuizAnswerRepository>();
+builder.Services.AddScoped<DataLayer.Repositories.Abstraction.IVideoAnalysisRepository, DataLayer.Repositories.VideoAnalysisRepository>();
 
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
