@@ -107,6 +107,14 @@ builder.Services.AddScoped<ICommissionService, CommissionService>();
 builder.Services.AddScoped<ICommissionManagementService, CommissionManagementService>();
 builder.Services.AddScoped<ISystemSettingsService, SystemSettingsService>();
 builder.Services.AddScoped<IClassStatusCheckService, ClassStatusCheckService>();
+builder.Services.AddScoped<IFeedbackService, FeedbackService>();
+builder.Services.AddScoped<ILessonMaterialService, LessonMaterialService>();
+builder.Services.AddScoped<IReportService, ReportService>();
+builder.Services.AddScoped<IFavoriteTutorService, FavoriteTutorService>();
+builder.Services.AddScoped<IQuizFileParserService, QuizFileParserService>();
+builder.Services.AddScoped<IQuizContentValidatorService, QuizContentValidatorService>();
+builder.Services.AddScoped<IQuizService, QuizService>();
+builder.Services.AddScoped<CloudinaryStorageService>();
 
 // Background Services
 builder.Services.AddHostedService<ClassStatusCheckBackgroundService>();
@@ -117,15 +125,6 @@ builder.Services.AddScoped<IChatHubService, TPEdu_API.Services.ChatHubService>()
 builder.Services.AddScoped<IChatService, ChatService>();
 builder.Services.AddScoped<IConversationService, ConversationService>();
 builder.Services.AddScoped<IMomoPaymentService, MomoPaymentService>();
-builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
-builder.Services.AddScoped<IFeedbackService, FeedbackService>();
-builder.Services.AddScoped<ILessonMaterialService, LessonMaterialService>();
-builder.Services.AddScoped<IReportService, ReportService>();
-builder.Services.AddScoped<IFavoriteTutorService, FavoriteTutorService>();
-
-// Quiz Feature Services
-builder.Services.AddScoped<IQuizFileParserService, QuizFileParserService>();
-builder.Services.AddScoped<IQuizService, QuizService>();
 
 // Schedule Transactions
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
@@ -168,8 +167,6 @@ builder.Services.AddScoped<IFavoriteTutorRepository, FavoriteTutorRepository>();
 builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
 builder.Services.AddScoped<ITutorDepositEscrowRepository, TutorDepositEscrowRepository>();
 builder.Services.AddScoped<ISystemSettingsRepository, SystemSettingsRepository>();
-
-// Quiz Feature Repositories
 builder.Services.AddScoped<IQuizRepository, QuizRepository>();
 builder.Services.AddScoped<IQuizQuestionRepository, QuizQuestionRepository>();
 builder.Services.AddScoped<IStudentQuizAttemptRepository, StudentQuizAttemptRepository>();
