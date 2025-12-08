@@ -34,11 +34,11 @@ namespace TPEdu_API.Controllers.ScheduleController
         }
 
         /// <summary>
-        /// Lấy thông tin chi tiết của một buổi học
+        /// Lấy thông tin chi tiết của một buổi học cho hs/ph
         /// </summary>
         /// <param name="id">ID của buổi học (LessonId)</param>
         [HttpGet("{id}")]
-        [Authorize(Roles = "Student,Parent,Tutor")]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> GetLessonDetail(string id)
         {
             var result = await _lessonService.GetLessonDetailAsync(id);
@@ -58,7 +58,7 @@ namespace TPEdu_API.Controllers.ScheduleController
         /// <param name="id">LessonId</param>
         [HttpGet("{id}/tutor-detail")]
         [Authorize]
-        [Authorize(Roles = "Student,Parent,Tutor")]
+        [Authorize(Roles = "Tutor")]
         public async Task<IActionResult> GetTutorLessonDetail(string id)
         {
             try
