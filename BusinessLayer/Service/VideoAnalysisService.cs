@@ -152,19 +152,28 @@ namespace BusinessLayer.Service
             try
             {
                 // Tạo prompt để yêu cầu Gemini transcribe
-                // Note: Với Gemini Pro, chúng ta sẽ gửi video URL trong prompt
-                // Gemini sẽ tự động truy cập và xử lý video từ URL public (như Cloudinary)
-                var prompt = $@"Hãy xem video này và chuyển đổi toàn bộ lời nói thành văn bản (transcription).
+                // Lưu ý: Gemini Pro (gemini-pro) KHÔNG hỗ trợ xử lý video
+                // Cần dùng gemini-1.5-pro hoặc gemini-2.0-flash-exp cho video
+                // Nếu dùng gemini-pro, sẽ cần download video và gửi dưới dạng file
+                var prompt = $@"Bạn là một hệ thống chuyển đổi giọng nói thành văn bản (Speech-to-Text).
+
+Hãy xem và nghe video tại URL sau, sau đó chuyển đổi toàn bộ lời nói/audio trong video thành văn bản transcript.
 
 Video URL: {videoUrl}
 
-Yêu cầu:
-- Ghi lại chính xác tất cả nội dung được nói trong video
-- Giữ nguyên ngữ điệu và dấu câu
-- Nếu video không có audio hoặc không thể nghe được, hãy thông báo rõ ràng
-- Nếu có thể, xác định ngôn ngữ của video
+Yêu cầu chi tiết:
+1. Chỉ transcript nội dung AUDIO/LỜI NÓI trong video
+2. KHÔNG thêm bất kỳ nội dung nào khác không có trong video
+3. Giữ nguyên ngữ điệu, dấu câu tự nhiên
+4. Nếu video không có audio, trả về: ""[Video không có âm thanh]""
+5. Nếu không thể truy cập video, trả về: ""[Không thể truy cập video]""
+6. Chỉ trả về văn bản transcript thuần túy, KHÔNG có:
+   - Markdown formatting
+   - Giải thích thêm
+   - Tóm tắt
+   - Phân tích
 
-Trả về kết quả dưới dạng văn bản thuần túy, không có markdown hoặc định dạng đặc biệt.";
+Kết quả mong đợi: Chỉ là văn bản transcript chính xác của những gì được nói trong video.";
 
                 var responseGemini = await model.GenerateContent(prompt, config);
                 var transcription = responseGemini?.Text?.Trim() ?? "";

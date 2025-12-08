@@ -1,6 +1,7 @@
 using BusinessLayer.DTOs.API;
 using BusinessLayer.DTOs.VideoAnalysis;
 using BusinessLayer.Service.Interface;
+using DataLayer.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TPEdu_API.Common.Extensions;
@@ -60,8 +61,64 @@ namespace TPEdu_API.Controllers
 
             try
             {
-                var result = await _videoAnalysisService.AnalyzeVideoAsync(mediaId, lessonId, media.FileUrl, ct);
-                return Ok(ApiResponse<object>.Ok(result, "Đang xử lý video. Vui lòng chờ..."));
+                // Tạo hoặc update analysis record với status Processing trước
+                var existing = await _uow.VideoAnalyses.GetByMediaIdAsync(mediaId);
+                VideoAnalysis analysis;
+                
+                if (existing != null)
+                {
+                    analysis = existing;
+                    analysis.Status = VideoAnalysisStatus.Processing;
+                    analysis.UpdatedAt = DateTime.Now;
+                    await _uow.VideoAnalyses.UpdateAsync(analysis);
+                }
+                else
+                {
+                    analysis = new VideoAnalysis
+                    {
+                        MediaId = mediaId,
+                        LessonId = lessonId,
+                        Status = VideoAnalysisStatus.Processing
+                    };
+                    await _uow.VideoAnalyses.CreateAsync(analysis);
+                }
+                await _uow.SaveChangesAsync();
+
+                // Chạy phân tích trong background để không block response
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await _videoAnalysisService.AnalyzeVideoAsync(mediaId, lessonId, media.FileUrl, ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        // Log error và update status
+                        Console.WriteLine($"Error analyzing video {mediaId}: {ex.Message}");
+                        var failedAnalysis = await _uow.VideoAnalyses.GetByMediaIdAsync(mediaId);
+                        if (failedAnalysis != null)
+                        {
+                            failedAnalysis.Status = VideoAnalysisStatus.Failed;
+                            failedAnalysis.ErrorMessage = ex.Message;
+                            failedAnalysis.UpdatedAt = DateTime.Now;
+                            await _uow.VideoAnalyses.UpdateAsync(failedAnalysis);
+                            await _uow.SaveChangesAsync();
+                        }
+                    }
+                }, ct);
+
+                // Trả về ngay với status Processing
+                var resultDto = new VideoAnalysisDto
+                {
+                    Id = analysis.Id,
+                    MediaId = analysis.MediaId,
+                    LessonId = analysis.LessonId,
+                    Status = analysis.Status.ToString(),
+                    CreatedAt = analysis.CreatedAt,
+                    UpdatedAt = analysis.UpdatedAt
+                };
+                
+                return Ok(ApiResponse<object>.Ok(resultDto, "Đã bắt đầu phân tích video. Vui lòng chờ..."));
             }
             catch (Exception ex)
             {
