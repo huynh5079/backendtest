@@ -4,6 +4,8 @@ using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using TPEdu_API.Common.Extensions;
 
 namespace TPEdu_API.Controllers
@@ -15,41 +17,61 @@ namespace TPEdu_API.Controllers
     {
         private readonly IVideoAnalysisService _videoAnalysisService;
         private readonly DataLayer.Repositories.Abstraction.IUnitOfWork _uow;
+        private readonly IServiceScopeFactory _serviceScopeFactory;
+        private readonly ILogger<VideoAnalysisController> _logger;
 
         public VideoAnalysisController(
             IVideoAnalysisService videoAnalysisService,
-            DataLayer.Repositories.Abstraction.IUnitOfWork uow)
+            DataLayer.Repositories.Abstraction.IUnitOfWork uow,
+            IServiceScopeFactory serviceScopeFactory,
+            ILogger<VideoAnalysisController> logger)
         {
             _videoAnalysisService = videoAnalysisService;
             _uow = uow;
+            _serviceScopeFactory = serviceScopeFactory;
+            _logger = logger;
         }
 
         /// <summary>
-        /// Lấy kết quả phân tích video
+        /// Lấy kết quả phân tích video (chỉ học sinh và phụ huynh)
         /// </summary>
         [HttpGet]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> GetAnalysis(string lessonId, string mediaId)
         {
-            // Kiểm tra quyền truy cập
-            var userId = User.RequireUserId();
-            await CheckAccessPermissionAsync(userId, lessonId);
+            try
+            {
+                // Kiểm tra quyền truy cập
+                var userId = User.RequireUserId();
+                await CheckAccessPermissionAsync(userId, lessonId);
 
-            var analysis = await _videoAnalysisService.GetAnalysisAsync(mediaId);
-            if (analysis == null)
-                return NotFound(ApiResponse<object>.Fail("Chưa có kết quả phân tích cho video này."));
+                var analysis = await _videoAnalysisService.GetAnalysisAsync(mediaId);
+                if (analysis == null)
+                    return NotFound(ApiResponse<object>.Fail("Chưa có kết quả phân tích cho video này."));
 
-            return Ok(ApiResponse<object>.Ok(analysis, "Lấy kết quả phân tích thành công"));
+                return Ok(ApiResponse<object>.Ok(analysis, "Lấy kết quả phân tích thành công"));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger.LogWarning($"GetAnalysis - Unauthorized: {ex.Message}");
+                return Unauthorized(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, $"GetAnalysis - Error: {ex.Message}");
+                return BadRequest(ApiResponse<object>.Fail($"Lỗi: {ex.Message}"));
+            }
         }
 
         /// <summary>
-        /// Trigger phân tích video (hoặc phân tích lại)
+        /// Trigger phân tích video (hoặc phân tích lại) - Chỉ học sinh và phụ huynh
         /// </summary>
         [HttpPost]
-        [Authorize(Roles = "Tutor")]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> AnalyzeVideo(string lessonId, string mediaId, CancellationToken ct)
         {
             var userId = User.RequireUserId();
-            await CheckAccessPermissionAsync(userId, lessonId, isTutor: true);
+            await CheckAccessPermissionAsync(userId, lessonId);
 
             // Lấy media info
             var media = await _uow.Media.GetByIdAsync(mediaId);
@@ -85,24 +107,44 @@ namespace TPEdu_API.Controllers
                 await _uow.SaveChangesAsync();
 
                 // Chạy phân tích trong background để không block response
+                // Sử dụng IServiceScopeFactory để tạo scope mới cho background task
+                _logger.LogInformation($"Bắt đầu phân tích video: MediaId={mediaId}, LessonId={lessonId}, VideoUrl={media.FileUrl}");
+                
                 _ = Task.Run(async () =>
                 {
+                    using var scope = _serviceScopeFactory.CreateScope();
+                    var videoAnalysisService = scope.ServiceProvider.GetRequiredService<IVideoAnalysisService>();
+                    var uow = scope.ServiceProvider.GetRequiredService<DataLayer.Repositories.Abstraction.IUnitOfWork>();
+                    var logger = scope.ServiceProvider.GetRequiredService<ILogger<VideoAnalysisController>>();
+                    
                     try
                     {
-                        await _videoAnalysisService.AnalyzeVideoAsync(mediaId, lessonId, media.FileUrl, ct);
+                        logger.LogInformation($"Background task: Bắt đầu phân tích video {mediaId}");
+                        var result = await videoAnalysisService.AnalyzeVideoAsync(mediaId, lessonId, media.FileUrl, ct);
+                        logger.LogInformation($"Background task: Phân tích video {mediaId} thành công. Status={result.Status}");
                     }
                     catch (Exception ex)
                     {
-                        // Log error và update status
-                        Console.WriteLine($"Error analyzing video {mediaId}: {ex.Message}");
-                        var failedAnalysis = await _uow.VideoAnalyses.GetByMediaIdAsync(mediaId);
-                        if (failedAnalysis != null)
+                        // Log error chi tiết
+                        logger.LogError(ex, $"Background task: Lỗi khi phân tích video {mediaId}: {ex.Message}");
+                        logger.LogError($"Stack trace: {ex.StackTrace}");
+                        
+                        try
                         {
-                            failedAnalysis.Status = VideoAnalysisStatus.Failed;
-                            failedAnalysis.ErrorMessage = ex.Message;
-                            failedAnalysis.UpdatedAt = DateTime.Now;
-                            await _uow.VideoAnalyses.UpdateAsync(failedAnalysis);
-                            await _uow.SaveChangesAsync();
+                            var failedAnalysis = await uow.VideoAnalyses.GetByMediaIdAsync(mediaId);
+                            if (failedAnalysis != null)
+                            {
+                                failedAnalysis.Status = VideoAnalysisStatus.Failed;
+                                failedAnalysis.ErrorMessage = $"{ex.Message}\n\nStack: {ex.StackTrace}";
+                                failedAnalysis.UpdatedAt = DateTime.Now;
+                                await uow.VideoAnalyses.UpdateAsync(failedAnalysis);
+                                await uow.SaveChangesAsync();
+                                logger.LogInformation($"Background task: Đã cập nhật status Failed cho video {mediaId}");
+                            }
+                        }
+                        catch (Exception dbEx)
+                        {
+                            logger.LogError(dbEx, $"Background task: Lỗi khi cập nhật failed status: {dbEx.Message}");
                         }
                     }
                 }, ct);
@@ -120,75 +162,88 @@ namespace TPEdu_API.Controllers
                 
                 return Ok(ApiResponse<object>.Ok(resultDto, "Đã bắt đầu phân tích video. Vui lòng chờ..."));
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger.LogWarning($"AnalyzeVideo - Unauthorized: {ex.Message}");
+                return Unauthorized(ApiResponse<object>.Fail(ex.Message));
+            }
             catch (Exception ex)
             {
+                _logger.LogError(ex, $"AnalyzeVideo - Error: {ex.Message}");
                 return BadRequest(ApiResponse<object>.Fail($"Lỗi khi phân tích video: {ex.Message}"));
             }
         }
 
         /// <summary>
-        /// Hỏi câu hỏi về video
+        /// Hỏi câu hỏi về video (chỉ học sinh và phụ huynh)
         /// </summary>
         [HttpPost("ask")]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> AskQuestion(
             string lessonId,
             string mediaId,
             [FromBody] VideoQuestionRequestDto request,
             CancellationToken ct)
         {
-            // Kiểm tra quyền truy cập
-            var userId = User.RequireUserId();
-            await CheckAccessPermissionAsync(userId, lessonId);
-
-            if (string.IsNullOrWhiteSpace(request.Question))
-                return BadRequest(ApiResponse<object>.Fail("Câu hỏi không được để trống."));
-
             try
             {
+                // Kiểm tra quyền truy cập
+                var userId = User.RequireUserId();
+                await CheckAccessPermissionAsync(userId, lessonId);
+
+                if (string.IsNullOrWhiteSpace(request.Question))
+                    return BadRequest(ApiResponse<object>.Fail("Câu hỏi không được để trống."));
+
                 var response = await _videoAnalysisService.AnswerQuestionAsync(mediaId, request, ct);
                 return Ok(ApiResponse<object>.Ok(response, "Trả lời câu hỏi thành công"));
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger.LogWarning($"AskQuestion - Unauthorized: {ex.Message}");
+                return Unauthorized(ApiResponse<object>.Fail(ex.Message));
+            }
             catch (Exception ex)
             {
+                _logger.LogError(ex, $"AskQuestion - Error: {ex.Message}");
                 return BadRequest(ApiResponse<object>.Fail($"Lỗi khi trả lời câu hỏi: {ex.Message}"));
             }
         }
 
         #region Helper Methods
 
-        private async Task CheckAccessPermissionAsync(string userId, string lessonId, bool isTutor = false)
+        private async Task CheckAccessPermissionAsync(string userId, string lessonId)
         {
             var (lesson, cls) = await _uow.Lessons.GetWithClassAsync(lessonId);
 
-            if (isTutor)
+            if (lesson == null || cls == null)
             {
-                // Kiểm tra quyền tutor
-                var tutorUserId = await _uow.TutorProfiles.GetTutorUserIdByTutorProfileIdAsync(cls.TutorId);
-                if (tutorUserId != userId)
-                    throw new UnauthorizedAccessException("Chỉ gia sư của lớp mới có quyền thực hiện thao tác này.");
+                _logger.LogWarning($"CheckAccessPermission - Lesson or Class not found. LessonId: {lessonId}, UserId: {userId}");
+                throw new UnauthorizedAccessException("Không tìm thấy bài học hoặc lớp học.");
             }
-            else
-            {
-                // Kiểm tra quyền xem (tutor hoặc student)
-                var tutorUserId = await _uow.TutorProfiles.GetTutorUserIdByTutorProfileIdAsync(cls.TutorId);
-                var isTutorOwner = tutorUserId == userId;
 
-                if (!isTutorOwner)
-                {
-                    // Thử check quyền Student
-                    var studentProfileId = await _uow.StudentProfiles.GetIdByUserIdAsync(userId);
-                    if (studentProfileId != null)
-                    {
-                        var isApproved = await _uow.ClassAssigns.IsApprovedAsync(cls.Id, studentProfileId);
-                        if (!isApproved)
-                            throw new UnauthorizedAccessException("Bạn không có quyền truy cập.");
-                    }
-                    else
-                    {
-                        throw new UnauthorizedAccessException("Bạn không có quyền truy cập.");
-                    }
-                }
+            _logger.LogInformation($"CheckAccessPermission - UserId: {userId}, LessonId: {lessonId}, ClassId: {cls.Id}");
+
+            // Chỉ học sinh và phụ huynh được truy cập - không cần kiểm tra enroll
+            var studentProfileId = await _uow.StudentProfiles.GetIdByUserIdAsync(userId);
+            
+            if (studentProfileId != null)
+            {
+                _logger.LogInformation($"CheckAccessPermission - User is Student. StudentProfileId: {studentProfileId}. Cho phép phân tích video.");
+                // Student có thể phân tích video mà không cần enroll vào lớp
+                return;
             }
+            
+            // Kiểm tra quyền Parent
+            var parentProfile = await _uow.ParentProfiles.GetByUserIdAsync(userId);
+            if (parentProfile != null)
+            {
+                _logger.LogInformation($"CheckAccessPermission - User is Parent. ParentProfileId: {parentProfile.Id}. Cho phép phân tích video.");
+                // Parent có thể phân tích video mà không cần con enroll vào lớp
+                return;
+            }
+
+            // Nếu không phải Student và không phải Parent
+            throw new UnauthorizedAccessException("Chỉ học sinh và phụ huynh mới có quyền phân tích video bài giảng.");
         }
 
         #endregion
