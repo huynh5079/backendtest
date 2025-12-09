@@ -334,13 +334,11 @@ namespace BusinessLayer.Service.ScheduleService
             }).ToList();
         }
 
-        public async Task<EnrollmentCheckDto> CheckEnrollmentAsync(string studentUserId, string classId)
+        public async Task<EnrollmentCheckDto> CheckEnrollmentAsync(string actorUserId, string userRole, string classId, string? studentId)
         {
-            var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
-            if (studentProfileId == null)
-                throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
+            string targetStudentId = await ResolveTargetStudentProfileIdAsync(actorUserId, userRole, studentId);
 
-            var isEnrolled = await _uow.ClassAssigns.IsApprovedAsync(classId, studentProfileId);
+            var isEnrolled = await _uow.ClassAssigns.IsApprovedAsync(classId, targetStudentId);
 
             return new EnrollmentCheckDto
             {
