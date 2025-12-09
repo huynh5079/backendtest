@@ -4,6 +4,8 @@ using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using TPEdu_API.Common.Extensions;
 
 namespace TPEdu_API.Controllers
@@ -15,13 +17,19 @@ namespace TPEdu_API.Controllers
     {
         private readonly IVideoAnalysisService _videoAnalysisService;
         private readonly DataLayer.Repositories.Abstraction.IUnitOfWork _uow;
+        private readonly IServiceScopeFactory _serviceScopeFactory;
+        private readonly ILogger<VideoAnalysisController> _logger;
 
         public VideoAnalysisController(
             IVideoAnalysisService videoAnalysisService,
-            DataLayer.Repositories.Abstraction.IUnitOfWork uow)
+            DataLayer.Repositories.Abstraction.IUnitOfWork uow,
+            IServiceScopeFactory serviceScopeFactory,
+            ILogger<VideoAnalysisController> logger)
         {
             _videoAnalysisService = videoAnalysisService;
             _uow = uow;
+            _serviceScopeFactory = serviceScopeFactory;
+            _logger = logger;
         }
 
         /// <summary>
@@ -85,24 +93,44 @@ namespace TPEdu_API.Controllers
                 await _uow.SaveChangesAsync();
 
                 // Chạy phân tích trong background để không block response
+                // Sử dụng IServiceScopeFactory để tạo scope mới cho background task
+                _logger.LogInformation($"Bắt đầu phân tích video: MediaId={mediaId}, LessonId={lessonId}, VideoUrl={media.FileUrl}");
+                
                 _ = Task.Run(async () =>
                 {
+                    using var scope = _serviceScopeFactory.CreateScope();
+                    var videoAnalysisService = scope.ServiceProvider.GetRequiredService<IVideoAnalysisService>();
+                    var uow = scope.ServiceProvider.GetRequiredService<DataLayer.Repositories.Abstraction.IUnitOfWork>();
+                    var logger = scope.ServiceProvider.GetRequiredService<ILogger<VideoAnalysisController>>();
+                    
                     try
                     {
-                        await _videoAnalysisService.AnalyzeVideoAsync(mediaId, lessonId, media.FileUrl, ct);
+                        logger.LogInformation($"Background task: Bắt đầu phân tích video {mediaId}");
+                        var result = await videoAnalysisService.AnalyzeVideoAsync(mediaId, lessonId, media.FileUrl, ct);
+                        logger.LogInformation($"Background task: Phân tích video {mediaId} thành công. Status={result.Status}");
                     }
                     catch (Exception ex)
                     {
-                        // Log error và update status
-                        Console.WriteLine($"Error analyzing video {mediaId}: {ex.Message}");
-                        var failedAnalysis = await _uow.VideoAnalyses.GetByMediaIdAsync(mediaId);
-                        if (failedAnalysis != null)
+                        // Log error chi tiết
+                        logger.LogError(ex, $"Background task: Lỗi khi phân tích video {mediaId}: {ex.Message}");
+                        logger.LogError($"Stack trace: {ex.StackTrace}");
+                        
+                        try
                         {
-                            failedAnalysis.Status = VideoAnalysisStatus.Failed;
-                            failedAnalysis.ErrorMessage = ex.Message;
-                            failedAnalysis.UpdatedAt = DateTime.Now;
-                            await _uow.VideoAnalyses.UpdateAsync(failedAnalysis);
-                            await _uow.SaveChangesAsync();
+                            var failedAnalysis = await uow.VideoAnalyses.GetByMediaIdAsync(mediaId);
+                            if (failedAnalysis != null)
+                            {
+                                failedAnalysis.Status = VideoAnalysisStatus.Failed;
+                                failedAnalysis.ErrorMessage = $"{ex.Message}\n\nStack: {ex.StackTrace}";
+                                failedAnalysis.UpdatedAt = DateTime.Now;
+                                await uow.VideoAnalyses.UpdateAsync(failedAnalysis);
+                                await uow.SaveChangesAsync();
+                                logger.LogInformation($"Background task: Đã cập nhật status Failed cho video {mediaId}");
+                            }
+                        }
+                        catch (Exception dbEx)
+                        {
+                            logger.LogError(dbEx, $"Background task: Lỗi khi cập nhật failed status: {dbEx.Message}");
                         }
                     }
                 }, ct);
