@@ -70,12 +70,17 @@ namespace BusinessLayer.Service.ScheduleService
                 EndTime = scheduleEntry?.EndTime ?? DateTime.MinValue,
 
                 // Class info
+                ClassId = lesson.ClassId ?? "",
                 ClassTitle = lesson.Class?.Title ?? "N/A",
                 Subject = lesson.Class?.Subject ?? "N/A",
                 EducationLevel = lesson.Class?.EducationLevel ?? "N/A",
+                Mode = lesson.Class?.Mode ?? ClassMode.Offline,
+                Location = lesson.Class?.Location ?? "N/A",
+                OnlineStudyLink = lesson.Class?.OnlineStudyLink ?? "",
 
                 // Tutor info
-                TutorName = lesson.Class?.Tutor?.User?.UserName ?? "N/A"
+                TutorName = lesson.Class?.Tutor?.User?.UserName ?? "N/A",
+                TutorUserId = lesson.Class?.Tutor?.UserId ?? ""
             };
         }
         #endregion
