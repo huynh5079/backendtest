@@ -17,7 +17,7 @@ namespace BusinessLayer.Service.Interface.IScheduleService
         
         // New methods for enrollment management
         Task<List<MyEnrolledClassesDto>> GetMyEnrolledClassesAsync(string actorUserId, string userRole, string? studentId);
-        Task<EnrollmentCheckDto> CheckEnrollmentAsync(string studentUserId, string classId);
+        Task<EnrollmentCheckDto> CheckEnrollmentAsync(string actorUserId, string userRole, string classId, string? studentId);
         Task<List<StudentEnrollmentDto>> GetStudentsInClassAsync(string tutorUserId, string classId);
         Task<ClassAssignDetailDto> GetEnrollmentDetailAsync(string userId, string classId);
 

@@ -111,18 +111,31 @@ namespace TPEdu_API.Controllers.ScheduleController
         /// <summary>
         /// [Student] Check if student has enrolled in a specific class.
         /// </summary>
-        [HttpGet("{classId}/check")]
+        [HttpGet("check-enrollment/{classId}")]
         [Authorize(Roles = "Student,Parent")] // Only allow Students and Parents
-        public async Task<IActionResult> CheckEnrollment(string classId)
+        public async Task<IActionResult> CheckEnrollment(string classId, [FromQuery] string? studentId)
         {
-            var userId = User.RequireUserId();
-            var enrollmentCheck = await _assignService.CheckEnrollmentAsync(userId, classId);
+            try
+            {
+                var userId = User.RequireUserId();
+                var role = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty;
 
-            var message = enrollmentCheck.IsEnrolled 
-                ? "Học sinh đã vào lớp này." 
-                : "Học sinh chưa vào lớp này.";
+                var result = await _assignService.CheckEnrollmentAsync(userId, role, classId, studentId);
 
-            return Ok(ApiResponse<EnrollmentCheckDto>.Ok(enrollmentCheck, message));
+                return Ok(ApiResponse<EnrollmentCheckDto>.Ok(result));
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail(ex.Message));
+            }
         }
 
         /// <summary>
