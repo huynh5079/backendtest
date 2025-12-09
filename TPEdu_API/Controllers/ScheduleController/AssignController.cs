@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Collections.Generic;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using TPEdu_API.Common.Extensions;
 
@@ -34,11 +35,35 @@ namespace TPEdu_API.Controllers.ScheduleController
         public async Task<IActionResult> AssignStudentToClass([FromBody] AssignRecurringClassDto assignDto)
         {
             // Take userId from JWT token
-            var userId = User.RequireUserId();
-            var updatedClass = await _assignService.AssignRecurringClassAsync(userId, assignDto.ClassId);
+            try
+            {
+                var userId = User.RequireUserId();
+                var role = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
 
-            // Return response
-            return Ok(ApiResponse<ClassDto>.Ok(updatedClass));
+                var result = await _assignService.AssignRecurringClassAsync(userId, role, assignDto);
+
+                return Ok(ApiResponse<ClassAssignDetailDto>.Ok(result, "Đăng ký lớp học và thanh toán thành công!"));
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (InvalidOperationException ex) // Logic errors (money, class full, schedule conflict)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail(ex.Message));
+            }
         }
 
         /// <summary>
