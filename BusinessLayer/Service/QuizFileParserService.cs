@@ -22,7 +22,7 @@ namespace BusinessLayer.Service
             _geminiApiKey = configuration["Gemini:ApiKey"]
                 ?? throw new InvalidOperationException("Gemini API Key not configured");
 
-            _geminiModel = configuration["Gemini:Model"] ?? "gemini-2.5-flash";
+            _geminiModel = configuration["Gemini:Model"] ?? "gemini-1.5-flash";
 
             _temperature = float.Parse(configuration["Gemini:Temperature"] ?? "0.1");
         }
