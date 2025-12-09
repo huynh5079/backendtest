@@ -612,6 +612,7 @@ public class ClassRequestService : IClassRequestService
             CreatedAt = classRequest.CreatedAt,
             StudentName = classRequest.Student?.User?.UserName,
             TutorId = classRequest.TutorId,
+            TutorUserId = classRequest.Tutor.UserId,
             TutorName = classRequest.Tutor?.User?.UserName,
             Subject = classRequest.Subject,
             EducationLevel = classRequest.EducationLevel,
