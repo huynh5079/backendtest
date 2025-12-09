@@ -181,11 +181,9 @@ namespace BusinessLayer.Service.ScheduleService
         /// [TRANSACTION] Student withdraw from class - Học sinh hủy enrollment
         /// Xử lý refund escrow cho học sinh khi rút khỏi lớp
         /// </summary>
-        public async Task<bool> WithdrawFromClassAsync(string studentUserId, string classId)
+        public async Task<bool> WithdrawFromClassAsync(string actorUserId, string userRole, string classId, string? studentId)
         {
-            var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
-            if (studentProfileId == null)
-                throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
+            string targetStudentId = await ResolveTargetStudentProfileIdAsync(actorUserId, userRole, studentId);
 
             var executionStrategy = _context.Database.CreateExecutionStrategy();
 
@@ -196,7 +194,7 @@ namespace BusinessLayer.Service.ScheduleService
                 {
                     // load ClassAssign
                     var assignment = await _uow.ClassAssigns.GetAsync(
-                        a => a.StudentId == studentProfileId && a.ClassId == classId);
+                        a => a.StudentId == targetStudentId && a.ClassId == classId);
 
                     if (assignment == null)
                         throw new KeyNotFoundException("Bạn chưa ghi danh vào lớp học này.");
@@ -224,7 +222,7 @@ namespace BusinessLayer.Service.ScheduleService
                         if (esc.Status == EscrowStatus.Held)
                         {
                             // Refund full for
-                            await _escrowService.RefundAsync(studentUserId, new RefundEscrowRequest { EscrowId = esc.Id });
+                            await _escrowService.RefundAsync(actorUserId, new RefundEscrowRequest { EscrowId = esc.Id });
                         }
                         else if (esc.Status == EscrowStatus.PartiallyReleased)
                         {
@@ -232,7 +230,7 @@ namespace BusinessLayer.Service.ScheduleService
                             decimal remainingPercentage = 1.0m - (esc.ReleasedAmount / esc.GrossAmount);
                             if (remainingPercentage > 0)
                             {
-                                await _escrowService.PartialRefundAsync(studentUserId, new PartialRefundEscrowRequest
+                                await _escrowService.PartialRefundAsync(actorUserId, new PartialRefundEscrowRequest
                                 {
                                     EscrowId = esc.Id,
                                     RefundPercentage = remainingPercentage
@@ -312,13 +310,11 @@ namespace BusinessLayer.Service.ScheduleService
             return true;
         }
 
-        public async Task<List<MyEnrolledClassesDto>> GetMyEnrolledClassesAsync(string studentUserId)
+        public async Task<List<MyEnrolledClassesDto>> GetMyEnrolledClassesAsync(string actorUserId, string userRole, string? studentId)
         {
-            var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
-            if (studentProfileId == null)
-                throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
+            string targetStudentId = await ResolveTargetStudentProfileIdAsync(actorUserId, userRole, studentId);
 
-            var classAssigns = await _uow.ClassAssigns.GetByStudentIdAsync(studentProfileId, includeClass: true);
+            var classAssigns = await _uow.ClassAssigns.GetByStudentIdAsync(targetStudentId, includeClass: true);
 
             return classAssigns.Select(ca => new MyEnrolledClassesDto
             {
@@ -459,19 +455,19 @@ namespace BusinessLayer.Service.ScheduleService
         // Filter students by tutor and class
 
         #region Tutor actions
-        public async Task<List<RelatedResourceDto>> GetMyTutorsAsync(string studentUserId)
+        public async Task<List<RelatedResourceDto>> GetMyTutorsAsync(string actorUserId, string userRole, string? studentId)
         {
             // take student profile id
-            var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
+            string targetStudentId = await ResolveTargetStudentProfileIdAsync(actorUserId, userRole, studentId);
 
             // Check null
-            if (studentProfileId == null) return new List<RelatedResourceDto>();
+            if (targetStudentId == null) return new List<RelatedResourceDto>();
 
             var tutors = await _context.ClassAssigns
                 .Include(ca => ca.Class)
                     .ThenInclude(c => c.Tutor)
                         .ThenInclude(t => t.User)
-                .Where(ca => ca.StudentId == studentProfileId
+                .Where(ca => ca.StudentId == targetStudentId
                              && ca.Class.Status != ClassStatus.Cancelled)
                 .Select(ca => ca.Class.Tutor)
                 .Distinct()
