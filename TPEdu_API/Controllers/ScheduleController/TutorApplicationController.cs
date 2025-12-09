@@ -3,6 +3,7 @@ using BusinessLayer.DTOs.Schedule.TutorApplication;
 using BusinessLayer.Service.Interface.IScheduleService;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 using TPEdu_API.Common.Extensions;
 
 namespace TPEdu_API.Controllers.ScheduleController
@@ -18,7 +19,7 @@ namespace TPEdu_API.Controllers.ScheduleController
         {
             _tutorApplicationService = tutorApplicationService;
         }
-
+        #region Tutor action
         /// <summary>
         /// [Tutor] Apply for a ClassRequest (on Marketplace)
         /// </summary>
@@ -59,17 +60,32 @@ namespace TPEdu_API.Controllers.ScheduleController
             var result = await _tutorApplicationService.GetMyApplicationsAsync(tutorUserId);
             return Ok(ApiResponse<IEnumerable<TutorApplicationResponseDto>>.Ok(result));
         }
+        #endregion
 
+        #region Student parent action
         /// <summary>
         /// [Student] Get the list of candidates for MY ClassRequest
         /// </summary>
         [HttpGet("request/{classRequestId}")]       
-        [Authorize(Roles = "Student")]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> GetApplicationsForRequest(string classRequestId)
         {
-            var studentUserId = User.RequireUserId();
-            var result = await _tutorApplicationService.GetApplicationsForMyRequestAsync(studentUserId, classRequestId);
-            return Ok(ApiResponse<IEnumerable<TutorApplicationResponseDto>>.Ok(result));
+            try
+            {
+                var userId = User.RequireUserId();
+                var role = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
+
+                var result = await _tutorApplicationService.GetApplicationsForMyRequestAsync(userId, role, classRequestId);
+                return Ok(ApiResponse<IEnumerable<TutorApplicationResponseDto>>.Ok(result));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail(ex.Message));
+            }
         }
 
         /// <summary>
@@ -95,5 +111,6 @@ namespace TPEdu_API.Controllers.ScheduleController
             await _tutorApplicationService.RejectApplicationAsync(studentUserId, id);
             return Ok(ApiResponse<object>.Ok(null, "Đã từ chối đơn ứng tuyển."));
         }
+        #endregion
     }
 }

@@ -23,6 +23,7 @@ namespace BusinessLayer.Service.ScheduleService
         private readonly IStudentProfileService _studentProfileService;
         private readonly IScheduleGenerationService _scheduleGenerationService;
         private readonly INotificationService _notificationService;
+        private readonly IParentProfileRepository _parentRepo;
 
         public TutorApplicationService(
             IScheduleUnitOfWork uow,
@@ -31,7 +32,8 @@ namespace BusinessLayer.Service.ScheduleService
             ITutorProfileService tutorProfileService,
             IStudentProfileService studentProfileService,
             IScheduleGenerationService scheduleGenerationService,
-            INotificationService notificationService)
+            INotificationService notificationService,
+            IParentProfileRepository parentRepo)
         {
             _uow = uow;
             _mainUow = mainUow;
@@ -40,6 +42,7 @@ namespace BusinessLayer.Service.ScheduleService
             _studentProfileService = studentProfileService;
             _scheduleGenerationService = scheduleGenerationService;
             _notificationService = notificationService;
+            _parentRepo = parentRepo;
         }
 
         #region Tutor's Actions
@@ -148,7 +151,7 @@ namespace BusinessLayer.Service.ScheduleService
 
         #endregion
 
-        #region Student's Actions
+        #region Student, Parent's Actions
 
         /// <summary>
         /// [CORE TRANSACTION] Student accepts 1 application from Tutor
@@ -363,16 +366,18 @@ namespace BusinessLayer.Service.ScheduleService
             return true;
         }
 
-        public async Task<IEnumerable<TutorApplicationResponseDto>> GetApplicationsForMyRequestAsync(string studentUserId, string classRequestId)
+        public async Task<IEnumerable<TutorApplicationResponseDto>> GetApplicationsForMyRequestAsync(string actorUserId, string role, string classRequestId)
         {
-            var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
-            if (studentProfileId == null)
-                throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
+            await ValidateRequestOwnershipAsync(actorUserId, role, classRequestId);
 
-            // Check if this request is from a student
-            var request = await _uow.ClassRequests.GetByIdAsync(classRequestId);
-            if (request == null || request.StudentId != studentProfileId)
-                throw new UnauthorizedAccessException("Không tìm thấy yêu cầu hoặc đây không phải yêu cầu của bạn.");
+            //var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(actorUserId);
+            //if (studentProfileId == null)
+            //    throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
+
+            //// Check if this request is from a student
+            //var request = await _uow.ClassRequests.GetByIdAsync(classRequestId);
+            //if (request == null || request.StudentId != studentProfileId)
+            //    throw new UnauthorizedAccessException("Không tìm thấy yêu cầu hoặc đây không phải yêu cầu của bạn.");
 
             // Get the applications
             var applications = await _uow.TutorApplications.GetAllAsync(
@@ -404,6 +409,37 @@ namespace BusinessLayer.Service.ScheduleService
                 // Update for link tranfer
                 MeetingLink = app.MeetingLink
             };
+        }
+
+        private async Task<ClassRequest> ValidateRequestOwnershipAsync(string actorUserId, string role, string classRequestId)
+        {
+            var request = await _uow.ClassRequests.GetAsync(
+                filter: r => r.Id == classRequestId,
+                includes: q => q.Include(r => r.ClassRequestSchedules)
+            );
+
+            if (request == null)
+                throw new KeyNotFoundException("Không tìm thấy yêu cầu lớp học.");
+
+            if (role == "Student")
+            {
+                var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(actorUserId);
+                if (request.StudentId != studentProfileId)
+                    throw new UnauthorizedAccessException("Bạn không có quyền thao tác với yêu cầu này.");
+            }
+            else if (role == "Parent")
+            {
+                // Check link Parent - Student (request.StudentId)
+                var isLinked = await _parentRepo.ExistsLinkAsync(actorUserId, request.StudentId!);
+                if (!isLinked)
+                    throw new UnauthorizedAccessException("Bạn không có quyền thao tác với yêu cầu của học sinh này.");
+            }
+            else
+            {
+                throw new UnauthorizedAccessException("Role không hợp lệ.");
+            }
+
+            return request;
         }
 
         /// <summary>
