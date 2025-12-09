@@ -39,15 +39,28 @@ namespace TPEdu_API.Controllers
         [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> GetAnalysis(string lessonId, string mediaId)
         {
-            // Kiểm tra quyền truy cập
-            var userId = User.RequireUserId();
-            await CheckAccessPermissionAsync(userId, lessonId);
+            try
+            {
+                // Kiểm tra quyền truy cập
+                var userId = User.RequireUserId();
+                await CheckAccessPermissionAsync(userId, lessonId);
 
-            var analysis = await _videoAnalysisService.GetAnalysisAsync(mediaId);
-            if (analysis == null)
-                return NotFound(ApiResponse<object>.Fail("Chưa có kết quả phân tích cho video này."));
+                var analysis = await _videoAnalysisService.GetAnalysisAsync(mediaId);
+                if (analysis == null)
+                    return NotFound(ApiResponse<object>.Fail("Chưa có kết quả phân tích cho video này."));
 
-            return Ok(ApiResponse<object>.Ok(analysis, "Lấy kết quả phân tích thành công"));
+                return Ok(ApiResponse<object>.Ok(analysis, "Lấy kết quả phân tích thành công"));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger.LogWarning($"GetAnalysis - Unauthorized: {ex.Message}");
+                return Unauthorized(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, $"GetAnalysis - Error: {ex.Message}");
+                return BadRequest(ApiResponse<object>.Fail($"Lỗi: {ex.Message}"));
+            }
         }
 
         /// <summary>
@@ -149,8 +162,14 @@ namespace TPEdu_API.Controllers
                 
                 return Ok(ApiResponse<object>.Ok(resultDto, "Đã bắt đầu phân tích video. Vui lòng chờ..."));
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger.LogWarning($"AnalyzeVideo - Unauthorized: {ex.Message}");
+                return Unauthorized(ApiResponse<object>.Fail(ex.Message));
+            }
             catch (Exception ex)
             {
+                _logger.LogError(ex, $"AnalyzeVideo - Error: {ex.Message}");
                 return BadRequest(ApiResponse<object>.Fail($"Lỗi khi phân tích video: {ex.Message}"));
             }
         }
@@ -166,20 +185,26 @@ namespace TPEdu_API.Controllers
             [FromBody] VideoQuestionRequestDto request,
             CancellationToken ct)
         {
-            // Kiểm tra quyền truy cập
-            var userId = User.RequireUserId();
-            await CheckAccessPermissionAsync(userId, lessonId);
-
-            if (string.IsNullOrWhiteSpace(request.Question))
-                return BadRequest(ApiResponse<object>.Fail("Câu hỏi không được để trống."));
-
             try
             {
+                // Kiểm tra quyền truy cập
+                var userId = User.RequireUserId();
+                await CheckAccessPermissionAsync(userId, lessonId);
+
+                if (string.IsNullOrWhiteSpace(request.Question))
+                    return BadRequest(ApiResponse<object>.Fail("Câu hỏi không được để trống."));
+
                 var response = await _videoAnalysisService.AnswerQuestionAsync(mediaId, request, ct);
                 return Ok(ApiResponse<object>.Ok(response, "Trả lời câu hỏi thành công"));
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger.LogWarning($"AskQuestion - Unauthorized: {ex.Message}");
+                return Unauthorized(ApiResponse<object>.Fail(ex.Message));
+            }
             catch (Exception ex)
             {
+                _logger.LogError(ex, $"AskQuestion - Error: {ex.Message}");
                 return BadRequest(ApiResponse<object>.Fail($"Lỗi khi trả lời câu hỏi: {ex.Message}"));
             }
         }
@@ -190,40 +215,35 @@ namespace TPEdu_API.Controllers
         {
             var (lesson, cls) = await _uow.Lessons.GetWithClassAsync(lessonId);
 
-            // Chỉ học sinh và phụ huynh được truy cập
+            if (lesson == null || cls == null)
+            {
+                _logger.LogWarning($"CheckAccessPermission - Lesson or Class not found. LessonId: {lessonId}, UserId: {userId}");
+                throw new UnauthorizedAccessException("Không tìm thấy bài học hoặc lớp học.");
+            }
+
+            _logger.LogInformation($"CheckAccessPermission - UserId: {userId}, LessonId: {lessonId}, ClassId: {cls.Id}");
+
+            // Chỉ học sinh và phụ huynh được truy cập - không cần kiểm tra enroll
             var studentProfileId = await _uow.StudentProfiles.GetIdByUserIdAsync(userId);
             
             if (studentProfileId != null)
             {
-                // Kiểm tra quyền Student
-                var isApproved = await _uow.ClassAssigns.IsApprovedAsync(cls.Id, studentProfileId);
-                if (!isApproved)
-                    throw new UnauthorizedAccessException("Bạn không có quyền truy cập.");
+                _logger.LogInformation($"CheckAccessPermission - User is Student. StudentProfileId: {studentProfileId}. Cho phép phân tích video.");
+                // Student có thể phân tích video mà không cần enroll vào lớp
+                return;
             }
-            else
+            
+            // Kiểm tra quyền Parent
+            var parentProfile = await _uow.ParentProfiles.GetByUserIdAsync(userId);
+            if (parentProfile != null)
             {
-                // Kiểm tra quyền Parent (xem con)
-                var parentProfile = await _uow.ParentProfiles.GetByUserIdAsync(userId);
-                if (parentProfile == null)
-                    throw new UnauthorizedAccessException("Chỉ học sinh và phụ huynh mới có quyền phân tích video bài giảng.");
-
-                // Kiểm tra parent có con trong lớp này không
-                var children = await _uow.ParentProfiles.GetChildrenAllAsync(userId);
-                var hasChildInClass = false;
-                
-                foreach (var (link, stu, childUser) in children)
-                {
-                    var isApproved = await _uow.ClassAssigns.IsApprovedAsync(cls.Id, stu.Id);
-                    if (isApproved)
-                    {
-                        hasChildInClass = true;
-                        break;
-                    }
-                }
-
-                if (!hasChildInClass)
-                    throw new UnauthorizedAccessException("Bạn không có quyền truy cập. Con của bạn không tham gia lớp học này.");
+                _logger.LogInformation($"CheckAccessPermission - User is Parent. ParentProfileId: {parentProfile.Id}. Cho phép phân tích video.");
+                // Parent có thể phân tích video mà không cần con enroll vào lớp
+                return;
             }
+
+            // Nếu không phải Student và không phải Parent
+            throw new UnauthorizedAccessException("Chỉ học sinh và phụ huynh mới có quyền phân tích video bài giảng.");
         }
 
         #endregion
