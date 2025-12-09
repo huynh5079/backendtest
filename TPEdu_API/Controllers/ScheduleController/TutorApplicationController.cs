@@ -92,11 +92,13 @@ namespace TPEdu_API.Controllers.ScheduleController
         /// [Student] Accepting an application
         /// </summary>
         [HttpPatch("{id}/accept")]
-        [Authorize(Roles = "Student")]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> AcceptApplication(string id)
         {
-            var studentUserId = User.RequireUserId();
-            await _tutorApplicationService.AcceptApplicationAsync(studentUserId, id);
+            var userId = User.RequireUserId();
+            var role = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
+
+            await _tutorApplicationService.AcceptApplicationAsync(userId, role, id);
             return Ok(ApiResponse<object>.Ok(null, "Chấp nhận gia sư thành công. Lớp học đã được tạo."));
         }
 
@@ -104,11 +106,13 @@ namespace TPEdu_API.Controllers.ScheduleController
         /// [Student] Rejecting an application
         /// </summary>
         [HttpPatch("{id}/reject")]
-        [Authorize(Roles = "Student")]
+        [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> RejectApplication(string id)
         {
-            var studentUserId = User.RequireUserId();
-            await _tutorApplicationService.RejectApplicationAsync(studentUserId, id);
+            var userId = User.RequireUserId();
+            var role = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
+
+            await _tutorApplicationService.RejectApplicationAsync(userId, role, id);
             return Ok(ApiResponse<object>.Ok(null, "Đã từ chối đơn ứng tuyển."));
         }
         #endregion
