@@ -218,8 +218,34 @@ namespace TPEdu_API.Controllers
                 if (string.IsNullOrWhiteSpace(request.Question))
                     return BadRequest(ApiResponse<object>.Fail("Câu hỏi không được để trống."));
 
-                var response = await _videoAnalysisService.AnswerQuestionAsync(mediaId, request, ct);
+                _logger.LogInformation($"AskQuestion - MediaId: {mediaId}, Question: {request.Question}");
+                
+                // Tạo CancellationToken mới với timeout 2 phút để tránh bị cancel khi HTTP request kết thúc
+                using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                var questionCt = cts.Token;
+                
+                var response = await _videoAnalysisService.AnswerQuestionAsync(mediaId, request, questionCt);
+                
+                // Kiểm tra response
+                if (response == null)
+                {
+                    _logger.LogWarning("AskQuestion - Response is null");
+                    return BadRequest(ApiResponse<object>.Fail("Không thể tạo response."));
+                }
+                
+                if (string.IsNullOrEmpty(response.Answer))
+                {
+                    _logger.LogWarning($"AskQuestion - Answer is empty. Question: {request.Question}");
+                    return BadRequest(ApiResponse<object>.Fail("Không thể trả lời câu hỏi này. Vui lòng thử lại hoặc đảm bảo video đã được phân tích hoàn tất."));
+                }
+                
+                _logger.LogInformation($"AskQuestion - Success. Answer length: {response.Answer.Length}");
                 return Ok(ApiResponse<object>.Ok(response, "Trả lời câu hỏi thành công"));
+            }
+            catch (OperationCanceledException)
+            {
+                _logger.LogWarning("AskQuestion - Operation was canceled (timeout)");
+                return BadRequest(ApiResponse<object>.Fail("Yêu cầu trả lời câu hỏi bị timeout. Vui lòng thử lại với câu hỏi ngắn gọn hơn."));
             }
             catch (UnauthorizedAccessException ex)
             {
@@ -229,6 +255,7 @@ namespace TPEdu_API.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"AskQuestion - Error: {ex.Message}");
+                _logger.LogError($"AskQuestion - Stack trace: {ex.StackTrace}");
                 return BadRequest(ApiResponse<object>.Fail($"Lỗi khi trả lời câu hỏi: {ex.Message}"));
             }
         }

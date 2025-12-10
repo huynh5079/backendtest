@@ -3,10 +3,12 @@ using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Repositories.Abstraction;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Mscc.GenerativeAI;
 using System.Text.Json;
 using System.Net.Http;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace BusinessLayer.Service
 {
@@ -17,11 +19,13 @@ namespace BusinessLayer.Service
         private readonly string _geminiModel;
         private readonly float _temperature;
         private readonly HttpClient _httpClient;
+        private readonly ILogger<VideoAnalysisService> _logger;
 
         public VideoAnalysisService(
             IUnitOfWork uow,
             IConfiguration configuration,
-            HttpClient httpClient)
+            HttpClient httpClient,
+            ILogger<VideoAnalysisService> logger)
         {
             _uow = uow;
             // Đọc từ Gemini_Video section cho video analysis
@@ -38,10 +42,11 @@ namespace BusinessLayer.Service
             _geminiModel = configuration["Gemini_Video:Model"] ?? "gemini-2.5-flash";
             _temperature = float.Parse(configuration["Gemini_Video:Temperature"] ?? "0.1");
             _httpClient = httpClient;
+            _logger = logger;
             
             // Debug: Log API key (chỉ hiển thị 15 ký tự đầu để bảo mật)
             var keyPreview = _geminiApiKey.Substring(0, Math.Min(15, _geminiApiKey.Length));
-            System.Diagnostics.Debug.WriteLine($"🔑 Gemini_Video API Key loaded: {keyPreview}...");
+            _logger.LogInformation($"🔑 Gemini_Video API Key loaded: {keyPreview}...");
             // Log vào console để dễ thấy
             Console.WriteLine($"🔑 [VideoAnalysisService] Gemini_Video API Key: {keyPreview}...");
         }
@@ -445,29 +450,141 @@ Key points nên là danh sách 5-10 điểm quan trọng nhất của bài giả
             var config = new GenerationConfig
             {
                 Temperature = _temperature,
-                MaxOutputTokens = 2048
+                MaxOutputTokens = 4096 // Tăng từ 2048 để đảm bảo có đủ token cho câu trả lời dài
             };
+
+            // Giới hạn độ dài transcription để tránh vượt token limit
+            // Gemini 2.5-flash có context window ~1M tokens, nhưng để an toàn chỉ dùng ~50k chars (~12k tokens)
+            const int maxTranscriptionLength = 50000;
+            var truncatedTranscription = transcription;
+            if (transcription.Length > maxTranscriptionLength)
+            {
+                truncatedTranscription = transcription.Substring(0, maxTranscriptionLength) + "... [Transcription đã được cắt ngắn]";
+                _logger.LogWarning($"⚠️ Transcription quá dài ({transcription.Length} chars), đã cắt xuống {maxTranscriptionLength} chars");
+            }
 
             var prompt = $@"Bạn là trợ lý AI chuyên trả lời câu hỏi về nội dung bài giảng.
 
 Nội dung bài giảng:
-{transcription}
+{truncatedTranscription}
 
 Câu hỏi: {question}
 
 Hãy trả lời câu hỏi dựa trên nội dung bài giảng ở trên. Nếu câu hỏi không liên quan đến nội dung bài giảng, hãy thông báo rõ ràng.
-Trả lời bằng tiếng {(language == "vi" ? "Việt" : "Anh")}.";
+Trả lời bằng tiếng {(language == "vi" ? "Việt" : "Anh")}.
+
+QUAN TRỌNG: 
+- Trả lời bằng văn bản thuần (plain text), KHÔNG dùng markdown formatting (không dùng *, **, #, ##, etc.)
+- Không dùng ký tự đặc biệt để format như bold, italic, heading
+- Chỉ dùng xuống dòng (\n) để phân đoạn, không dùng các ký tự markdown khác
+- Trả lời tự nhiên, dễ đọc, không cần format đặc biệt";
 
             try
             {
+                _logger.LogInformation($"Đang gọi Gemini API để trả lời câu hỏi. Question length: {question?.Length ?? 0}, Transcription length: {truncatedTranscription.Length}");
+                
                 var response = await model.GenerateContent(prompt, config);
-                return response?.Text?.Trim() ?? "Không thể trả lời câu hỏi này.";
+                
+                // Kiểm tra response và text
+                if (response == null)
+                {
+                    _logger.LogError("Gemini API trả về null response");
+                    throw new InvalidOperationException("Gemini API trả về null response");
+                }
+                
+                var answerText = response.Text?.Trim();
+                if (string.IsNullOrEmpty(answerText))
+                {
+                    // Log chi tiết để debug
+                    _logger.LogError($"⚠️ Gemini API response.Text is null or empty. Response type: {response.GetType().Name}, Question: {question}, Transcription length: {transcription.Length}, Truncated length: {truncatedTranscription.Length}");
+                    
+                    // Thử log thêm thông tin về response nếu có
+                    try
+                    {
+                        var responseString = response.ToString();
+                        _logger.LogError($"Response object: {responseString?.Substring(0, Math.Min(500, responseString?.Length ?? 0))}");
+                    }
+                    catch
+                    {
+                        // Ignore nếu không thể convert response thành string
+                    }
+                    
+                    throw new InvalidOperationException("Gemini API không trả về câu trả lời. Có thể do transcription quá dài, câu hỏi không hợp lệ, hoặc bị content filter chặn.");
+                }
+                
+                // Làm sạch markdown formatting nếu có
+                answerText = CleanMarkdownFormatting(answerText);
+                
+                _logger.LogInformation($"✅ Gemini API trả về answer thành công. Answer length: {answerText.Length}");
+                return answerText;
             }
             catch (Exception ex)
             {
+                // Log chi tiết để debug
+                _logger.LogError(ex, $"❌ Error in AnswerQuestionWithGeminiAsync: {ex.Message}. Question: {question}, Transcription length: {transcription.Length}");
+                
                 HandleGeminiApiError(ex, "trả lời câu hỏi");
                 throw; // Unreachable, nhưng để compiler happy
             }
+        }
+
+        #endregion
+
+        #region Helper Methods - Text Processing
+
+        /// <summary>
+        /// Làm sạch markdown formatting từ text, giữ lại nội dung thuần
+        /// </summary>
+        private string CleanMarkdownFormatting(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return text;
+
+            // Loại bỏ các ký tự markdown phổ biến
+            var cleaned = text;
+            
+            // Loại bỏ ** (bold)
+            cleaned = Regex.Replace(cleaned, @"\*\*([^*]+)\*\*", "$1");
+            
+            // Loại bỏ * (italic) - chỉ khi không phải là **
+            cleaned = Regex.Replace(cleaned, @"(?<!\*)\*([^*]+)\*(?!\*)", "$1");
+            
+            // Loại bỏ # (headings)
+            cleaned = Regex.Replace(cleaned, @"^#+\s*", "", RegexOptions.Multiline);
+            
+            // Loại bỏ __ (underline trong markdown)
+            cleaned = Regex.Replace(cleaned, @"__([^_]+)__", "$1");
+            
+            // Loại bỏ _ (italic) - chỉ khi không phải là __
+            cleaned = Regex.Replace(cleaned, @"(?<!_)_([^_]+)_(?!_)", "$1");
+            
+            // Loại bỏ ` (code blocks)
+            cleaned = Regex.Replace(cleaned, @"`([^`]+)`", "$1");
+            
+            // Loại bỏ ~~ (strikethrough)
+            cleaned = Regex.Replace(cleaned, @"~~([^~]+)~~", "$1");
+            
+            // Loại bỏ các ký tự markdown còn sót lại (như * đơn lẻ không pair)
+            cleaned = Regex.Replace(cleaned, @"(?<!\*)\*(?!\*)", "");
+            
+            // Giữ lại \n (newline) nhưng normalize
+            cleaned = cleaned.Replace("\r\n", "\n").Replace("\r", "\n");
+            
+            // Loại bỏ khoảng trắng thừa ở đầu/cuối mỗi dòng (nhưng giữ lại dòng trống)
+            cleaned = Regex.Replace(cleaned, @"[ \t]+(\n|$)", "$1"); // Loại bỏ trailing spaces
+            cleaned = Regex.Replace(cleaned, @"(\n|^)[ \t]+", "$1"); // Loại bỏ leading spaces
+            
+            // Loại bỏ các dòng trống thừa (giữ lại tối đa 2 dòng trống liên tiếp)
+            cleaned = Regex.Replace(cleaned, @"\n{3,}", "\n\n");
+            
+            // Loại bỏ dòng trống ở đầu và cuối
+            cleaned = cleaned.Trim();
+            
+            // Đảm bảo format đẹp: thêm khoảng trắng sau dấu chấm, dấu phẩy nếu thiếu (nhưng không thêm vào cuối dòng hoặc sau số)
+            // Chỉ thêm nếu không phải là số (ví dụ: 3.14 không thành 3. 14)
+            cleaned = Regex.Replace(cleaned, @"([.,;:])([^\s\n\d])", "$1 $2");
+            
+            return cleaned;
         }
 
         #endregion
