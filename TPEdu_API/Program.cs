@@ -255,6 +255,30 @@ else
     });
 }
 
+// Debug: Log Gemini API Keys khi app start
+var geminiApiKey = builder.Configuration["Gemini:ApiKey"] ?? "";
+var geminiVideoApiKey = builder.Configuration["Gemini_Video:ApiKey"] ?? "";
+
+if (!string.IsNullOrEmpty(geminiApiKey))
+{
+    var keyPreview = geminiApiKey.Substring(0, Math.Min(15, geminiApiKey.Length));
+    Console.WriteLine($"🔑 [Program.cs] Gemini API Key loaded at startup: {keyPreview}...");
+}
+else
+{
+    Console.WriteLine("⚠️ [Program.cs] WARNING: Gemini API Key is empty or not found!");
+}
+
+if (!string.IsNullOrEmpty(geminiVideoApiKey))
+{
+    var keyPreview = geminiVideoApiKey.Substring(0, Math.Min(15, geminiVideoApiKey.Length));
+    Console.WriteLine($"🔑 [Program.cs] Gemini_Video API Key loaded at startup: {keyPreview}...");
+}
+else
+{
+    Console.WriteLine("⚠️ [Program.cs] WARNING: Gemini_Video API Key is empty or not found!");
+}
+
 // JWT
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "";
 var jwtIssuer = builder.Configuration["Jwt:Issuer"];

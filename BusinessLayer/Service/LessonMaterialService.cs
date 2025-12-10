@@ -51,7 +51,7 @@ namespace BusinessLayer.Service
             if (lesson == null || cls == null)
                 throw new UnauthorizedAccessException("Không tìm thấy bài học hoặc lớp học.");
 
-            // Quyền xem: Tutor chủ lớp hoặc Student/Parent có profile
+            // Quyền xem: Tutor chủ lớp hoặc Student/Parent có ClassAssign approved trong lớp
             var tutorUserId = await _uow.TutorProfiles.GetTutorUserIdByTutorProfileIdAsync(cls.TutorId);
             var isTutorOwner = tutorUserId == actorUserId;
 
@@ -59,27 +59,43 @@ namespace BusinessLayer.Service
 
             if (!isAllowed)
             {
-                // Student chỉ cần có StudentProfile là được xem tài liệu (không cần enroll)
+                // Kiểm tra Student: phải có ClassAssign approved trong lớp này
                 var studentProfileId = await _uow.StudentProfiles.GetIdByUserIdAsync(actorUserId);
                 if (studentProfileId != null)
                 {
-                    isAllowed = true; // Student có thể xem tài liệu mà không cần enroll
+                    isAllowed = await _uow.ClassAssigns.IsApprovedAsync(cls.Id, studentProfileId);
+                    if (!isAllowed)
+                    {
+                        throw new UnauthorizedAccessException("Bạn chưa tham gia lớp học này. Vui lòng đăng ký và được phê duyệt để xem tài liệu.");
+                    }
                 }
             }
 
             if (!isAllowed)
             {
-                // Parent chỉ cần có ParentProfile là được xem tài liệu (không cần con enroll)
+                // Kiểm tra Parent: ít nhất một con phải có ClassAssign approved trong lớp này
                 var parentProfile = await _uow.ParentProfiles.GetByUserIdAsync(actorUserId);
                 if (parentProfile != null)
                 {
-                    isAllowed = true; // Parent có thể xem tài liệu mà không cần con enroll
+                    var childrenIds = await _uow.ParentProfiles.GetChildrenIdsAsync(actorUserId);
+                    if (childrenIds == null || !childrenIds.Any())
+                    {
+                        throw new UnauthorizedAccessException("Bạn chưa liên kết với học sinh nào.");
+                    }
+                    
+                    isAllowed = await _uow.ClassAssigns.IsAnyChildApprovedAsync(cls.Id, childrenIds);
+                    if (!isAllowed)
+                    {
+                        throw new UnauthorizedAccessException("Con của bạn chưa tham gia lớp học này. Vui lòng đăng ký và được phê duyệt để xem tài liệu.");
+                    }
                 }
             }
 
-            // Kiểm tra lần cuối
+            // Kiểm tra lần cuối: nếu không phải Tutor, không phải Student, không phải Parent
             if (!isAllowed)
+            {
                 throw new UnauthorizedAccessException("Chỉ gia sư, học sinh và phụ huynh mới có quyền xem tài liệu buổi học này.");
+            }
 
             var items = await _uow.Media.GetAllAsync(
                 filter: m => m.LessonId == lessonId

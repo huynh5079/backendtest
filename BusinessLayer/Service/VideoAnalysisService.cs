@@ -24,19 +24,26 @@ namespace BusinessLayer.Service
             HttpClient httpClient)
         {
             _uow = uow;
-            _geminiApiKey = configuration["Gemini:ApiKey"]
-                ?? throw new InvalidOperationException("Gemini API Key not configured");
+            // Đọc từ Gemini_Video section cho video analysis
+            _geminiApiKey = configuration["Gemini_Video:ApiKey"]
+                ?? throw new InvalidOperationException("Gemini_Video API Key not configured");
             
             // Validate API key format
             if (string.IsNullOrWhiteSpace(_geminiApiKey))
-                throw new InvalidOperationException("Gemini API Key is empty");
+                throw new InvalidOperationException("Gemini_Video API Key is empty");
             
             if (!_geminiApiKey.StartsWith("AIza", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"Gemini API Key format is invalid. Should start with 'AIza', but got: {_geminiApiKey.Substring(0, Math.Min(10, _geminiApiKey.Length))}...");
+                throw new InvalidOperationException($"Gemini_Video API Key format is invalid. Should start with 'AIza', but got: {_geminiApiKey.Substring(0, Math.Min(10, _geminiApiKey.Length))}...");
             
-            _geminiModel = configuration["Gemini:Model"] ?? "gemini-2.5-flash";
-            _temperature = float.Parse(configuration["Gemini:Temperature"] ?? "0.1");
+            _geminiModel = configuration["Gemini_Video:Model"] ?? "gemini-2.5-flash";
+            _temperature = float.Parse(configuration["Gemini_Video:Temperature"] ?? "0.1");
             _httpClient = httpClient;
+            
+            // Debug: Log API key (chỉ hiển thị 15 ký tự đầu để bảo mật)
+            var keyPreview = _geminiApiKey.Substring(0, Math.Min(15, _geminiApiKey.Length));
+            System.Diagnostics.Debug.WriteLine($"🔑 Gemini_Video API Key loaded: {keyPreview}...");
+            // Log vào console để dễ thấy
+            Console.WriteLine($"🔑 [VideoAnalysisService] Gemini_Video API Key: {keyPreview}...");
         }
 
         public async Task<VideoAnalysisDto> AnalyzeVideoAsync(string mediaId, string lessonId, string videoUrl, CancellationToken ct = default)
@@ -302,6 +309,28 @@ Kết quả mong đợi: Chỉ là văn bản transcript chính xác của nhữ
                         }
                     }
                     catch { }
+                    
+                    // Kiểm tra nếu là permission denied / suspended API key
+                    if (response.StatusCode == System.Net.HttpStatusCode.Forbidden || 
+                        errorMessage.Contains("PERMISSION_DENIED", StringComparison.OrdinalIgnoreCase) ||
+                        errorMessage.Contains("suspended", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException(
+                            $"🚫 Gemini API Key đã bị đình chỉ (suspended) hoặc không có quyền truy cập.\n\n" +
+                            $"Nguyên nhân có thể:\n" +
+                            $"1. API key bị Google suspend do vi phạm Terms of Service\n" +
+                            $"2. Quota đã vượt mức cho phép\n" +
+                            $"3. Vấn đề về billing/payment\n" +
+                            $"4. API key bị lộ hoặc bị abuse\n\n" +
+                            $"Cách khắc phục:\n" +
+                            $"1. Kiểm tra Google Cloud Console: https://console.cloud.google.com/\n" +
+                            $"2. Vào APIs & Services → Credentials để xem trạng thái API key\n" +
+                            $"3. Tạo API key mới nếu cần\n" +
+                            $"4. Enable Generative Language API cho project\n" +
+                            $"5. Kiểm tra billing account và credit còn lại\n" +
+                            $"6. Cập nhật API key mới vào appsettings.json hoặc User Secrets\n\n" +
+                            $"Chi tiết lỗi: {errorMessage}");
+                    }
                     
                     // Kiểm tra nếu là quota error
                     if (IsQuotaError(responseContent, response.StatusCode))
