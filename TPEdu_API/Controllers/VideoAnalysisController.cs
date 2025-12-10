@@ -108,7 +108,11 @@ namespace TPEdu_API.Controllers
 
                 // Chạy phân tích trong background để không block response
                 // Sử dụng IServiceScopeFactory để tạo scope mới cho background task
+                // Tạo CancellationToken mới với timeout 30 phút để không bị cancel khi HTTP request kết thúc
                 _logger.LogInformation($"Bắt đầu phân tích video: MediaId={mediaId}, LessonId={lessonId}, VideoUrl={media.FileUrl}");
+                
+                using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(30)); // Timeout 30 phút cho video lớn
+                var backgroundCt = cts.Token;
                 
                 _ = Task.Run(async () =>
                 {
@@ -120,8 +124,28 @@ namespace TPEdu_API.Controllers
                     try
                     {
                         logger.LogInformation($"Background task: Bắt đầu phân tích video {mediaId}");
-                        var result = await videoAnalysisService.AnalyzeVideoAsync(mediaId, lessonId, media.FileUrl, ct);
+                        var result = await videoAnalysisService.AnalyzeVideoAsync(mediaId, lessonId, media.FileUrl, backgroundCt);
                         logger.LogInformation($"Background task: Phân tích video {mediaId} thành công. Status={result.Status}");
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        logger.LogWarning($"Background task: Phân tích video {mediaId} bị timeout sau 30 phút");
+                        try
+                        {
+                            var failedAnalysis = await uow.VideoAnalyses.GetByMediaIdAsync(mediaId);
+                            if (failedAnalysis != null)
+                            {
+                                failedAnalysis.Status = VideoAnalysisStatus.Failed;
+                                failedAnalysis.ErrorMessage = "Phân tích video bị timeout sau 30 phút. Video có thể quá lớn hoặc mạng chậm. Vui lòng thử lại với video nhỏ hơn.";
+                                failedAnalysis.UpdatedAt = DateTime.Now;
+                                await uow.VideoAnalyses.UpdateAsync(failedAnalysis);
+                                await uow.SaveChangesAsync();
+                            }
+                        }
+                        catch (Exception dbEx)
+                        {
+                            logger.LogError(dbEx, $"Background task: Lỗi khi cập nhật timeout status: {dbEx.Message}");
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -147,7 +171,7 @@ namespace TPEdu_API.Controllers
                             logger.LogError(dbEx, $"Background task: Lỗi khi cập nhật failed status: {dbEx.Message}");
                         }
                     }
-                }, ct);
+                }, backgroundCt);
 
                 // Trả về ngay với status Processing
                 var resultDto = new VideoAnalysisDto

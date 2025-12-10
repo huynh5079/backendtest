@@ -92,7 +92,11 @@ builder.Services.AddScoped<IOtpService, OtpService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddSingleton<StoragePathResolver>();
 builder.Services.AddScoped<IFileStorageService, CloudinaryStorageService>();
-builder.Services.AddHttpClient<VideoAnalysisService>();
+// Configure HttpClient cho VideoAnalysisService với timeout dài hơn cho video lớn
+builder.Services.AddHttpClient<VideoAnalysisService>(client =>
+{
+    client.Timeout = TimeSpan.FromMinutes(30); // Timeout 30 phút cho video lớn
+});
 builder.Services.AddScoped<IMediaService, MediaService>();
 builder.Services.AddScoped<IProfileService, ProfileService>();
 builder.Services.AddScoped<ITutorProfileApprovalService, TutorProfileApprovalService>();
