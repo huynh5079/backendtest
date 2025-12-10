@@ -118,6 +118,7 @@ builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IFavoriteTutorService, FavoriteTutorService>();
 builder.Services.AddScoped<IQuizFileParserService, QuizFileParserService>();
 builder.Services.AddScoped<IQuizContentValidatorService, QuizContentValidatorService>();
+builder.Services.AddScoped<IMaterialContentValidatorService, MaterialContentValidatorService>();
 builder.Services.AddScoped<IQuizService, QuizService>();
 builder.Services.AddScoped<CloudinaryStorageService>();
 

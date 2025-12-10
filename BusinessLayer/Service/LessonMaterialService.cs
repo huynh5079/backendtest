@@ -21,14 +21,17 @@ namespace BusinessLayer.Service
         private readonly IUnitOfWork _uow;
         private readonly IFileStorageService _storage;
         private readonly IVideoAnalysisService? _videoAnalysisService;
+        private readonly IMaterialContentValidatorService _materialValidator;
 
         public LessonMaterialService(
             IUnitOfWork uow, 
             IFileStorageService storage,
+            IMaterialContentValidatorService materialValidator,
             IVideoAnalysisService? videoAnalysisService = null)
         {
             _uow = uow;
             _storage = storage;
+            _materialValidator = materialValidator;
             _videoAnalysisService = videoAnalysisService;
         }
 
@@ -116,7 +119,23 @@ namespace BusinessLayer.Service
             if (tutorUserIdOfClass != tutorUserId)
                 throw new UnauthorizedAccessException("Chỉ gia sư của lớp mới được upload tài liệu.");
 
-            var ups = await _storage.UploadManyAsync(files, UploadContext.Material, tutorUserId, ct);
+            // Validate all files before uploading
+            var fileList = files.ToList();
+            var subject = cls.Subject ?? "Unknown";
+            var educationLevel = cls.EducationLevel ?? "Unknown";
+
+            foreach (var file in fileList)
+            {
+                var validationResult = await _materialValidator.ValidateFileAsync(file, subject, educationLevel, ct);
+                    
+                if (!validationResult.IsValid)
+                {
+                    throw new InvalidOperationException(
+                        $"File '{file.FileName}' vi phạm quy định: {validationResult.ErrorMessage}");
+                }
+            }
+
+            var ups = await _storage.UploadManyAsync(fileList, UploadContext.Material, tutorUserId, ct);
 
             var list = new List<Media>();
             foreach (var up in ups)

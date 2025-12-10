@@ -15,15 +15,12 @@ namespace BusinessLayer.Service
         
         public QuizContentValidatorService(IConfiguration config)
         {
-            _geminiApiKey = config["Gemini:ApiKey"] 
+            _geminiApiKey = config["Gemini_Video:ApiKey"] 
                 ?? throw new InvalidOperationException("Gemini API Key not configured");
-            _geminiModel = config["Gemini:Model"] ?? "gemini-pro";
+            _geminiModel = config["Gemini_Video:Model"] ?? "gemini-pro";
         }
         
-        public async Task<ValidationResult> ValidateTextAsync(
-            string fileContent, 
-            string expectedSubject,
-            CancellationToken ct = default)
+        public async Task<ValidationResult> ValidateTextAsync(string fileContent, string expectedSubject, CancellationToken ct = default)
         {
             var googleAI = new GoogleAI(_geminiApiKey);
             var model = googleAI.GenerativeModel(_geminiModel);
