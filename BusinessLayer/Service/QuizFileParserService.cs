@@ -19,12 +19,12 @@ namespace BusinessLayer.Service
 
         public QuizFileParserService(IConfiguration configuration)
         {
-            _geminiApiKey = configuration["Gemini:ApiKey"]
+            _geminiApiKey = configuration["Gemini_Video:ApiKey"]
                 ?? throw new InvalidOperationException("Gemini API Key not configured");
 
-            _geminiModel = configuration["Gemini:Model"] ?? "gemini-1.5-flash";
+            _geminiModel = configuration["Gemini_Video:Model"] ?? "gemini-1.5-flash";
 
-            _temperature = float.Parse(configuration["Gemini:Temperature"] ?? "0.1");
+            _temperature = float.Parse(configuration["Gemini_Video:Temperature"] ?? "0.1");
         }
 
         public async Task<ParsedQuizDto> ParseFileAsync(IFormFile file, CancellationToken ct = default)
