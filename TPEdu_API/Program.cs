@@ -4,8 +4,6 @@ using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using BusinessLayer.Service.ScheduleService;
 using BusinessLayer.Storage;
-using BusinessLayer.Validators;
-using BusinessLayer.Validators.Abstraction;
 using DataLayer.Entities;
 using DataLayer.Repositories;
 using DataLayer.Repositories.Abstraction;
@@ -25,6 +23,12 @@ using TPEdu_API.Common.Errors;
 using TPEdu_API.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Configure Kestrel for large file uploads (documents, videos)
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 500_000_000; // 500 MB limit
+});
 
 // Add services to the container.
 builder.Services.AddControllers()
@@ -107,12 +111,10 @@ builder.Services.AddScoped<ILessonMaterialService, LessonMaterialService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IFavoriteTutorService, FavoriteTutorService>();
 builder.Services.AddScoped<IQuizFileParserService, QuizFileParserService>();
+builder.Services.AddScoped<IQuizContentValidatorService, QuizContentValidatorService>();
+builder.Services.AddScoped<IMaterialContentValidatorService, MaterialContentValidatorService>();
 builder.Services.AddScoped<IQuizService, QuizService>();
 builder.Services.AddScoped<CloudinaryStorageService>();
-builder.Services.AddScoped<IChatService, ChatService>();
-builder.Services.AddScoped<IConversationService, ConversationService>();
-builder.Services.AddScoped<IMomoPaymentService, MomoPaymentService>();
-builder.Services.AddScoped<IVideoAnalysisService, VideoAnalysisService>();
 
 // Background Services
 builder.Services.AddHostedService<ClassStatusCheckBackgroundService>();
@@ -120,6 +122,10 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<INotificationHubService, NotificationHubService>();
 builder.Services.AddSingleton<TPEdu_API.Services.ChatConnectionManager>();
 builder.Services.AddScoped<IChatHubService, TPEdu_API.Services.ChatHubService>();
+builder.Services.AddScoped<IChatService, ChatService>();
+builder.Services.AddScoped<IConversationService, ConversationService>();
+builder.Services.AddScoped<IMomoPaymentService, MomoPaymentService>();
+builder.Services.AddScoped<IVideoAnalysisService, VideoAnalysisService>();
 
 // Schedule Transactions
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
@@ -133,7 +139,7 @@ builder.Services.AddScoped<IStudentProfileService, StudentProfileService>();
 builder.Services.AddScoped<ILessonRescheduleService, LessonRescheduleService>();
 builder.Services.AddScoped<ILessonService, LessonService>();
 
-// New Validation Architecture - Shared Validators
+// Validation Architecture - Shared Validators
 builder.Services.AddScoped<ITextContentValidator, TextContentValidator>();
 builder.Services.AddScoped<IImageContentValidator, ImageContentValidator>();
 builder.Services.AddScoped<IVideoContentValidator, VideoContentValidator>();
