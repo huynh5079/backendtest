@@ -43,15 +43,17 @@ Rules:
 - ONLY flag subject mismatch if MAJORITY (>50%) of questions are about different subject
 - Ignore 1-2 typos or ambiguous questions
 
+IMPORTANT: Respond in VIETNAMESE language for all text fields.
+
 OUTPUT JSON:
 {{
   ""hasInappropriateContent"": <true|false>,
-  ""inappropriateReason"": ""<specific reason if true, null otherwise>"",
+  ""inappropriateReason"": ""<lý do cụ thể bằng TIẾNG VIỆT nếu có, null nếu không>"",
   ""isSubjectMismatch"": <true|false>,
-  ""detectedSubject"": ""<primary subject detected>"",
+  ""detectedSubject"": ""<môn học phát hiện bằng TIẾNG VIỆT>"",
   ""matchingQuestionCount"": <number>,
   ""totalQuestionCount"": <number>,
-  ""subjectMismatchReason"": ""<reason if mismatch, null otherwise>""
+  ""subjectMismatchReason"": ""<lý do không khớp bằng TIẾNG VIỆT nếu có, null nếu không>""
 }}
 
 QUIZ CONTENT:
@@ -135,18 +137,20 @@ RULES:
 - Consider context (e.g., ""review basics"" in advanced class is OK)
 - Vietnamese education levels: ""Lớp 1"" to ""Lớp 12""
 
+IMPORTANT: Respond in VIETNAMESE language for all text fields.
+
 OUTPUT JSON ONLY:
 {{
   ""hasInappropriateContent"": <true|false>,
-  ""inappropriateReason"": ""<specific reason if true, null otherwise>"",
+  ""inappropriateReason"": ""<lý do cụ thể bằng TIẾNG VIỆT nếu có, null nếu không>"",
   ""isSubjectMismatch"": <true|false>,
-  ""detectedSubject"": ""<primary subject detected>"",
-  ""subjectMismatchReason"": ""<reason if mismatch, null otherwise>"",
+  ""detectedSubject"": ""<môn học phát hiện bằng TIẾNG VIỆT>"",
+  ""subjectMismatchReason"": ""<lý do không khớp bằng TIẾNG VIỆT nếu có, null nếu không>"",
   ""isEducationLevelMismatch"": <true|false>,
-  ""detectedLevel"": ""<detected education level>"",
-  ""levelMismatchReason"": ""<reason if mismatch, null otherwise>"",
+  ""detectedLevel"": ""<cấp độ học vấn phát hiện bằng TIẾNG VIỆT>"",
+  ""levelMismatchReason"": ""<lý do không khớp bằng TIẾNG VIỆT nếu có, null nếu không>"",
   ""isEducational"": <true|false>,
-  ""contentSummary"": ""<brief summary in 1-2 sentences>""
+  ""contentSummary"": ""<tóm tắt ngắn gọn bằng TIẾNG VIỆT (1-2 câu)>""
 }}
 
 DOCUMENT CONTENT:
