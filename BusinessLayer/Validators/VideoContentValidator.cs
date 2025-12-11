@@ -32,16 +32,18 @@ Analyze this educational video for:
 2. Subject match - Expected: ""{expectedSubject}""
 3. Education level - Expected: ""{expectedEducationLevel}""
 
+IMPORTANT: Respond in VIETNAMESE language for all text fields.
+
 OUTPUT JSON ONLY:
 {{
   ""isInappropriate"": <true|false>,
-  ""reason"": ""<specific reason if inappropriate, null otherwise>"",
+  ""reason"": ""<lý do cụ thể bằng TIẾNG VIỆT nếu không phù hợp, null nếu phù hợp>"",
   ""isSubjectMismatch"": <true|false>,
-  ""detectedSubject"": ""<primary subject>"",
+  ""detectedSubject"": ""<môn học phát hiện bằng TIẾNG VIỆT>"",
   ""isEducationLevelMismatch"": <true|false>,
-  ""detectedLevel"": ""<education level>"",
+  ""detectedLevel"": ""<cấp độ học vấn phát hiện bằng TIẾNG VIỆT>"",
   ""isEducational"": <true|false>,
-  ""contentSummary"": ""<brief description of video content>""
+  ""contentSummary"": ""<mô tả ngắn gọn nội dung video bằng TIẾNG VIỆT>""
 }}";
 
                 // Save video to temp file

@@ -37,10 +37,12 @@ CHECK FOR:
 - Drugs, alcohol
 - Any content NOT suitable for educational environment
 
+IMPORTANT: Respond in VIETNAMESE language.
+
 OUTPUT JSON ONLY:
 {
   ""isInappropriate"": <true|false>, 
-  ""reason"": ""<specific reason if inappropriate, null otherwise>""
+  ""reason"": ""<lý do cụ thể bằng TIẾNG VIỆT nếu không phù hợp, null nếu phù hợp>""
 }";
             
             try
