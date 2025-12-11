@@ -4,6 +4,8 @@ using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using BusinessLayer.Service.ScheduleService;
 using BusinessLayer.Storage;
+using BusinessLayer.Validators;
+using BusinessLayer.Validators.Abstraction;
 using DataLayer.Entities;
 using DataLayer.Repositories;
 using DataLayer.Repositories.Abstraction;
@@ -70,18 +72,6 @@ var sqlConnection = builder.Configuration.GetConnectionString("DefaultConnection
 builder.Services.AddDbContext<TpeduContext>(options =>
     options.UseSqlServer(sqlConnection));
 
-/* // Optional: SQL retry pattern
-builder.Services.AddDbContext<TpeduContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"),
-        sqlOptions =>
-        {
-            sqlOptions.EnableRetryOnFailure(
-                maxRetryCount: 5,
-                maxRetryDelay: TimeSpan.FromSeconds(30),
-                errorNumbersToAdd: null);
-        }));
-*/
-
 // Generic Repository (open generic)
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 
@@ -117,10 +107,12 @@ builder.Services.AddScoped<ILessonMaterialService, LessonMaterialService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IFavoriteTutorService, FavoriteTutorService>();
 builder.Services.AddScoped<IQuizFileParserService, QuizFileParserService>();
-builder.Services.AddScoped<IQuizContentValidatorService, QuizContentValidatorService>();
-builder.Services.AddScoped<IMaterialContentValidatorService, MaterialContentValidatorService>();
 builder.Services.AddScoped<IQuizService, QuizService>();
 builder.Services.AddScoped<CloudinaryStorageService>();
+builder.Services.AddScoped<IChatService, ChatService>();
+builder.Services.AddScoped<IConversationService, ConversationService>();
+builder.Services.AddScoped<IMomoPaymentService, MomoPaymentService>();
+builder.Services.AddScoped<IVideoAnalysisService, VideoAnalysisService>();
 
 // Background Services
 builder.Services.AddHostedService<ClassStatusCheckBackgroundService>();
@@ -128,16 +120,6 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<INotificationHubService, NotificationHubService>();
 builder.Services.AddSingleton<TPEdu_API.Services.ChatConnectionManager>();
 builder.Services.AddScoped<IChatHubService, TPEdu_API.Services.ChatHubService>();
-builder.Services.AddScoped<IChatService, ChatService>();
-builder.Services.AddScoped<IConversationService, ConversationService>();
-builder.Services.AddScoped<IMomoPaymentService, MomoPaymentService>();
-builder.Services.AddScoped<IFeedbackService, FeedbackService>();
-builder.Services.AddScoped<IReportService, ReportService>();
-builder.Services.AddScoped<IFavoriteTutorService, FavoriteTutorService>();
-builder.Services.AddScoped<IQuizFileParserService, QuizFileParserService>();
-builder.Services.AddScoped<IQuizService, QuizService>();
-builder.Services.AddScoped<IVideoAnalysisService, VideoAnalysisService>();
-builder.Services.AddScoped<ILessonMaterialService, LessonMaterialService>();
 
 // Schedule Transactions
 builder.Services.AddScoped<IAvailabilityBlockService, AvailabilityBlockService>();
@@ -150,6 +132,13 @@ builder.Services.AddScoped<IAssignService, AssignService>();
 builder.Services.AddScoped<IStudentProfileService, StudentProfileService>();
 builder.Services.AddScoped<ILessonRescheduleService, LessonRescheduleService>();
 builder.Services.AddScoped<ILessonService, LessonService>();
+
+// New Validation Architecture - Shared Validators
+builder.Services.AddScoped<ITextContentValidator, TextContentValidator>();
+builder.Services.AddScoped<IImageContentValidator, ImageContentValidator>();
+builder.Services.AddScoped<IVideoContentValidator, VideoContentValidator>();
+builder.Services.AddScoped<IDocumentContentValidator, DocumentContentValidator>();
+builder.Services.AddScoped<IMaterialContentValidatorService, MaterialContentValidatorService>();
 
 // Exception Handler & ProblemDetails
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();

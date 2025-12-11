@@ -1,8 +1,5 @@
-namespace BusinessLayer.DTOs.Quiz
+namespace BusinessLayer.DTOs.Validation
 {
-    /// <summary>
-    /// AI response for image content validation
-    /// </summary>
     public class ImageValidationResponse
     {
         public bool IsInappropriate { get; set; }
