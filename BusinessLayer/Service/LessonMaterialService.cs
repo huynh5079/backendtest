@@ -124,6 +124,19 @@ namespace BusinessLayer.Service
             var subject = cls.Subject ?? "Unknown";
             var educationLevel = cls.EducationLevel ?? "Unknown";
 
+            // Check file size limits (Cloudinary and practical limits)
+            const long maxFileSize = 100_000_000; // 100 MB limit
+            foreach (var file in fileList)
+            {
+                if (file.Length > maxFileSize)
+                {
+                    throw new InvalidOperationException(
+                        $"File '{file.FileName}' quá lớn ({file.Length / 1_000_000} MB). " +
+                        $"Kích thước tối đa cho phép là {maxFileSize / 1_000_000} MB.");
+                }
+            }
+
+            // Validate content
             foreach (var file in fileList)
             {
                 var validationResult = await _materialValidator.ValidateFileAsync(file, subject, educationLevel, ct);
@@ -223,7 +236,14 @@ namespace BusinessLayer.Service
 
             if (media == null) return false;
 
-            media.DeletedAt = DateTime.Now;  // Soft delete
+            // Delete from Cloudinary if it's an uploaded file (not a link)
+            if (!string.IsNullOrWhiteSpace(media.ProviderPublicId))
+            {
+                await _storage.DeleteAsync(media.ProviderPublicId, media.MediaType, ct);
+            }
+
+            // Soft delete in database
+            media.DeletedAt = DateTime.Now;
             await _uow.Media.UpdateAsync(media);
             await _uow.SaveChangesAsync();
             return true;
