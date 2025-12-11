@@ -1,26 +1,26 @@
 using BusinessLayer.DTOs.Quiz;
-using BusinessLayer.Service.Interface;
+using BusinessLayer.DTOs.Validation;
+using BusinessLayer.Validators.Abstraction;
 using DataLayer.Enum;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Mscc.GenerativeAI;
 using System.Text.Json;
 
-namespace BusinessLayer.Service
+namespace BusinessLayer.Validators
 {
-    public class QuizContentValidatorService : IQuizContentValidatorService
+    public class TextContentValidator : ITextContentValidator
     {
         private readonly string _geminiApiKey;
         private readonly string _geminiModel;
-        
-        public QuizContentValidatorService(IConfiguration config)
+
+        public TextContentValidator(IConfiguration config)
         {
             _geminiApiKey = config["Gemini_Video:ApiKey"] 
                 ?? throw new InvalidOperationException("Gemini API Key not configured");
             _geminiModel = config["Gemini_Video:Model"] ?? "gemini-pro";
         }
-        
-        public async Task<ValidationResult> ValidateTextAsync(string fileContent, string expectedSubject, CancellationToken ct = default)
+
+        public async Task<ValidationResult> ValidateQuizTextAsync(string textContent, string expectedSubject, CancellationToken ct = default)
         {
             var googleAI = new GoogleAI(_geminiApiKey);
             var model = googleAI.GenerativeModel(_geminiModel);
@@ -55,7 +55,7 @@ OUTPUT JSON:
 }}
 
 QUIZ CONTENT:
-{fileContent}";
+{textContent}";
             
             try
             {
@@ -106,102 +106,110 @@ QUIZ CONTENT:
             catch (Exception ex)
             {
                 // Log error but allow upload if AI validation fails (network issue, etc)
-                Console.WriteLine($"Text Validation Error: {ex.Message}");
+                Console.WriteLine($"Quiz Text Validation Error: {ex.Message}");
                 return new ValidationResult { IsValid = true };
             }
         }
-        
-        public async Task<ValidationResult> ValidateImageAsync(
-            IFormFile imageFile,
-            CancellationToken ct = default)
-        {
-            if (imageFile == null || imageFile.Length == 0)
-                return new ValidationResult { IsValid = true };
-            
-            var googleAI = new GoogleAI(_geminiApiKey);
-            var model = googleAI.GenerativeModel(Model.Gemini25Flash); // Vision-capable model
-            
-            var prompt = @"
-Analyze this image for inappropriate content in educational context.
 
-CHECK FOR:
-- Nudity, sexual content
-- Violence, gore, weapons
-- Hate symbols, offensive gestures
-- Drugs, alcohol
-- Any content NOT suitable for educational environment
+        public async Task<ValidationResult> ValidateDocumentTextAsync(string textContent, string expectedSubject, string expectedEducationLevel, CancellationToken ct = default)
+        {
+            var googleAI = new GoogleAI(_geminiApiKey);
+            var model = googleAI.GenerativeModel(_geminiModel);
+
+            var config = new GenerationConfig
+            {
+                Temperature = 0.1f,
+                ResponseMimeType = "application/json",
+                MaxOutputTokens = 2048
+            };
+
+            var prompt = $@"
+Analyze this educational document for:
+1. Inappropriate content (violence, offensive language, sexual content, hate speech, drugs)
+2. Subject match - Expected: ""{expectedSubject}""
+3. Education level match - Expected: ""{expectedEducationLevel}""
+
+RULES:
+- Flag if content is NOT about the expected subject (be flexible, related topics are OK)
+- Flag if difficulty level doesn't match education level
+- Consider context (e.g., ""review basics"" in advanced class is OK)
+- Vietnamese education levels: ""Lớp 1"" to ""Lớp 12""
 
 OUTPUT JSON ONLY:
-{
-  ""isInappropriate"": <true|false>, 
-  ""reason"": ""<specific reason if inappropriate, null otherwise>""
-}";
-            
+{{
+  ""hasInappropriateContent"": <true|false>,
+  ""inappropriateReason"": ""<specific reason if true, null otherwise>"",
+  ""isSubjectMismatch"": <true|false>,
+  ""detectedSubject"": ""<primary subject detected>"",
+  ""subjectMismatchReason"": ""<reason if mismatch, null otherwise>"",
+  ""isEducationLevelMismatch"": <true|false>,
+  ""detectedLevel"": ""<detected education level>"",
+  ""levelMismatchReason"": ""<reason if mismatch, null otherwise>"",
+  ""isEducational"": <true|false>,
+  ""contentSummary"": ""<brief summary in 1-2 sentences>""
+}}
+
+DOCUMENT CONTENT:
+{textContent}";
+
             try
             {
-                // Save image to temp file
-                var tempPath = Path.GetTempFileName();
-                var extension = Path.GetExtension(imageFile.FileName);
-                var imagePath = Path.ChangeExtension(tempPath, extension);
-                
-                using (var stream = new FileStream(imagePath, FileMode.Create))
+                var response = await model.GenerateContent(prompt, config);
+                var jsonText = response?.Text?.Trim() ?? "";
+
+                // Clean JSON
+                int firstBrace = jsonText.IndexOf('{');
+                int lastBrace = jsonText.LastIndexOf('}');
+                if (firstBrace >= 0 && lastBrace > firstBrace)
                 {
-                    await imageFile.CopyToAsync(stream, ct);
+                    jsonText = jsonText.Substring(firstBrace, lastBrace - firstBrace + 1);
                 }
-                
-                try
+
+                var aiResponse = JsonSerializer.Deserialize<DocumentValidationResponse>(jsonText,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+                if (aiResponse == null)
+                    throw new InvalidOperationException("Failed to parse AI response");
+
+                // Check inappropriate content FIRST (highest priority)
+                if (aiResponse.HasInappropriateContent)
                 {
-                    // Create request with image
-                    var request = new GenerateContentRequest(prompt);
-                    request.GenerationConfig = new GenerationConfig
+                    return new ValidationResult
                     {
-                        Temperature = 0.1f,
-                        ResponseMimeType = "application/json"
+                        IsValid = false,
+                        Issue = ValidationIssue.InappropriateDocument,
+                        ErrorMessage = $"Tài liệu chứa nội dung không phù hợp: {aiResponse.InappropriateReason}"
                     };
-                    await request.AddMedia(imagePath);
-                    
-                    var response = await model.GenerateContent(request);
-                    var jsonText = response?.Text?.Trim() ?? "";
-                    
-                    // Clean JSON
-                    int firstBrace = jsonText.IndexOf('{');
-                    int lastBrace = jsonText.LastIndexOf('}');
-                    if (firstBrace >= 0 && lastBrace > firstBrace)
-                    {
-                        jsonText = jsonText.Substring(firstBrace, lastBrace - firstBrace + 1);
-                    }
-                    
-                    var aiResponse = JsonSerializer.Deserialize<ImageValidationResponse>(jsonText,
-                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    
-                    if (aiResponse == null)
-                        throw new InvalidOperationException("Failed to parse image validation response");
-                    
-                    if (aiResponse.IsInappropriate)
-                    {
-                        return new ValidationResult
-                        {
-                            IsValid = false,
-                            Issue = ValidationIssue.InappropriateImage,
-                            ErrorMessage = $"Hình ảnh không phù hợp: {aiResponse.Reason}"
-                        };
-                    }
-                    
-                    return new ValidationResult { IsValid = true };
                 }
-                finally
+
+                // Check subject mismatch
+                if (aiResponse.IsSubjectMismatch)
                 {
-                    // Clean up temp file
-                    if (File.Exists(imagePath))
+                    return new ValidationResult
                     {
-                        File.Delete(imagePath);
-                    }
+                        IsValid = false,
+                        Issue = ValidationIssue.SubjectMismatch,
+                        ErrorMessage = $"Tài liệu không khớp môn học. Môn mong đợi: {expectedSubject}, phát hiện: {aiResponse.DetectedSubject}. {aiResponse.SubjectMismatchReason}"
+                    };
                 }
+
+                // Check education level mismatch
+                if (aiResponse.IsEducationLevelMismatch)
+                {
+                    return new ValidationResult
+                    {
+                        IsValid = false,
+                        Issue = ValidationIssue.EducationLevelMismatch,
+                        ErrorMessage = $"Nội dung không phù hợp cấp độ. Cấp độ mong đợi: {expectedEducationLevel}, phát hiện: {aiResponse.DetectedLevel}. {aiResponse.LevelMismatchReason}"
+                    };
+                }
+
+                return new ValidationResult { IsValid = true };
             }
             catch (Exception ex)
             {
-                // Log error but allow if AI validation fails
-                Console.WriteLine($"Image Validation Error: {ex.Message}");
+                // Log error but allow upload if AI validation fails
+                Console.WriteLine($"Document Text Validation Error: {ex.Message}");
                 return new ValidationResult { IsValid = true };
             }
         }
