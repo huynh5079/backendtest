@@ -357,7 +357,7 @@ namespace BusinessLayer.Service
 
         public async Task<string?> GetUsernameByUserIdAsync(string userId, CancellationToken ct = default)
         {
-            var user = await _uow.Users.GetByIdAsync(userId, ct);
+            var user = await _uow.Users.GetByIdAsync(userId);
             return user?.UserName;
         }
     }
