@@ -360,5 +360,31 @@ namespace BusinessLayer.Service
             var user = await _uow.Users.GetByIdAsync(userId);
             return user?.UserName;
         }
+
+        public async Task<(IEnumerable<Transaction> items, int total)> GetTransactionsForAdminAsync(
+            string? role,
+            TransactionType? type,
+            TransactionStatus? status,
+            DateTime? startDate,
+            DateTime? endDate,
+            int page,
+            int pageSize,
+            CancellationToken ct = default)
+        {
+            return await _uow.Transactions.GetTransactionsForAdminAsync(
+                role,
+                type,
+                status,
+                startDate,
+                endDate,
+                page,
+                pageSize,
+                ct);
+        }
+
+        public async Task<Transaction?> GetTransactionDetailForAdminAsync(string transactionId, CancellationToken ct = default)
+        {
+            return await _uow.Transactions.GetByIdAsync(transactionId);
+        }
     }
 }
