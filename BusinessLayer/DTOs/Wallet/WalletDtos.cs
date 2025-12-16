@@ -19,6 +19,8 @@ public class TransactionDto
     public decimal Amount { get; set; }
     public string? Status { get; set; }
     public string? Note { get; set; }
+    public string? CounterpartyUserId { get; set; }
+    public string? CounterpartyUsername { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 

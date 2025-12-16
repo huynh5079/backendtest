@@ -4,6 +4,7 @@ using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -185,6 +186,109 @@ namespace BusinessLayer.Service
             };
 
             return dto;
+        }
+
+        public async Task<object> GetDashboardStatisticsAsync()
+        {
+            var now = DateTime.UtcNow;
+            var thisMonthStart = new DateTime(now.Year, now.Month, 1);
+            var lastMonthStart = thisMonthStart.AddMonths(-1);
+
+            // Count users by role - using GetAllAsync and count in memory
+            var allUsers = await _uow.Users.GetAllAsync();
+            var studentsCount = allUsers.Count(u => u.RoleName == "Student");
+            var parentsCount = allUsers.Count(u => u.RoleName == "Parent");
+            var tutorsCount = allUsers.Count(u => u.RoleName == "Tutor");
+            var totalUsersCount = studentsCount + parentsCount + tutorsCount;
+
+            // Calculate user growth
+            var usersThisMonth = allUsers.Count(u => u.CreatedAt >= thisMonthStart);
+            var usersLastMonth = allUsers.Count(u => u.CreatedAt >= lastMonthStart && u.CreatedAt < thisMonthStart);
+            var userGrowth = usersLastMonth > 0 
+                ? ((double)(usersThisMonth - usersLastMonth) / usersLastMonth) * 100 
+                : (usersThisMonth > 0 ? 100 : 0);
+
+            // Count classes by status
+            var allClasses = await _uow.Classes.GetAllAsync();
+            var allClassesList = allClasses.ToList();
+            var totalClassesCount = allClassesList.Count;
+            var ongoingClasses = allClassesList.Count(c => c.Status == ClassStatus.Ongoing);
+            var completedClasses = allClassesList.Count(c => c.Status == ClassStatus.Completed);
+            var pendingClasses = allClassesList.Count(c => c.Status == ClassStatus.Pending);
+
+            // Calculate class growth
+            var classesThisMonth = allClassesList.Count(c => c.CreatedAt >= thisMonthStart);
+            var classesLastMonth = allClassesList.Count(c => c.CreatedAt >= lastMonthStart && c.CreatedAt < thisMonthStart);
+            var classGrowth = classesLastMonth > 0 
+                ? ((double)(classesThisMonth - classesLastMonth) / classesLastMonth) * 100 
+                : (classesThisMonth > 0 ? 100 : 0);
+
+            // Count transactions
+            var allTransactions = await _uow.Transactions.GetAllAsync();
+            var totalTransactionsCount = allTransactions.Count();
+            var successTransactions = allTransactions.Count(t => t.Status == TransactionStatus.Succeeded);
+            var pendingTransactions = allTransactions.Count(t => t.Status == TransactionStatus.Pending);
+            var failedTransactions = allTransactions.Count(t => t.Status == TransactionStatus.Failed);
+
+            // Calculate transaction growth
+            var transactionsThisMonth = allTransactions.Count(t => t.CreatedAt >= thisMonthStart);
+            var transactionsLastMonth = allTransactions.Count(t => t.CreatedAt >= lastMonthStart && t.CreatedAt < thisMonthStart);
+            var transactionGrowth = transactionsLastMonth > 0 
+                ? ((double)(transactionsThisMonth - transactionsLastMonth) / transactionsLastMonth) * 100 
+                : (transactionsThisMonth > 0 ? 100 : 0);
+
+            // Calculate revenue (from admin wallet)
+            var allWallets = await _uow.Wallets.GetAllAsync();
+            var adminWalletEntity = allWallets.FirstOrDefault(w => w.UserId == null); // System wallet
+            var totalRevenue = adminWalletEntity?.Balance ?? 0;
+
+            // Revenue this month and last month (from transactions)
+            var revenueThisMonth = allTransactions
+                .Where(t => t.CreatedAt >= thisMonthStart && t.Status == TransactionStatus.Succeeded && t.Type == TransactionType.Commission)
+                .Sum(t => (decimal?)t.Amount) ?? 0;
+
+            var revenueLastMonth = allTransactions
+                .Where(t => t.CreatedAt >= lastMonthStart && t.CreatedAt < thisMonthStart && t.Status == TransactionStatus.Succeeded && t.Type == TransactionType.Commission)
+                .Sum(t => (decimal?)t.Amount) ?? 0;
+
+            var revenueGrowth = revenueLastMonth > 0 
+                ? ((double)(revenueThisMonth - revenueLastMonth) / (double)revenueLastMonth) * 100 
+                : (revenueThisMonth > 0 ? 100 : 0);
+
+            return new
+            {
+                totalUsers = new
+                {
+                    total = totalUsersCount,
+                    students = studentsCount,
+                    parents = parentsCount,
+                    tutors = tutorsCount,
+                    growth = Math.Round(userGrowth, 1)
+                },
+                totalClasses = new
+                {
+                    total = totalClassesCount,
+                    ongoing = ongoingClasses,
+                    completed = completedClasses,
+                    pending = pendingClasses,
+                    growth = Math.Round(classGrowth, 1)
+                },
+                totalTransactions = new
+                {
+                    total = totalTransactionsCount,
+                    success = successTransactions,
+                    pending = pendingTransactions,
+                    failed = failedTransactions,
+                    growth = Math.Round(transactionGrowth, 1)
+                },
+                revenue = new
+                {
+                    total = totalRevenue,
+                    thisMonth = revenueThisMonth,
+                    lastMonth = revenueLastMonth,
+                    growth = Math.Round(revenueGrowth, 1)
+                }
+            };
         }
     }
 }

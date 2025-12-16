@@ -67,6 +67,14 @@ namespace TPEdu_API.Controllers
 
             return Ok(ApiResponse<object>.Ok(detail, "lấy danh sách thành công"));
         }
+
+        // GET tpedu/v1/admin/dashboard/statistics
+        [HttpGet("dashboard/statistics")]
+        public async Task<IActionResult> GetDashboardStatistics()
+        {
+            var statistics = await _svc.GetDashboardStatisticsAsync();
+            return Ok(ApiResponse<object>.Ok(statistics, "Lấy thống kê dashboard thành công"));
+        }
     }
 
 }
