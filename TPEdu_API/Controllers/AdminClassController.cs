@@ -1,4 +1,6 @@
+using BusinessLayer.DTOs.API;
 using BusinessLayer.DTOs.Schedule.Class;
+using BusinessLayer.DTOs.Schedule.ClassAssign;
 using BusinessLayer.Service.Interface.IScheduleService;
 using DataLayer.Enum;
 using Microsoft.AspNetCore.Authorization;
@@ -13,10 +15,53 @@ namespace TPEdu_API.Controllers
     public class AdminClassController : ControllerBase
     {
         private readonly IClassService _classService;
+        private readonly IAssignService _assignService;
 
-        public AdminClassController(IClassService classService)
+        public AdminClassController(IClassService classService, IAssignService assignService)
         {
             _classService = classService;
+            _assignService = assignService;
+        }
+
+        /// <summary>
+        /// Admin lấy chi tiết lớp học
+        /// </summary>
+        [HttpGet("{classId}/detail")]
+        public async Task<IActionResult> GetClassDetail(string classId)
+        {
+            try
+            {
+                var classDetail = await _classService.GetClassByIdAsync(classId);
+                if (classDetail == null)
+                    return NotFound(ApiResponse<object>.Fail("Không tìm thấy lớp học."));
+                
+                return Ok(ApiResponse<ClassDto>.Ok(classDetail, "Lấy chi tiết lớp học thành công"));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
+
+        /// <summary>
+        /// Admin lấy danh sách học viên của lớp học
+        /// </summary>
+        [HttpGet("{classId}/students")]
+        public async Task<IActionResult> GetStudentsInClass(string classId)
+        {
+            try
+            {
+                var students = await _assignService.GetStudentsInClassForAdminAsync(classId);
+                return Ok(ApiResponse<List<StudentEnrollmentDto>>.Ok(students, "Lấy danh sách học viên thành công."));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
         }
 
         /// <summary>

@@ -513,6 +513,30 @@ namespace BusinessLayer.Service.ScheduleService
             }).ToList();
         }
 
+        public async Task<List<StudentEnrollmentDto>> GetStudentsInClassForAdminAsync(string classId)
+        {
+            // Admin can view students in any class, no ownership verification needed
+            var targetClass = await _uow.Classes.GetByIdAsync(classId);
+            if (targetClass == null)
+                throw new KeyNotFoundException($"Không tìm thấy lớp học với ID '{classId}'.");
+
+            // Get all enrollments for this class
+            var classAssigns = await _uow.ClassAssigns.GetByClassIdAsync(classId, includeStudent: true);
+
+            return classAssigns.Select(ca => new StudentEnrollmentDto
+            {
+                StudentId = ca.StudentId ?? string.Empty,
+                StudentName = ca.Student?.User?.UserName ?? "N/A",
+                StudentEmail = ca.Student?.User?.Email,
+                StudentAvatarUrl = ca.Student?.User?.AvatarUrl,
+                StudentPhone = ca.Student?.User?.Phone,
+                ApprovalStatus = ca.ApprovalStatus,
+                PaymentStatus = ca.PaymentStatus,
+                EnrolledAt = ca.EnrolledAt,
+                CreatedAt = ca.CreatedAt
+            }).ToList();
+        }
+
         public async Task<List<RelatedResourceDto>> GetMyStudentsAsync(string tutorUserId)
         {
             var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
