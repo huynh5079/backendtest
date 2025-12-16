@@ -11,7 +11,7 @@ using TPEdu_API.Common.Extensions;
 namespace TPEdu_API.Controllers
 {
     [ApiController]
-    [Route("tpedu/v1/lessons/{lessonId}/materials/{mediaId}/analysis")]
+    [Route("tpedu/v1/lessons/{lessonId}/materials/{mediaId}")]
     [Authorize]
     public class VideoAnalysisController : ControllerBase
     {
@@ -35,7 +35,7 @@ namespace TPEdu_API.Controllers
         /// <summary>
         /// Lấy kết quả phân tích video (chỉ học sinh và phụ huynh)
         /// </summary>
-        [HttpGet]
+        [HttpGet("analysis")]
         [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> GetAnalysis(string lessonId, string mediaId)
         {
@@ -66,7 +66,7 @@ namespace TPEdu_API.Controllers
         /// <summary>
         /// Trigger phân tích video (hoặc phân tích lại) - Chỉ học sinh và phụ huynh
         /// </summary>
-        [HttpPost]
+        [HttpPost("analysis")]
         [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> AnalyzeVideo(string lessonId, string mediaId, CancellationToken ct)
         {
@@ -201,7 +201,7 @@ namespace TPEdu_API.Controllers
         /// <summary>
         /// Hỏi câu hỏi về video (chỉ học sinh và phụ huynh)
         /// </summary>
-        [HttpPost("ask")]
+        [HttpPost("analysis/ask")]
         [Authorize(Roles = "Student,Parent")]
         public async Task<IActionResult> AskQuestion(
             string lessonId,

@@ -354,5 +354,11 @@ namespace BusinessLayer.Service
                 return new OperationResult { Status = "Fail", Message = "Conflict, please retry" };
             }
         }
+
+        public async Task<string?> GetUsernameByUserIdAsync(string userId, CancellationToken ct = default)
+        {
+            var user = await _uow.Users.GetByIdAsync(userId, ct);
+            return user?.UserName;
+        }
     }
 }

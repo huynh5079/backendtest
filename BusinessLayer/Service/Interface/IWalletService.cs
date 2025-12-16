@@ -26,5 +26,8 @@ namespace BusinessLayer.Service.Interface
         // User chuyển tiền của chính họ vào ví admin (dùng cho Student/Parent/Tutor)
         // API này tự động lấy SystemWalletUserId từ config, không cần userId của admin
         Task<OperationResult> TransferToAdminAsync(string userId, decimal amount, string? note, CancellationToken ct = default);
+
+        // Lấy username từ userId
+        Task<string?> GetUsernameByUserIdAsync(string userId, CancellationToken ct = default);
     }
 }
