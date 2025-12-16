@@ -1,8 +1,10 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using BusinessLayer.DTOs.Wallet;
 using DataLayer.Entities;
+using DataLayer.Enum;
 
 namespace BusinessLayer.Service.Interface
 {
@@ -29,5 +31,19 @@ namespace BusinessLayer.Service.Interface
 
         // Lấy username từ userId
         Task<string?> GetUsernameByUserIdAsync(string userId, CancellationToken ct = default);
+
+        // Admin: Lấy transactions theo role, type, status, date range
+        Task<(IEnumerable<Transaction> items, int total)> GetTransactionsForAdminAsync(
+            string? role,
+            TransactionType? type,
+            TransactionStatus? status,
+            DateTime? startDate,
+            DateTime? endDate,
+            int page,
+            int pageSize,
+            CancellationToken ct = default);
+
+        // Admin: Lấy transaction detail by id
+        Task<Transaction?> GetTransactionDetailForAdminAsync(string transactionId, CancellationToken ct = default);
     }
 }
