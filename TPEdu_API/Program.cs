@@ -360,3 +360,5 @@ app.MapHub<TPEdu_API.Hubs.NotificationHub>("/tpedu/v1/notificationhub");
 app.MapHub<TPEdu_API.Hubs.ChatHub>("/tpedu/v1/chathub");
 
 app.Run();
+
+// Test Deploy
