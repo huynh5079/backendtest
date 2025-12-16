@@ -210,14 +210,15 @@ namespace BusinessLayer.Service
 
             // Count classes by status
             var allClasses = await _uow.Classes.GetAllAsync();
-            var totalClassesCount = allClasses.Count;
-            var ongoingClasses = allClasses.Count(c => c.Status == ClassStatus.Ongoing);
-            var completedClasses = allClasses.Count(c => c.Status == ClassStatus.Completed);
-            var pendingClasses = allClasses.Count(c => c.Status == ClassStatus.Pending);
+            var allClassesList = allClasses.ToList();
+            var totalClassesCount = allClassesList.Count;
+            var ongoingClasses = allClassesList.Count(c => c.Status == ClassStatus.Ongoing);
+            var completedClasses = allClassesList.Count(c => c.Status == ClassStatus.Completed);
+            var pendingClasses = allClassesList.Count(c => c.Status == ClassStatus.Pending);
 
             // Calculate class growth
-            var classesThisMonth = allClasses.Count(c => c.CreatedAt >= thisMonthStart);
-            var classesLastMonth = allClasses.Count(c => c.CreatedAt >= lastMonthStart && c.CreatedAt < thisMonthStart);
+            var classesThisMonth = allClassesList.Count(c => c.CreatedAt >= thisMonthStart);
+            var classesLastMonth = allClassesList.Count(c => c.CreatedAt >= lastMonthStart && c.CreatedAt < thisMonthStart);
             var classGrowth = classesLastMonth > 0 
                 ? ((double)(classesThisMonth - classesLastMonth) / classesLastMonth) * 100 
                 : (classesThisMonth > 0 ? 100 : 0);
@@ -225,7 +226,7 @@ namespace BusinessLayer.Service
             // Count transactions
             var allTransactions = await _uow.Transactions.GetAllAsync();
             var totalTransactionsCount = allTransactions.Count();
-            var successTransactions = allTransactions.Count(t => t.Status == TransactionStatus.Success);
+            var successTransactions = allTransactions.Count(t => t.Status == TransactionStatus.Succeeded);
             var pendingTransactions = allTransactions.Count(t => t.Status == TransactionStatus.Pending);
             var failedTransactions = allTransactions.Count(t => t.Status == TransactionStatus.Failed);
 
@@ -243,11 +244,11 @@ namespace BusinessLayer.Service
 
             // Revenue this month and last month (from transactions)
             var revenueThisMonth = allTransactions
-                .Where(t => t.CreatedAt >= thisMonthStart && t.Status == TransactionStatus.Success && t.Type == TransactionType.TransferToAdmin)
+                .Where(t => t.CreatedAt >= thisMonthStart && t.Status == TransactionStatus.Succeeded && t.Type == TransactionType.Commission)
                 .Sum(t => (decimal?)t.Amount) ?? 0;
 
             var revenueLastMonth = allTransactions
-                .Where(t => t.CreatedAt >= lastMonthStart && t.CreatedAt < thisMonthStart && t.Status == TransactionStatus.Success && t.Type == TransactionType.TransferToAdmin)
+                .Where(t => t.CreatedAt >= lastMonthStart && t.CreatedAt < thisMonthStart && t.Status == TransactionStatus.Succeeded && t.Type == TransactionType.Commission)
                 .Sum(t => (decimal?)t.Amount) ?? 0;
 
             var revenueGrowth = revenueLastMonth > 0 
