@@ -1,6 +1,7 @@
 ﻿using BusinessLayer.DTOs.Schedule.Class;
 using BusinessLayer.DTOs.Schedule.ClassAssign;
 using BusinessLayer.DTOs.Wallet;
+using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using DataLayer.Entities;
@@ -93,19 +94,16 @@ namespace BusinessLayer.Service.ScheduleService
                     payerWallet.Balance -= (classEntity.Price ?? 0);
                     await _mainUow.Wallets.Update(payerWallet);
 
-                    // record Transaction
                     var paymentTx = new Transaction
                     {
                         WalletId = payerWallet.Id,
                         Type = TransactionType.Debit,
                         Amount = -(classEntity.Price ?? 0),
                         Status = TransactionStatus.Succeeded,
-                        CreatedAt = DateTime.Now,
                         //Description = $"Thanh toán học phí lớp {classEntity.Title}" + (userRole == "Parent" ? $" (cho con)" : "")
                     };
                     await _mainUow.Transactions.AddAsync(paymentTx);
 
-                    // create ClassAssign
                     var newAssign = new ClassAssign
                     {
                         Id = Guid.NewGuid().ToString(),
@@ -113,7 +111,7 @@ namespace BusinessLayer.Service.ScheduleService
                         StudentId = targetStudentId,
                         ApprovalStatus = ApprovalStatus.Approved, // Paid enrollment = auto approved
                         PaymentStatus = PaymentStatus.Paid,       // Subtracted from wallet = paid
-                        EnrolledAt = DateTime.Now
+                        EnrolledAt = DateTimeHelper.GetVietnamTime()
                     };
                     await _uow.ClassAssigns.CreateAsync(newAssign);
 
@@ -266,7 +264,7 @@ namespace BusinessLayer.Service.ScheduleService
                         // include Lesson when querying ScheduleEntries
                         var futureEntries = await _context.ScheduleEntries
                             .Include(se => se.Lesson)
-                            .Where(se => se.Lesson.ClassId == classId && se.StartTime > DateTime.Now)
+                            .Where(se => se.Lesson.ClassId == classId && se.StartTime > DateTimeHelper.GetVietnamTime())
                             .ToListAsync();
 
                         if (futureEntries.Any())

@@ -1,4 +1,5 @@
 using BusinessLayer.DTOs.VideoAnalysis;
+using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Repositories.Abstraction;
@@ -66,7 +67,6 @@ namespace BusinessLayer.Service
             {
                 analysis = existing;
                 analysis.Status = VideoAnalysisStatus.Processing;
-                analysis.UpdatedAt = DateTime.Now;
                 await _uow.VideoAnalyses.UpdateAsync(analysis);
             }
             else
@@ -97,8 +97,7 @@ namespace BusinessLayer.Service
 
                 // 3. Update status
                 analysis.Status = VideoAnalysisStatus.Completed;
-                analysis.AnalyzedAt = DateTime.Now;
-                analysis.UpdatedAt = DateTime.Now;
+                analysis.AnalyzedAt = DateTimeHelper.GetVietnamTime();
 
                 await _uow.VideoAnalyses.UpdateAsync(analysis);
                 await _uow.SaveChangesAsync();
@@ -109,7 +108,6 @@ namespace BusinessLayer.Service
             {
                 analysis.Status = VideoAnalysisStatus.Failed;
                 analysis.ErrorMessage = ex.Message;
-                analysis.UpdatedAt = DateTime.Now;
                 await _uow.VideoAnalyses.UpdateAsync(analysis);
                 await _uow.SaveChangesAsync();
                 throw;

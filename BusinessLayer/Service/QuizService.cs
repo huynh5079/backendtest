@@ -1,4 +1,5 @@
 using BusinessLayer.DTOs.Quiz;
+using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Storage;
 using BusinessLayer.Validators.Abstraction;
@@ -110,7 +111,7 @@ namespace BusinessLayer.Service
             if (tutorProfile == null || quiz.Lesson.Class.TutorId != tutorProfile.Id)
                 throw new UnauthorizedAccessException("Bạn không có quyền xóa quiz này");
 
-            quiz.DeletedAt = DateTime.Now;
+            quiz.DeletedAt = DateTimeHelper.GetVietnamTime();
             await _uow.Quizzes.UpdateAsync(quiz);
             await _uow.SaveChangesAsync();
             return true;
@@ -336,8 +337,8 @@ namespace BusinessLayer.Service
             {
                 QuizId = dto.QuizId,
                 StudentProfileId = studentProfile.Id,
-                StartedAt = DateTime.Now,
-                SubmittedAt = DateTime.Now,
+                StartedAt = DateTimeHelper.GetVietnamTime(),
+                SubmittedAt = DateTimeHelper.GetVietnamTime(),
                 IsCompleted = true,
                 TotalQuestions = quiz.Questions.Count(q => q.DeletedAt == null)
             };
