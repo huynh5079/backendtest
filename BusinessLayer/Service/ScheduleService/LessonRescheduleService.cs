@@ -53,7 +53,7 @@ namespace BusinessLayer.Service.ScheduleService
             // 3. Kiểm tra logic thời gian
             if (dto.NewStartTime >= dto.NewEndTime)
                 throw new ArgumentException("Giờ kết thúc mới phải sau giờ bắt đầu mới.");
-            if (dto.NewStartTime <= DateTimeHelper.GetVietnamTime())
+            if (dto.NewStartTime <= DateTimeHelper.VietnamNow)
                 throw new ArgumentException("Không thể đổi lịch về thời gian trong quá khứ.");
 
             // 4. KIỂM TRA XUNG ĐỘT LỊCH (Đã dùng Repository)
@@ -166,7 +166,7 @@ namespace BusinessLayer.Service.ScheduleService
 
             if (dto.NewStartTime >= dto.NewEndTime)
                 throw new ArgumentException("Giờ kết thúc mới phải sau giờ bắt đầu mới.");
-            if (dto.NewStartTime <= DateTimeHelper.GetVietnamTime())
+            if (dto.NewStartTime <= DateTimeHelper.VietnamNow)
                 throw new ArgumentException("Không thể đổi lịch về thời gian trong quá khứ.");
 
             // 5. Kiểm tra xung đột lịch của GIA SƯ (vì thầy/cô vẫn phải rảnh khung mới)
@@ -314,7 +314,7 @@ namespace BusinessLayer.Service.ScheduleService
             {
                 request.Status = accept ? RescheduleStatus.Accepted : RescheduleStatus.Rejected;
                 request.ResponderUserId = actorUserId;
-                request.RespondedAt = DateTimeHelper.GetVietnamTime();
+                request.RespondedAt = DateTimeHelper.VietnamNow;
                 await _uow.RescheduleRequests.UpdateAsync(request);
 
                 string title, message;

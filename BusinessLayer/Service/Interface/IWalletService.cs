@@ -45,5 +45,8 @@ namespace BusinessLayer.Service.Interface
 
         // Admin: Lấy transaction detail by id
         Task<Transaction?> GetTransactionDetailForAdminAsync(string transactionId, CancellationToken ct = default);
+
+        // Unsave changes wallet for schedule rollback
+        Task ProcessPaymentActionAsync(string userId, decimal amount, string description, CancellationToken ct = default);
     }
 }

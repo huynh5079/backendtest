@@ -48,7 +48,7 @@ namespace DataLayer.Repositories.Schedule
                 .Include(c => c.Tutor)
                     .ThenInclude(t => t!.User)
                 .Include(c => c.ClassSchedules)
-                .Where(c => c.Status == ClassStatus.Active && c.CurrentStudentCount < c.StudentLimit);
+                .Where(c => c.Status == ClassStatus.Pending && c.CurrentStudentCount < c.StudentLimit);
 
             // Search by keyword
             if (!string.IsNullOrWhiteSpace(keyword))
@@ -105,7 +105,7 @@ namespace DataLayer.Repositories.Schedule
             }
             else
             {
-                q = q.Where(c => c.Status == ClassStatus.Pending || c.Status == ClassStatus.Active);
+                q = q.Where(c => c.Status == ClassStatus.Pending || c.Status == ClassStatus.Pending);
             }
 
             q = q.Include(c => c.ClassSchedules)
