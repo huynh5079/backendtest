@@ -19,7 +19,7 @@ namespace BusinessLayer.Service
         private readonly IScheduleUnitOfWork _uow;
         private readonly ILogger<ClassStatusCheckService> _logger;
 
-        private const int PENDING_CLASS_TIMEOUT_HOURS = 12;
+        private const int PENDING_CLASS_TIMEOUT_HOURS = 24;
 
         public ClassStatusCheckService(
             IScheduleUnitOfWork uow,
