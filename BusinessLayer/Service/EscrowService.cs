@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using BusinessLayer.DTOs.Wallet;
+using BusinessLayer.Helper;
 using BusinessLayer.Options;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
@@ -54,7 +55,7 @@ namespace BusinessLayer.Service
         private async Task<bool> CanClassStartAsync(Class classEntity, CancellationToken ct = default)
         {
             // 1. Kiểm tra ngày bắt đầu học
-            if (classEntity.ClassStartDate.HasValue && classEntity.ClassStartDate.Value > DateTime.UtcNow)
+            if (classEntity.ClassStartDate.HasValue && classEntity.ClassStartDate.Value > DateTimeHelper.VietnamNow)
             {
                 return false; // Chưa đến ngày bắt đầu
             }
@@ -329,7 +330,7 @@ namespace BusinessLayer.Service
             }, ct);
 
             esc.Status = EscrowStatus.Refunded;
-            esc.RefundedAt = DateTime.UtcNow;
+            esc.RefundedAt = DateTimeHelper.VietnamNow;
             esc.RefundedAmount = esc.GrossAmount; // Track đã refund bao nhiêu
             await _uow.Escrows.UpdateAsync(esc);
             await _uow.SaveChangesAsync(); // Save escrow changes
@@ -598,7 +599,7 @@ namespace BusinessLayer.Service
 
                 // Cập nhật trạng thái deposit (chỉ 1 lần)
                 tutorDeposit.Status = TutorDepositStatus.Refunded;
-                tutorDeposit.RefundedAt = DateTime.UtcNow;
+                tutorDeposit.RefundedAt = DateTimeHelper.VietnamNow;
                 await _uow.TutorDepositEscrows.UpdateAsync(tutorDeposit);
             }
 
@@ -615,7 +616,7 @@ namespace BusinessLayer.Service
 
             // Cập nhật trạng thái escrow
             esc.Status = EscrowStatus.Released;
-            esc.ReleasedAt = DateTime.UtcNow;
+            esc.ReleasedAt = DateTimeHelper.VietnamNow;
             esc.ReleasedAmount = net; // Track đã release bao nhiêu
 
             await _uow.Wallets.Update(adminWallet);
@@ -746,7 +747,7 @@ namespace BusinessLayer.Service
 
             // Cập nhật trạng thái
             tutorDeposit.Status = TutorDepositStatus.Forfeited;
-            tutorDeposit.ForfeitedAt = DateTime.UtcNow;
+            tutorDeposit.ForfeitedAt = DateTimeHelper.VietnamNow;
             tutorDeposit.ForfeitReason = req.Reason;
 
             await _uow.TutorDepositEscrows.UpdateAsync(tutorDeposit);
@@ -931,7 +932,7 @@ namespace BusinessLayer.Service
             if (esc.RefundedAmount + esc.ReleasedAmount >= esc.GrossAmount)
             {
                 esc.Status = EscrowStatus.Refunded;
-                esc.RefundedAt = DateTime.UtcNow;
+                esc.RefundedAt = DateTimeHelper.VietnamNow;
             }
             await _uow.Escrows.UpdateAsync(esc);
             await _uow.SaveChangesAsync();

@@ -1,5 +1,6 @@
 ﻿using BusinessLayer.DTOs.Schedule.Class;
 using BusinessLayer.DTOs.Wallet;
+using BusinessLayer.Helper;
 using BusinessLayer.Options;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
@@ -1221,7 +1222,7 @@ namespace BusinessLayer.Service.ScheduleService
             });
 
             deposit.Status = TutorDepositStatus.Refunded;
-            deposit.RefundedAt = DateTime.UtcNow;
+            deposit.RefundedAt = DateTimeHelper.VietnamNow;
             await _mainUow.TutorDepositEscrows.UpdateAsync(deposit);
 
             await _mainUow.SaveChangesAsync();

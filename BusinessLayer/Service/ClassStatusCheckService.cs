@@ -1,3 +1,4 @@
+using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Enum;
@@ -29,7 +30,7 @@ namespace BusinessLayer.Service
         {
             try
             {
-                var now = DateTime.UtcNow;
+                var now = DateTimeHelper.VietnamNow;
                 
                 // Lấy tất cả các lớp có:
                 // 1. ClassStartDate <= now (hoặc null)
