@@ -1,4 +1,5 @@
 ﻿using BusinessLayer.DTOs.Schedule.TutorApplication;
+using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using DataLayer.Entities;
@@ -239,7 +240,7 @@ namespace BusinessLayer.Service.ScheduleService
                         StudentId = request.StudentId,
                         PaymentStatus = PaymentStatus.Pending, // Chưa thanh toán - sẽ thanh toán qua /escrow/pay
                         ApprovalStatus = ApprovalStatus.Approved, // Tutor đã apply + được HS chọn = Approved
-                        EnrolledAt = DateTime.UtcNow
+                        EnrolledAt = DateTimeHelper.VietnamNow
                     };
                     await _uow.ClassAssigns.CreateAsync(newAssignment); // Unsave
 
@@ -266,7 +267,7 @@ namespace BusinessLayer.Service.ScheduleService
                     await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
                         newClass.Id,
                         application.TutorId,
-                        request.ClassStartDate ?? DateTime.UtcNow,
+                        request.ClassStartDate ?? DateTimeHelper.VietnamNow,
                         request.ClassRequestSchedules //Use request scheduler
                     );
 

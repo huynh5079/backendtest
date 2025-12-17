@@ -1,4 +1,5 @@
 using BusinessLayer.DTOs.Schedule.ClassRequest;
+using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using DataLayer.Entities;
@@ -387,7 +388,7 @@ public class ClassRequestService : IClassRequestService
                     StudentId = request.StudentId,
                     PaymentStatus = PaymentStatus.Pending, // unpaid, will navigate to payment
                     ApprovalStatus = ApprovalStatus.Approved, // Tutor accepted, request = Approved
-                    EnrolledAt = DateTime.UtcNow
+                    EnrolledAt = DateTimeHelper.VietnamNow
                 };
                 await _uow.ClassAssigns.CreateAsync(newAssignment);
 
@@ -410,7 +411,7 @@ public class ClassRequestService : IClassRequestService
                 await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
                     newClass.Id,
                     tutorProfileId,
-                    request.ClassStartDate ?? DateTime.UtcNow,
+                    request.ClassStartDate ?? DateTimeHelper.VietnamNow,
                     request.ClassRequestSchedules
                 );
 
