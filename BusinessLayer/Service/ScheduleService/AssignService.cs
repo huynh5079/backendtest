@@ -259,7 +259,7 @@ namespace BusinessLayer.Service.ScheduleService
                         // include Lesson when querying ScheduleEntries
                         var futureEntries = await _context.ScheduleEntries
                             .Include(se => se.Lesson)
-                            .Where(se => se.Lesson.ClassId == classId && se.StartTime > DateTime.Now)
+                            .Where(se => se.Lesson.ClassId == classId && se.StartTime > DateTimeHelper.VietnamNow)
                             .ToListAsync();
 
                         if (futureEntries.Any())

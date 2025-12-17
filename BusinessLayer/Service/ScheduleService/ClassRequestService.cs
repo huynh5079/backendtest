@@ -68,7 +68,7 @@ public class ClassRequestService : IClassRequestService
                     Budget = dto.Budget,
                     Status = ClassRequestStatus.Pending, // Pending
                     Mode = dto.Mode,
-                    ExpiryDate = DateTime.Now.AddDays(7), // set 7 days
+                    ExpiryDate = DateTimeHelper.VietnamNow.AddDays(7), // set 7 days
                     Description = dto.Description,
                     Location = dto.Location,
                     SpecialRequirements = dto.SpecialRequirements,
@@ -558,7 +558,7 @@ public class ClassRequestService : IClassRequestService
             var expiredRequests = await _uow.ClassRequests.GetAllAsync(
                 filter: cr => cr.Status == ClassRequestStatus.Pending &&
                               cr.ExpiryDate != null &&
-                              cr.ExpiryDate <= DateTime.Now);
+                              cr.ExpiryDate <= DateTimeHelper.VietnamNow);
 
             if (!expiredRequests.Any()) return 0;
 
@@ -584,8 +584,8 @@ public class ClassRequestService : IClassRequestService
             var classRequest = await _uow.ClassRequests.GetByIdAsync(id);
             if (classRequest == null || classRequest.DeletedAt != null) return false;
 
-            classRequest.DeletedAt = DateTime.Now;
-            classRequest.UpdatedAt = DateTime.Now;
+            classRequest.DeletedAt = DateTimeHelper.VietnamNow;
+            classRequest.UpdatedAt = DateTimeHelper.VietnamNow;
             await _uow.ClassRequests.UpdateAsync(classRequest);
             return true;
         }

@@ -3,7 +3,7 @@ using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
-using DataLayer.Repositories.Abstraction.Schedule; // [QUAN TRỌNG] Thêm namespace này
+using DataLayer.Repositories.Abstraction.Schedule;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System;
