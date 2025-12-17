@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using BusinessLayer.DTOs.Payment;
 using BusinessLayer.DTOs.Wallet;
+using BusinessLayer.Helper;
 using BusinessLayer.Options;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
@@ -300,7 +301,7 @@ public class MomoPaymentService : IMomoPaymentService
                 {
                     // Cập nhật trạng thái payment thành Paid
                     payment.Status = PaymentStatus.Paid;
-                    payment.PaidAt = DateTime.UtcNow;
+                    payment.PaidAt = DateTimeHelper.VietnamNow;
                     
                     // Cập nhật TransactionId nếu có
                     if (!string.IsNullOrWhiteSpace(request.TransId))
@@ -743,7 +744,7 @@ public class MomoPaymentService : IMomoPaymentService
             {
                 var oldStatus = payment.Status;
                 payment.Status = PaymentStatus.Paid;
-                payment.PaidAt = DateTime.UtcNow;
+                payment.PaidAt = DateTimeHelper.VietnamNow;
                 payment.ResultCode = momoResponse.ResultCode;
                 payment.Message = momoResponse.Message ?? "Thành công.";
                 
@@ -1041,7 +1042,7 @@ public class MomoPaymentService : IMomoPaymentService
                         payment.Status = PaymentStatus.Paid;
                         if (payment.PaidAt == null)
                         {
-                            payment.PaidAt = DateTime.UtcNow;
+                            payment.PaidAt = DateTimeHelper.VietnamNow;
                         }
                         await _uow.SaveChangesAsync();
                         
@@ -1104,7 +1105,7 @@ public class MomoPaymentService : IMomoPaymentService
                     payment.Status = PaymentStatus.Paid;
                     if (payment.PaidAt == null)
                     {
-                        payment.PaidAt = DateTime.UtcNow;
+                        payment.PaidAt = DateTimeHelper.VietnamNow;
                     }
                     await _uow.SaveChangesAsync();
                     Console.WriteLine($"[Retry] ✅ Force update payment status = Paid: PaymentId={payment.Id}, OrderId={payment.OrderId}");
@@ -1135,7 +1136,7 @@ public class MomoPaymentService : IMomoPaymentService
                     payment.Status = PaymentStatus.Paid;
                     if (payment.PaidAt == null)
                     {
-                        payment.PaidAt = DateTime.UtcNow;
+                        payment.PaidAt = DateTimeHelper.VietnamNow;
                     }
                     payment.ResultCode = 0;
                     payment.Message = "Thành công.";
@@ -1154,7 +1155,7 @@ public class MomoPaymentService : IMomoPaymentService
             // Đảm bảo payment status = Paid và có PaidAt
             if (payment.PaidAt == null)
             {
-                payment.PaidAt = DateTime.UtcNow;
+                payment.PaidAt = DateTimeHelper.VietnamNow;
             }
             if (payment.ResultCode == null || payment.ResultCode != 0)
             {
@@ -1177,7 +1178,7 @@ public class MomoPaymentService : IMomoPaymentService
                 RequestId = payment.RequestId,
                 ResponseTime = payment.PaidAt != null 
                     ? new DateTimeOffset(payment.PaidAt.Value, TimeSpan.Zero).ToUnixTimeMilliseconds() 
-                    : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    : DateTimeHelper.VietnamNowUnixMilliseconds,
                 ResultCode = 0, // Luôn là 0 (thành công) khi retry
                 TransId = payment.TransactionId ?? string.Empty,
                 Signature = string.Empty // Không validate signature cho retry
@@ -1375,7 +1376,7 @@ public class MomoPaymentService : IMomoPaymentService
             throw new InvalidOperationException("Payment missing MoMo transaction id.");
 
         var requestId = Guid.NewGuid().ToString();
-        var refundId = $"REF-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}".Substring(0, 32);
+        var refundId = $"REF-{DateTimeHelper.VietnamNow:yyyyMMdd}-{Guid.NewGuid():N}".Substring(0, 32);
 
         var rawData = new List<KeyValuePair<string, string>>
         {
@@ -1446,7 +1447,7 @@ public class MomoPaymentService : IMomoPaymentService
     private string GenerateOrderId()
     {
         var random = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-        return $"MM-{DateTime.UtcNow:yyyyMMdd}-{random}";
+        return $"MM-{DateTimeHelper.VietnamNow:yyyyMMdd}-{random}";
     }
 
     private MomoCreateRequest BuildCreateRequest(Payment payment, string? description)
@@ -1959,7 +1960,7 @@ public class MomoPaymentService : IMomoPaymentService
             PartnerCode = _options.PartnerCode,
             PayType = "webApp",
             RequestId = payment.RequestId,
-            ResponseTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            ResponseTime = DateTimeHelper.VietnamNowUnixMilliseconds,
             ResultCode = 0, // Thành công
             TransId = payment.TransactionId ?? Guid.NewGuid().ToString(), // Tạo TransId nếu chưa có
             Signature = string.Empty // Bypass signature validation cho test

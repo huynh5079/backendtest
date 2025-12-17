@@ -1,5 +1,6 @@
 ﻿using BusinessLayer.DTOs.Admin.Directory;
 using BusinessLayer.DTOs.Media;
+using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Enum;
@@ -190,7 +191,7 @@ namespace BusinessLayer.Service
 
         public async Task<object> GetDashboardStatisticsAsync()
         {
-            var now = DateTime.UtcNow;
+            var now = DateTimeHelper.VietnamNow;
             var thisMonthStart = new DateTime(now.Year, now.Month, 1);
             var lastMonthStart = thisMonthStart.AddMonths(-1);
 
