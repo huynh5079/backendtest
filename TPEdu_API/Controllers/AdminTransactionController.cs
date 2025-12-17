@@ -50,7 +50,7 @@ namespace TPEdu_API.Controllers
                     transactionStatus = parsedStatus;
                 }
 
-                var (items, total) = await _walletService.GetTransactionsForAdminAsync(
+                var result = await _walletService.GetTransactionsForAdminAsync(
                     role,
                     transactionType,
                     transactionStatus,
@@ -58,6 +58,8 @@ namespace TPEdu_API.Controllers
                     endDate,
                     page,
                     pageSize);
+                var items = result.items;
+                var total = result.total;
 
                 var transactionList = new System.Collections.Generic.List<TransactionDto>();
                 foreach (var t in items)
