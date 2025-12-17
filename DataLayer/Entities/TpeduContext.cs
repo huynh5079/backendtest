@@ -2,6 +2,10 @@ using DataLayer.Enum;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using DataLayer.Helper;
 
 namespace DataLayer.Entities;
 
@@ -9,6 +13,19 @@ public partial class TpeduContext : DbContext
 {
     public TpeduContext() { }
     public TpeduContext(DbContextOptions<TpeduContext> options) : base(options) { }
+
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        var entries = ChangeTracker.Entries<BaseEntity>()
+            .Where(e => e.State == EntityState.Modified);
+
+        foreach (var entry in entries)
+        {
+            entry.Entity.UpdatedAt = DateTimeHelper.GetVietnamTime();
+        }
+
+        return await base.SaveChangesAsync(cancellationToken);
+    }
 
     public virtual DbSet<Attendance> Attendances { get; set; }
     public virtual DbSet<AvailabilityBlock> AvailabilityBlocks { get; set; }

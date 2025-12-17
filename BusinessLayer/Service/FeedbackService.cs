@@ -67,9 +67,7 @@ namespace BusinessLayer.Service
                 ClassId = req.ClassId,
                 Rating = req.Rating,
                 Comment = string.IsNullOrWhiteSpace(req.Comment) ? null : req.Comment.Trim(),
-                IsPublicOnTutorProfile = false,
-                CreatedAt = DateTime.Now,
-                UpdatedAt = DateTime.Now
+                IsPublicOnTutorProfile = false
             };
 
             await _uow.Feedbacks.CreateAsync(fb);
@@ -125,9 +123,7 @@ namespace BusinessLayer.Service
                 LessonId = null,                                  // ✅ không gắn buổi
                 IsPublicOnTutorProfile = true,                    // ✅ render trên trang Tutor
                 Rating = req.Rating,                              // sẽ KHÔNG tính vào rating tổng
-                Comment = string.IsNullOrWhiteSpace(req.Comment) ? null : req.Comment.Trim(),
-                CreatedAt = DateTime.Now,
-                UpdatedAt = DateTime.Now
+                Comment = string.IsNullOrWhiteSpace(req.Comment) ? null : req.Comment.Trim()
             };
 
             await _uow.Feedbacks.CreateAsync(fb);
@@ -172,7 +168,6 @@ namespace BusinessLayer.Service
 
             if (req.Rating.HasValue) fb.Rating = req.Rating.Value;
             if (req.Comment != null) fb.Comment = string.IsNullOrWhiteSpace(req.Comment) ? null : req.Comment.Trim();
-            fb.UpdatedAt = DateTime.Now;
 
             await _uow.Feedbacks.UpdateAsync(fb);
             await _uow.SaveChangesAsync();
