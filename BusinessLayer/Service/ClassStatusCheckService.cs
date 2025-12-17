@@ -85,6 +85,7 @@ namespace BusinessLayer.Service
             var now = DateTimeHelper.VietnamNow;
             var timeoutThreshold = now.AddHours(-PENDING_CLASS_TIMEOUT_HOURS);
 
+            // Find all pending classes created before the timeout threshold
             var expiredClasses = await _uow.Classes.GetAllAsync(
                 filter: c => c.DeletedAt == null &&
                              c.Status == ClassStatus.Pending &&
@@ -94,32 +95,50 @@ namespace BusinessLayer.Service
             int count = 0;
             foreach (var cls in expiredClasses)
             {
-                if (cls.CurrentStudentCount == 0)
+                bool shouldCancel = false;
+                string? originalRequestId = null;
+
+                // Check if the class is linked to a ClassRequest
+                var match = Regex.Match(cls.Title ?? "", @"\(từ yêu cầu ([a-f0-9\-]+)\)");
+
+                if (match.Success)
                 {
-                    // Cancel Class
+                    // If linked to a ClassRequest, always cancel
+                    shouldCancel = true;
+                    originalRequestId = match.Groups[1].Value;
+                }
+                else
+                {
+                    // If not linked, cancel only if no students enrolled
+                    if (cls.CurrentStudentCount == 0)
+                    {
+                        shouldCancel = true;
+                    }
+                }
+
+                if (shouldCancel)
+                {
+                    // Cancel Class 
                     cls.Status = ClassStatus.Cancelled;
                     await _uow.Classes.UpdateAsync(cls);
                     count++;
 
-                    // find original ClassRequestId
-                    var match = Regex.Match(cls.Title ?? "", @"\(từ yêu cầu ([a-f0-9\-]+)\)");
-
-                    if (match.Success)
+                    // Restore original ClassRequest if applicable
+                    if (!string.IsNullOrEmpty(originalRequestId))
                     {
-                        var originalRequestId = match.Groups[1].Value;
                         var originalRequest = await _uow.ClassRequests.GetAsync(r => r.Id == originalRequestId);
 
                         if (originalRequest != null && originalRequest.Status == ClassRequestStatus.Matched)
                         {
-                            // Re-open ClassRequest
+                            // Restore ClassRequest to Pending
                             originalRequest.Status = ClassRequestStatus.Pending;
                             await _uow.ClassRequests.UpdateAsync(originalRequest);
 
-                            // Tutor Applications
+                            // Cancel any accepted TutorApplication for this request
                             var acceptedApp = await _uow.TutorApplications.GetAsync(
                                 ta => ta.ClassRequestId == originalRequestId &&
                                       ta.TutorId == cls.TutorId &&
-                                      ta.Status == ApplicationStatus.Accepted); // Accepted
+                                      ta.Status == ApplicationStatus.Accepted);
 
                             if (acceptedApp != null)
                             {
@@ -127,12 +146,12 @@ namespace BusinessLayer.Service
                                 await _uow.TutorApplications.UpdateAsync(acceptedApp);
                             }
 
-                            _logger.LogInformation($"[AUTO-REOPEN] Đã hủy lớp {cls.Id} và mở lại Request {originalRequestId} về Pending.");
+                            _logger.LogInformation($"[AUTO-REOPEN] Đã hủy lớp {cls.Id} và mở lại Request {originalRequestId}.");
                         }
                     }
                     else
                     {
-                        _logger.LogInformation($"[AUTO-CANCEL] Đã hủy lớp {cls.Id} (Không tìm thấy Request gốc để re-open).");
+                        _logger.LogInformation($"[AUTO-CANCEL] Đã hủy lớp rác {cls.Id}.");
                     }
                 }
             }
