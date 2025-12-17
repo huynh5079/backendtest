@@ -58,10 +58,12 @@ namespace BusinessLayer.Service.ScheduleService
             var classRequest = await _uow.ClassRequests.GetAsync(
                 filter: cr => cr.Id == dto.ClassRequestId,
                 includes: q => q.Include(cr => cr.Student).ThenInclude(s => s.User));
+
             if (classRequest == null)
                 throw new KeyNotFoundException("Không tìm thấy yêu cầu lớp học.");
-            //if (classRequest.Status != ClassRequestStatus.Pending)
-            //    throw new InvalidOperationException($"Không thể ứng tuyển vào yêu cầu đang ở trạng thái '{classRequest.Status}'.");
+
+            if (classRequest.Status != ClassRequestStatus.Pending)
+                throw new InvalidOperationException($"Không thể ứng tuyển vào yêu cầu đang ở trạng thái '{classRequest.Status}'.");
 
             // Check if have applied yet
             var existingApplication = await _uow.TutorApplications.GetAsync(
@@ -142,7 +144,7 @@ namespace BusinessLayer.Service.ScheduleService
 
             var applications = await _uow.TutorApplications.GetAllAsync(
                 filter: a => a.TutorId == tutorProfileId,
-                includes: q => q.Include(a => a.Tutor).ThenInclude(t => t.User) // Include để lấy tên
+                includes: q => q.Include(a => a.Tutor).ThenInclude(t => t.User)
             );
 
             return applications
@@ -198,13 +200,7 @@ namespace BusinessLayer.Service.ScheduleService
 
                     var request = application.ClassRequest;
 
-                    // CALL PAYMENT LOGIC
-                    // (Temporarily ignore as agreed)
-                    // var paymentResult = await _paymentService.ProcessClassPayment(studentProfileId, request.Budget ?? 0);
-                    // if (!paymentResult.IsSuccess)
-                    // throw new InvalidOperationException(paymentResult.Message);
-
-                    // Kiểm tra duplicate class trước khi tạo
+                    // check duplicate class
                     await CheckForDuplicateClassFromRequestAsync(application.TutorId, request);
 
                     // --- START CREATE NEW CLASS ---
@@ -217,29 +213,30 @@ namespace BusinessLayer.Service.ScheduleService
                         Title = $"Lớp {request.Subject} (từ yêu cầu {request.Id})",
                         Description = $"{request.Description}\n\nYêu cầu đặc biệt: {request.SpecialRequirements}",
                         Price = request.Budget,
-                        Status = ClassStatus.Pending, // Chờ học sinh thanh toán - sẽ chuyển Ongoing khi đã thanh toán + đặt cọc
+                        Status = ClassStatus.Pending,
                         Location = request.Location,
                         Mode = request.Mode,
                         Subject = request.Subject,
                         EducationLevel = request.EducationLevel,
                         ClassStartDate = request.ClassStartDate,
                         StudentLimit = 1, // 1-1
-                        CurrentStudentCount = 1 ,
-
+                        CurrentStudentCount = 1,
+                        CreatedAt = DateTimeHelper.VietnamNow,
+                        UpdatedAt = DateTimeHelper.VietnamNow,
                         OnlineStudyLink = !string.IsNullOrEmpty(application.MeetingLink)
                                             ? application.MeetingLink
                                             : request.OnlineStudyLink
                     };
                     await _uow.Classes.CreateAsync(newClass); // no save
 
-                    // CLASSASSIGN
+                    // CLASSASSIGN (PaymentStatus = Pending)
                     var newAssignment = new ClassAssign
                     {
                         Id = Guid.NewGuid().ToString(),
                         ClassId = newClass.Id,
                         StudentId = request.StudentId,
-                        PaymentStatus = PaymentStatus.Pending, // Chưa thanh toán - sẽ thanh toán qua /escrow/pay
-                        ApprovalStatus = ApprovalStatus.Approved, // Tutor đã apply + được HS chọn = Approved
+                        PaymentStatus = PaymentStatus.Pending, // Unpaid initially
+                        ApprovalStatus = ApprovalStatus.Approved, // Tutor already approved by accepting application
                         EnrolledAt = DateTimeHelper.VietnamNow
                     };
                     await _uow.ClassAssigns.CreateAsync(newAssignment); // Unsave
@@ -273,8 +270,6 @@ namespace BusinessLayer.Service.ScheduleService
 
                     // SAVE ALL
                     await _uow.SaveChangesAsync();
-
-                    // Commit transaction
                     await transaction.CommitAsync();
 
                     // Send notifications outside transaction
@@ -351,7 +346,7 @@ namespace BusinessLayer.Service.ScheduleService
             await _uow.TutorApplications.UpdateAsync(app); // Unsave
             await _uow.SaveChangesAsync(); // Save
 
-            // Gửi notification cho tutor khi application bị reject
+            // Send notification to tutor about rejection
             var tutorProfile = await _mainUow.TutorProfiles.GetByIdAsync(app.TutorId);
             if (tutorProfile != null && !string.IsNullOrEmpty(tutorProfile.UserId))
             {
@@ -367,7 +362,7 @@ namespace BusinessLayer.Service.ScheduleService
                 }
                 catch (Exception notifEx)
                 {
-                    // Log nhưng không throw để không ảnh hưởng đến business logic
+                    // Log but no throw to not affect business logic
                     System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
                 }
             }
@@ -378,15 +373,6 @@ namespace BusinessLayer.Service.ScheduleService
         public async Task<IEnumerable<TutorApplicationResponseDto>> GetApplicationsForMyRequestAsync(string actorUserId, string role, string classRequestId)
         {
             await ValidateRequestOwnershipAsync(actorUserId, role, classRequestId);
-
-            //var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(actorUserId);
-            //if (studentProfileId == null)
-            //    throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
-
-            //// Check if this request is from a student
-            //var request = await _uow.ClassRequests.GetByIdAsync(classRequestId);
-            //if (request == null || request.StudentId != studentProfileId)
-            //    throw new UnauthorizedAccessException("Không tìm thấy yêu cầu hoặc đây không phải yêu cầu của bạn.");
 
             // Get the applications
             var applications = await _uow.TutorApplications.GetAllAsync(
@@ -414,7 +400,6 @@ namespace BusinessLayer.Service.ScheduleService
                 CreatedAt = app.CreatedAt,
                 TutorName = app.Tutor?.User?.UserName, // Include to get name, avatar
                 TutorAvatarUrl = app.Tutor?.User?.AvatarUrl, // Include to get name, avatar
-
                 // Update for link tranfer
                 MeetingLink = app.MeetingLink
             };
@@ -466,7 +451,7 @@ namespace BusinessLayer.Service.ScheduleService
                            && c.EducationLevel == request.EducationLevel
                            && c.Mode == request.Mode
                            && c.DeletedAt == null
-                           && (c.Status == ClassStatus.Pending || c.Status == ClassStatus.Active || c.Status == ClassStatus.Ongoing),
+                           && (c.Status == ClassStatus.Pending || c.Status == ClassStatus.Ongoing),
                 includes: q => q.Include(c => c.ClassSchedules)
             );
 

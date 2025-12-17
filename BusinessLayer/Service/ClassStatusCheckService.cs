@@ -3,123 +3,140 @@ using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
+using DataLayer.Repositories.Abstraction.Schedule; // [QUAN TRỌNG] Thêm namespace này
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using System;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace BusinessLayer.Service
 {
-    /// <summary>
-    /// Service để kiểm tra và cập nhật trạng thái lớp học tự động
-    /// </summary>
     public class ClassStatusCheckService : IClassStatusCheckService
     {
-        private readonly IUnitOfWork _uow;
+        private readonly IScheduleUnitOfWork _uow;
         private readonly ILogger<ClassStatusCheckService> _logger;
 
+        private const int PENDING_CLASS_TIMEOUT_HOURS = 12;
+
         public ClassStatusCheckService(
-            IUnitOfWork uow,
+            IScheduleUnitOfWork uow,
             ILogger<ClassStatusCheckService> logger)
         {
             _uow = uow;
             _logger = logger;
         }
 
-        /// <summary>
-        /// Kiểm tra các lớp có StartDate <= now và đủ điều kiện để chuyển sang Ongoing
-        /// </summary>
         public async Task<int> CheckAndUpdateClassStatusAsync(CancellationToken ct = default)
         {
+            int totalUpdated = 0;
             try
             {
-                var now = DateTimeHelper.VietnamNow;
-                
-                // Lấy tất cả các lớp có:
-                // 1. ClassStartDate <= now (hoặc null)
-                // 2. Status = Pending hoặc Active (chưa Ongoing)
-                var classesToCheck = await _uow.Classes.GetAllAsync(
-                    filter: c => c.DeletedAt == null &&
-                                 (c.Status == ClassStatus.Pending || c.Status == ClassStatus.Active) &&
-                                 (c.ClassStartDate == null || c.ClassStartDate <= now));
+                // Activate due classes
+                totalUpdated += await ActivateDueClassesAsync(ct);
 
-                if (!classesToCheck.Any())
-                {
-                    _logger.LogInformation("Không có lớp nào cần kiểm tra trạng thái");
-                    return 0;
-                }
+                // Cancel unpaid pending classes
+                totalUpdated += await CleanupUnpaidClassesAsync(ct);
 
-                int updatedCount = 0;
-
-                foreach (var classEntity in classesToCheck)
-                {
-                    try
-                    {
-                        // Sử dụng reflection để gọi private method CanClassStartAsync
-                        // Hoặc tạo public method trong EscrowService
-                        var canStart = await CanClassStartAsync(classEntity, ct);
-                        
-                        if (canStart && classEntity.Status != ClassStatus.Ongoing)
-                        {
-                            classEntity.Status = ClassStatus.Ongoing;
-                            await _uow.Classes.UpdateAsync(classEntity);
-                            updatedCount++;
-                            
-                            _logger.LogInformation(
-                                "Đã chuyển lớp {ClassId} ({Title}) sang trạng thái Ongoing",
-                                classEntity.Id, classEntity.Title);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex,
-                            "Lỗi khi kiểm tra lớp {ClassId}: {Message}",
-                            classEntity.Id, ex.Message);
-                    }
-                }
-
-                if (updatedCount > 0)
+                if (totalUpdated > 0)
                 {
                     await _uow.SaveChangesAsync();
-                    _logger.LogInformation("Đã cập nhật {Count} lớp sang trạng thái Ongoing", updatedCount);
                 }
 
-                return updatedCount;
+                return totalUpdated;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Lỗi khi chạy background job kiểm tra trạng thái lớp học");
+                _logger.LogError(ex, "Lỗi xảy ra trong quá trình quét trạng thái lớp học.");
                 throw;
             }
         }
 
-        /// <summary>
-        /// Kiểm tra xem lớp có đủ điều kiện để chuyển sang trạng thái "Ongoing" không
-        /// Điều kiện:
-        /// 1. Đến ngày bắt đầu học (ClassStartDate <= DateTime.Now hoặc null)
-        /// 2. Có đủ số học sinh đã đóng tiền (ít nhất 1 học sinh có PaymentStatus = Paid)
-        /// 3. Gia sư đã đặt cọc (có TutorDepositEscrow với Status = Held)
-        /// </summary>
-        private async Task<bool> CanClassStartAsync(Class classEntity, CancellationToken ct = default)
+        private async Task<int> ActivateDueClassesAsync(CancellationToken ct)
         {
-            // 1. Kiểm tra ngày bắt đầu học (đã được filter ở trên)
-            // Không cần check lại vì đã filter trong query
+            var now = DateTimeHelper.VietnamNow;
 
-            // 2. Kiểm tra có học sinh đã đóng tiền chưa
-            var paidStudents = await _uow.ClassAssigns.GetAllAsync(
-                filter: ca => ca.ClassId == classEntity.Id && ca.PaymentStatus == PaymentStatus.Paid);
-            
-            if (!paidStudents.Any())
+            // _uow.Classes giờ sẽ hoạt động vì IScheduleUnitOfWork có chứa Classes
+            var dueClasses = await _uow.Classes.GetAllAsync(
+                filter: c => c.DeletedAt == null &&
+                             c.Status == ClassStatus.Pending &&
+                             c.ClassStartDate != null &&
+                             c.ClassStartDate <= now
+            );
+
+            int count = 0;
+            foreach (var cls in dueClasses)
             {
-                return false; // Chưa có học sinh nào đóng tiền
+                if (cls.CurrentStudentCount > 0)
+                {
+                    cls.Status = ClassStatus.Ongoing;
+                    await _uow.Classes.UpdateAsync(cls);
+                    _logger.LogInformation($"[AUTO-ACTIVATE] Lớp {cls.Id} ({cls.Title}) đã được chuyển sang Ongoing vì đến ngày khai giảng.");
+                    count++;
+                }
             }
+            return count;
+        }
 
-            // 3. Kiểm tra gia sư đã đặt cọc chưa
-            var deposit = await _uow.TutorDepositEscrows.GetByClassIdAsync(classEntity.Id, ct);
-            if (deposit == null || deposit.Status != TutorDepositStatus.Held)
+        private async Task<int> CleanupUnpaidClassesAsync(CancellationToken ct)
+        {
+            var now = DateTimeHelper.VietnamNow;
+            var timeoutThreshold = now.AddHours(-PENDING_CLASS_TIMEOUT_HOURS);
+
+            var expiredClasses = await _uow.Classes.GetAllAsync(
+                filter: c => c.DeletedAt == null &&
+                             c.Status == ClassStatus.Pending &&
+                             c.CreatedAt < timeoutThreshold
+            );
+
+            int count = 0;
+            foreach (var cls in expiredClasses)
             {
-                return false; // Gia sư chưa đặt cọc
-            }
+                if (cls.CurrentStudentCount == 0)
+                {
+                    // Cancel Class
+                    cls.Status = ClassStatus.Cancelled;
+                    await _uow.Classes.UpdateAsync(cls);
+                    count++;
 
-            return true; // Đủ tất cả điều kiện
+                    // find original ClassRequestId
+                    var match = Regex.Match(cls.Title ?? "", @"\(từ yêu cầu ([a-f0-9\-]+)\)");
+
+                    if (match.Success)
+                    {
+                        var originalRequestId = match.Groups[1].Value;
+                        var originalRequest = await _uow.ClassRequests.GetAsync(r => r.Id == originalRequestId);
+
+                        if (originalRequest != null && originalRequest.Status == ClassRequestStatus.Matched)
+                        {
+                            // Re-open ClassRequest
+                            originalRequest.Status = ClassRequestStatus.Pending;
+                            await _uow.ClassRequests.UpdateAsync(originalRequest);
+
+                            // Tutor Applications
+                            var acceptedApp = await _uow.TutorApplications.GetAsync(
+                                ta => ta.ClassRequestId == originalRequestId &&
+                                      ta.TutorId == cls.TutorId &&
+                                      ta.Status == ApplicationStatus.Accepted); // Accepted
+
+                            if (acceptedApp != null)
+                            {
+                                acceptedApp.Status = ApplicationStatus.Cancelled;
+                                await _uow.TutorApplications.UpdateAsync(acceptedApp);
+                            }
+
+                            _logger.LogInformation($"[AUTO-REOPEN] Đã hủy lớp {cls.Id} và mở lại Request {originalRequestId} về Pending.");
+                        }
+                    }
+                    else
+                    {
+                        _logger.LogInformation($"[AUTO-CANCEL] Đã hủy lớp {cls.Id} (Không tìm thấy Request gốc để re-open).");
+                    }
+                }
+            }
+            return count;
         }
     }
 }
-

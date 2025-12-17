@@ -349,15 +349,15 @@ public class ClassRequestService : IClassRequestService
         // Accept: create Class + ClassAssign + Schedule
         string? createdClassId = null;
         var executionStrategy = _context.Database.CreateExecutionStrategy();
-            await executionStrategy.ExecuteAsync(async () =>
+        await executionStrategy.ExecuteAsync(async () =>
             {
                 await using var transaction = await _context.Database.BeginTransactionAsync();
                 try
                 {
-                    // Kiểm tra duplicate class trước khi tạo
+                    // Check duplicate class
                     await CheckForDuplicateClassFromRequestAsync(tutorProfileId, request);
 
-                    // 1. Tạo Class từ ClassRequest
+                    // Generate Class from Request
                     var newClass = new Class
                 {
                     Id = Guid.NewGuid().ToString(),
@@ -365,7 +365,7 @@ public class ClassRequestService : IClassRequestService
                     Title = $"Lớp {request.Subject} (từ yêu cầu {request.Id})",
                     Description = $"{request.Description}\n\nYêu cầu đặc biệt: {request.SpecialRequirements}",
                     Price = request.Budget,
-                    Status = ClassStatus.Pending, // Chờ học sinh thanh toán
+                    Status = ClassStatus.Pending, // Waiting for payment
                     Location = request.Location,
                     Mode = request.Mode,
                     Subject = request.Subject,
@@ -373,6 +373,8 @@ public class ClassRequestService : IClassRequestService
                     ClassStartDate = request.ClassStartDate,
                     StudentLimit = 1, // 1-1
                     CurrentStudentCount = 1,
+                    CreatedAt = DateTimeHelper.VietnamNow,
+                    UpdatedAt = DateTimeHelper.VietnamNow,
                     // link tranfer
                     OnlineStudyLink = !string.IsNullOrEmpty(meetingLink) ? meetingLink : request.OnlineStudyLink
                 };
@@ -552,9 +554,9 @@ public class ClassRequestService : IClassRequestService
     {
         try
         {
-            // find all active requests past expiry date
+            // find all available requests past expiry date
             var expiredRequests = await _uow.ClassRequests.GetAllAsync(
-                filter: cr => cr.Status == ClassRequestStatus.Active &&
+                filter: cr => cr.Status == ClassRequestStatus.Pending &&
                               cr.ExpiryDate != null &&
                               cr.ExpiryDate <= DateTime.Now);
 
@@ -698,32 +700,32 @@ public class ClassRequestService : IClassRequestService
     private async Task CheckForDuplicateClassFromRequestAsync(string tutorId, ClassRequest request)
     {
         if (request.Budget == null)
-            return; // Không kiểm tra nếu không có budget
+            return; // No budget to compare
 
-        // Tìm các lớp học của cùng gia sư với cùng môn học, cấp độ và mode
+        // Find existing classes by the tutor with same subject, education level, mode
         var existingClasses = await _uow.Classes.GetAllAsync(
             filter: c => c.TutorId == tutorId
                        && c.Subject == request.Subject
                        && c.EducationLevel == request.EducationLevel
                        && c.Mode == request.Mode
                        && c.DeletedAt == null
-                       && (c.Status == ClassStatus.Pending || c.Status == ClassStatus.Active || c.Status == ClassStatus.Ongoing),
+                       && (c.Status == ClassStatus.Pending || c.Status == ClassStatus.Ongoing),
             includes: q => q.Include(c => c.ClassSchedules)
         );
 
         if (!existingClasses.Any())
-            return; // Không có lớp nào tương tự
+            return; // There are no existing classes to compare
 
-        // Kiểm tra giá tương tự (trong khoảng ±10%)
+        // Find classes with similar price (within ±10% of request budget)
         decimal priceTolerance = request.Budget.Value * 0.1m;
         var similarPriceClasses = existingClasses
             .Where(c => c.Price.HasValue && Math.Abs(c.Price.Value - request.Budget.Value) <= priceTolerance)
             .ToList();
 
         if (!similarPriceClasses.Any())
-            return; // Không có lớp nào có giá tương tự
+            return; // There are no similar priced classes to compare
 
-        // Kiểm tra lịch học trùng lặp
+        // Check for schedule overlaps
         if (request.ClassRequestSchedules == null || !request.ClassRequestSchedules.Any())
             return;
 
@@ -732,15 +734,15 @@ public class ClassRequestService : IClassRequestService
             if (existingClass.ClassSchedules == null || !existingClass.ClassSchedules.Any())
                 continue;
 
-            // So sánh từng lịch học trong request với các lịch học trong lớp hiện có
+            // Check each schedule in the request against existing class schedules
             foreach (var newSchedule in request.ClassRequestSchedules)
             {
                 foreach (var existingSchedule in existingClass.ClassSchedules)
                 {
-                    // Kiểm tra cùng ngày trong tuần
+                    // Check same day of week
                     if (existingSchedule.DayOfWeek == newSchedule.DayOfWeek)
                     {
-                        // Kiểm tra thời gian chồng chéo
+                        // Check time overlap
                         if (newSchedule.StartTime < existingSchedule.EndTime && 
                             existingSchedule.StartTime < newSchedule.EndTime)
                         {

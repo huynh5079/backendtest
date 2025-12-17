@@ -387,5 +387,37 @@ namespace BusinessLayer.Service
         {
             return await _uow.Transactions.GetByIdAsync(transactionId);
         }
+
+        /// <summary>
+        /// Unsave changes wallet for schedule rollback
+        /// Run in Transactionscope of caller
+        /// </summary>
+        public async Task ProcessPaymentActionAsync(string userId, decimal amount, string description, CancellationToken ct = default)
+        {
+            // Get Wallet
+            var wallet = await _uow.Wallets.GetByUserIdAsync(userId, ct);
+            if (wallet == null) throw new Exception("Ví không tồn tại.");
+
+            // Validate
+            if (wallet.Balance < amount)
+                throw new InvalidOperationException($"Số dư không đủ. Cần: {amount:N0}, Hiện có: {wallet.Balance:N0}");
+
+            // Logic update in-memory
+            wallet.Balance -= amount;
+
+            // Add Transaction Entity (Unsaved)
+            var transaction = new Transaction
+            {
+                WalletId = wallet.Id,
+                Amount = -amount,
+                Type = TransactionType.Debit,
+                Status = TransactionStatus.Succeeded,
+                Note = description,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _uow.Transactions.AddAsync(transaction, ct);
+            await _uow.Wallets.UpdateAsync(wallet);
+        }
     }
 }

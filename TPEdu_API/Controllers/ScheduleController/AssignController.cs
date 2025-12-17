@@ -3,6 +3,7 @@ using BusinessLayer.DTOs.Schedule.Class;
 using BusinessLayer.DTOs.Schedule.ClassAssign;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
+using Humanizer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -35,35 +36,33 @@ namespace TPEdu_API.Controllers.ScheduleController
         public async Task<IActionResult> AssignStudentToClass([FromBody] AssignRecurringClassDto assignDto)
         {
             // Take userId from JWT token
-            try
-            {
-                var userId = User.RequireUserId();
-                var role = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
+            var userId = User.RequireUserId(); 
+            var role = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
 
-                var result = await _assignService.AssignRecurringClassAsync(userId, role, assignDto);
+            var result = await _assignService.AssignRecurringClassAsync(userId, role, assignDto);
 
-                return Ok(ApiResponse<ClassAssignDetailDto>.Ok(result, "Đăng ký lớp học và thanh toán thành công!"));
-            }
-            catch (ArgumentException ex)
+            return Ok(result);
+        }
+
+        /// <summary>
+        /// [FLOW 1] Xác nhận thanh toán cho lớp chờ (Class Request -> Pending Class).
+        /// </summary>
+        [HttpPost("confirm-payment/{classId}")]
+        [Authorize(Roles = "Student,Parent")]
+        public async Task<IActionResult> ConfirmClassPayment(string classId)
+        {
+            var userId = User.RequireUserId();
+
+            var userRole = User.FindFirst(ClaimTypes.Role)?.Value;
+
+            var result = await _assignService.ConfirmClassPaymentAsync(userId, userRole, classId);
+
+            if (result)
             {
-                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+                return Ok(new { message = "Thanh toán thành công. Lớp học đã được kích hoạt." });
             }
-            catch (UnauthorizedAccessException ex)
-            {
-                return StatusCode(403, ApiResponse<object>.Fail(ex.Message));
-            }
-            catch (InvalidOperationException ex) // Logic errors (money, class full, schedule conflict)
-            {
-                return BadRequest(ApiResponse<object>.Fail(ex.Message));
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(ApiResponse<object>.Fail(ex.Message));
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, ApiResponse<object>.Fail(ex.Message));
-            }
+
+            return BadRequest(new { message = "Thanh toán thất bại." });
         }
 
         /// <summary>
@@ -73,18 +72,12 @@ namespace TPEdu_API.Controllers.ScheduleController
         [Authorize(Roles = "Student,Parent")] // Only allow Students and Parents
         public async Task<IActionResult> WithdrawFromClass(string classId, [FromQuery] string? studentId)
         {
-            try
-            {
-                var userId = User.RequireUserId();
-                var role = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
-                await _assignService.WithdrawFromClassAsync(userId, role, classId, studentId);
-                return Ok(ApiResponse<object>.Ok(null, "Rút khỏi lớp thành công."));
+            var userId = User.RequireUserId();
+            var userRole = User.FindFirst(ClaimTypes.Role)?.Value;
 
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ApiResponse<object>.Fail(ex.Message));
-            }
+            await _assignService.WithdrawFromClassAsync(userId, userRole, classId, studentId);
+
+            return Ok(new { message = "Đã rút khỏi lớp học thành công." });
         }
 
         /// <summary>
@@ -180,7 +173,7 @@ namespace TPEdu_API.Controllers.ScheduleController
         [Authorize(Roles = "Tutor")] // Only Tutor can call
         public async Task<IActionResult> GetMyStudents()
         {
-            var userId = User.GetUserId(); // take from Claims
+            var userId = User.RequireUserId();
             var result = await _assignService.GetMyStudentsAsync(userId);
             return Ok(ApiResponse<List<RelatedResourceDto>>.Ok(result));
         }

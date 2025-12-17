@@ -97,7 +97,7 @@ namespace DataLayer.Repositories
             // Filter by mode (online/offline) - check through Classes
             if (mode.HasValue)
             {
-                q = q.Where(t => t.Classes.Any(c => c.Mode == mode.Value && c.Status == ClassStatus.Active));
+                q = q.Where(t => t.Classes.Any(c => c.Mode == mode.Value && c.Status == ClassStatus.Pending));
             }
 
             // Filter by area (from User.Address)
@@ -123,7 +123,7 @@ namespace DataLayer.Repositories
             if (minPrice.HasValue || maxPrice.HasValue)
             {
                 q = q.Where(t => t.Classes.Any(c =>
-                    c.Status == ClassStatus.Active &&
+                    c.Status == ClassStatus.Pending &&
                     (!minPrice.HasValue || c.Price >= minPrice.Value) &&
                     (!maxPrice.HasValue || c.Price <= maxPrice.Value)));
             }
