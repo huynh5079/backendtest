@@ -66,7 +66,7 @@ namespace BusinessLayer.Service.ScheduleService
         public async Task<IEnumerable<ClassDto>> GetAvailableClassesAsync()
         {
             var classes = await _uow.Classes.GetAllAsync(
-                filter: c => (c.Status == ClassStatus.Pending || c.Status == ClassStatus.Active)
+                filter: c => (c.Status == ClassStatus.Pending)
                              && c.DeletedAt == null,
                 includes: q => q.Include(c => c.ClassSchedules)
                                 .Include(c => c.Tutor).ThenInclude(t => t.User)
@@ -1320,7 +1320,7 @@ namespace BusinessLayer.Service.ScheduleService
                            && c.EducationLevel == educationLevel
                            && c.Mode == mode
                            && c.DeletedAt == null
-                           && (c.Status == ClassStatus.Pending || c.Status == ClassStatus.Active || c.Status == ClassStatus.Ongoing),
+                           && (c.Status == ClassStatus.Pending || c.Status == ClassStatus.Ongoing),
                 includes: q => q.Include(c => c.ClassSchedules)
             );
 

@@ -146,17 +146,23 @@ namespace DataLayer.Enum
         Offline
     }
 
-    // Trạng thái cho ClassRequest
+    // ClassRequest
     public enum ClassRequestStatus
     {
-        Pending,    // Mới tạo, học sinh có thể sửa/hủy
-        Active,     // Đã duyệt, hiển thị cho gia sư
-        Cancelled,  // Học sinh tự hủy
-        Expired,    // Hết hạn (do background job)
-        Matched,    // Đã khớp gia sư (nhưng chờ thanh toán)
-        Ongoing,    // ĐÃ THANH TOÁN, ĐANG HỌC
-        Completed,  // Đã hoàn thành
-        Rejected    // Bị từ chối (ví dụ: gia sư từ chối direct request)
+        Pending,    // New created, can be update, delete, or tutor apply. Shown in tutor marketplace
+        Cancelled,  // Student/Parent cancelled
+        Expired,    
+        Matched,    // Matched with TutorApplication -> create Class
+        Rejected    // Tutor rejected
+    }
+
+    // Class
+    public enum ClassStatus
+    {
+        Pending,    // Class created, having schedule, waiting for students assign in/paid
+        Ongoing,    // paid and having students, in progress
+        Completed,  // Lớp đã kết thúc
+        Cancelled   // Lớp đã bị hủy
     }
 
     // Trạng thái cho TutorApplication
@@ -164,7 +170,8 @@ namespace DataLayer.Enum
     {
         Pending,    // Gia sư mới ứng tuyển
         Accepted,   // Học sinh đã chấp nhận (-> trigger thanh toán)
-        Rejected    // Học sinh đã từ chối
+        Rejected,   // Học sinh đã từ chối
+        Cancelled   // Gia sư hủy ứng tuyển/lớp học chưua được trả tiền
     }
 
     // Dùng cho Bảng Lesson
@@ -175,16 +182,6 @@ namespace DataLayer.Enum
         CANCELLED,  // Đã bị hủy
         STUDENT_ABSENT, // Học sinh vắng
         TUTOR_ABSENT    // Gia sư vắng
-    }
-
-    // Trạng thái cho Class (Lớp học)
-    public enum ClassStatus
-    {
-        Pending,    // Chờ học sinh ghi danh (do Gia sư tạo)
-        Active,     // Lớp đang hoạt động (nhưng chưa đủ học sinh)
-        Ongoing,    // Lớp đang học (được tạo từ Request, hoặc đã đủ học sinh)
-        Completed,  // Lớp đã kết thúc
-        Cancelled   // Lớp đã bị hủy
     }
 
     // Lý do hủy lớp (Admin cancel reason)

@@ -28,6 +28,7 @@ namespace BusinessLayer.Service.ScheduleService
         private readonly IEscrowService _escrowService;
         private readonly INotificationService _notificationService;
         private readonly IParentProfileRepository _parentRepo;
+        private readonly IWalletService _walletService;
 
 
         public AssignService(
@@ -39,7 +40,8 @@ namespace BusinessLayer.Service.ScheduleService
             IScheduleGenerationService scheduleGenerationService,
             IEscrowService escrowService,
             INotificationService notificationService,
-            IParentProfileRepository parentRepo)
+            IParentProfileRepository parentRepo,
+            IWalletService walletService)
         {
             _context = context;
             _uow = uow;
@@ -50,9 +52,15 @@ namespace BusinessLayer.Service.ScheduleService
             _escrowService = escrowService;
             _notificationService = notificationService; 
             _parentRepo = parentRepo;
+            _walletService = walletService;
         }
 
         #region Student actions
+
+        /// <summary>
+        /// Assign student to recurring class
+        /// Transaction: Check -> Subtract wallet -> Assign -> Update Status (if full) -> Commit
+        /// </summary>
         public async Task<ClassAssignDetailDto> AssignRecurringClassAsync(string actorUserId, string userRole, AssignRecurringClassDto dto)
         {
             // Validate user and resolve target student
@@ -64,7 +72,7 @@ namespace BusinessLayer.Service.ScheduleService
             if (classEntity == null)
                 throw new KeyNotFoundException("Lớp học không tồn tại.");
 
-            if (classEntity.Status != ClassStatus.Pending && classEntity.Status != ClassStatus.Active)
+            if (classEntity.Status != ClassStatus.Pending)
                 throw new InvalidOperationException($"Không thể đăng ký lớp đang ở trạng thái '{classEntity.Status}'.");
 
             if (classEntity.CurrentStudentCount >= classEntity.StudentLimit)
@@ -82,27 +90,13 @@ namespace BusinessLayer.Service.ScheduleService
                 using var transaction = await _context.Database.BeginTransactionAsync();
                 try
                 {
-                    // Subract money from payer's wallet
-                    // validate wallet balance
-                    var payerWallet = await _mainUow.Wallets.GetByUserIdAsync(payerUserId);
-                    if (payerWallet == null || payerWallet.Balance < (classEntity.Price ?? 0))
-                    {
-                        throw new InvalidOperationException($"Số dư ví không đủ để thanh toán. Cần {classEntity.Price:N0} VND.");
-                    }
-
-                    // Subtract balance
-                    payerWallet.Balance -= (classEntity.Price ?? 0);
-                    await _mainUow.Wallets.Update(payerWallet);
-
-                    var paymentTx = new Transaction
-                    {
-                        WalletId = payerWallet.Id,
-                        Type = TransactionType.Debit,
-                        Amount = -(classEntity.Price ?? 0),
-                        Status = TransactionStatus.Succeeded,
-                        //Description = $"Thanh toán học phí lớp {classEntity.Title}" + (userRole == "Parent" ? $" (cho con)" : "")
-                    };
-                    await _mainUow.Transactions.AddAsync(paymentTx);
+                    // Money deduction use WalletService in-memory
+                    // ProcessPaymentActionAsync unSaveChanges, only prepare transaction
+                    await _walletService.ProcessPaymentActionAsync(
+                        payerUserId,
+                        classEntity.Price ?? 0,
+                        $"Thanh toán đăng ký lớp {classEntity.Title}"
+                    );
 
                     var newAssign = new ClassAssign
                     {
@@ -111,25 +105,25 @@ namespace BusinessLayer.Service.ScheduleService
                         StudentId = targetStudentId,
                         ApprovalStatus = ApprovalStatus.Approved, // Paid enrollment = auto approved
                         PaymentStatus = PaymentStatus.Paid,       // Subtracted from wallet = paid
-                        EnrolledAt = DateTimeHelper.GetVietnamTime()
+                        EnrolledAt = DateTimeHelper.VietnamNow
                     };
                     await _uow.ClassAssigns.CreateAsync(newAssign);
 
                     // update Class
                     classEntity.CurrentStudentCount++;
 
-                    ////if full, set to Ongoing???
-                    //if (classEntity.CurrentStudentCount >= classEntity.StudentLimit)
-                    //{
-                    //    classEntity.Status = ClassStatus.Ongoing;
-                    //}
+                    // if class is now full or 1-on-1, set to Ongoing
+                    if (classEntity.CurrentStudentCount >= classEntity.StudentLimit || classEntity.StudentLimit == 1)
+                    {
+                        classEntity.Status = ClassStatus.Ongoing;
+                    }
+                    // not full -> Pending wait Background Job to start when class start date reached
 
                     await _uow.Classes.UpdateAsync(classEntity);
 
                     // Commit Transaction
                     await _uow.SaveChangesAsync();
                     await _mainUow.SaveChangesAsync();
-
                     await transaction.CommitAsync();
                 }
                 catch
@@ -264,7 +258,7 @@ namespace BusinessLayer.Service.ScheduleService
                         // include Lesson when querying ScheduleEntries
                         var futureEntries = await _context.ScheduleEntries
                             .Include(se => se.Lesson)
-                            .Where(se => se.Lesson.ClassId == classId && se.StartTime > DateTimeHelper.GetVietnamTime())
+                            .Where(se => se.Lesson.ClassId == classId && se.StartTime > DateTimeHelper.VietnamNow)
                             .ToListAsync();
 
                         if (futureEntries.Any())
@@ -414,41 +408,91 @@ namespace BusinessLayer.Service.ScheduleService
                 UpdatedAt = targetAssign.UpdatedAt
             };
         }
+
+        /// <summary>
+        /// confirm payment for class assignment
+        /// Called when student pays for a Pending class to activate it immediately (1-1 class flow)
+        /// </summary>
+        public async Task<bool> ConfirmClassPaymentAsync(string actorUserId, string userRole, string classId)
+        {
+            // Resolve target student profile id
+
+            var executionStrategy = _context.Database.CreateExecutionStrategy();
+            return await executionStrategy.ExecuteAsync(async () =>
+            {
+                using var transaction = await _context.Database.BeginTransactionAsync();
+                try
+                {
+                    // Validate Class
+                    var classEntity = await _uow.Classes.GetByIdAsync(classId);
+                    if (classEntity == null) throw new KeyNotFoundException("Lớp học không tồn tại.");
+
+                    if (classEntity.Status != ClassStatus.Pending)
+                        throw new InvalidOperationException($"Lớp học không ở trạng thái chờ thanh toán (Status: {classEntity.Status}).");
+
+                    // Validate Assign
+                    // Call ResolveTargetStudentProfileIdAsync if userRole is Parent, 
+
+                    var assigns = await _uow.ClassAssigns.GetAllAsync(ca => ca.ClassId == classId);
+                    var targetAssign = assigns.FirstOrDefault(); // 1-1 class only has one assign
+
+                    if (targetAssign == null)
+                        throw new KeyNotFoundException("Không tìm thấy thông tin đăng ký của lớp này.");
+
+                    if (targetAssign.PaymentStatus == PaymentStatus.Paid)
+                        throw new InvalidOperationException("Lớp học này đã được thanh toán rồi.");
+
+                    // Verify ownership if caller is Student or Parent own that assign
+                    string studentIdInAssign = targetAssign.StudentId;
+                    string resolvedActorProfileId = await ResolveTargetStudentProfileIdAsync(actorUserId, userRole, studentIdInAssign);
+
+                    // Check ownership
+                    if (resolvedActorProfileId != studentIdInAssign)
+                    {
+                        throw new UnauthorizedAccessException("Bạn không có quyền thanh toán cho lớp học của học sinh này.");
+                    }
+
+                    // Mpney deduction use WalletService in-memory
+                    await _walletService.ProcessPaymentActionAsync(
+                        actorUserId,
+                        classEntity.Price ?? 0,
+                        $"Thanh toán kích hoạt lớp {classEntity.Title}"
+                    );
+
+                    // Update ClassAssign
+                    targetAssign.PaymentStatus = PaymentStatus.Paid;
+                    await _uow.ClassAssigns.UpdateAsync(targetAssign);
+
+                    // Flow 1 if class 1-1 from Request -> paid -> set Ongoing
+                    classEntity.Status = ClassStatus.Ongoing;
+                    await _uow.Classes.UpdateAsync(classEntity);
+
+                    // SAVE & COMMIT
+                    await _mainUow.SaveChangesAsync();
+                    await _uow.SaveChangesAsync();
+                    await transaction.CommitAsync();
+
+                    // Notification
+                    try
+                    {
+                        await _notificationService.CreateAccountNotificationAsync(
+                           actorUserId,
+                           NotificationType.ClassEnrollmentSuccess,
+                           $"Thanh toán thành công. Lớp học {classEntity.Title} đã chính thức bắt đầu.",
+                           classEntity.Id);
+                    }
+                    catch { }
+
+                    return true;
+                }
+                catch (Exception)
+                {
+                    await transaction.RollbackAsync();
+                    throw;
+                }
+            });
+        }
         #endregion
-
-        //public async Task<List<TutorStudentDto>> GetStudentsByTutorAsync(string tutorUserId)
-        //{
-        //    var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
-        //    if (tutorProfileId == null)
-        //        throw new UnauthorizedAccessException("Tài khoản gia sư không hợp lệ.");
-
-        //    // Lấy tất cả ClassAssign thuộc về các lớp của Tutor này
-        //    // Điều kiện: Lớp của Tutor && Học sinh đã được Approved
-        //    var assigns = await _uow.ClassAssigns.GetAllAsync(
-        //        filter: ca => ca.Class != null &&
-        //                      ca.Class.TutorId == tutorProfileId &&
-        //                      ca.ApprovalStatus == ApprovalStatus.Approved,
-        //        includes: q => q.Include(ca => ca.Class)
-        //                        .Include(ca => ca.Student).ThenInclude(s => s!.User)
-        //    );
-
-        //    return assigns.Select(ca => new TutorStudentDto
-        //    {
-        //        StudentId = ca.StudentId!,
-        //        StudentUserId = ca.Student?.UserId ?? "",
-        //        StudentName = ca.Student?.User?.UserName ?? "N/A",
-        //        StudentEmail = ca.Student?.User?.Email,
-        //        StudentPhone = ca.Student?.User?.Phone,
-        //        StudentAvatarUrl = ca.Student?.User?.AvatarUrl,
-
-        //        ClassId = ca.ClassId!,
-        //        ClassTitle = ca.Class?.Title ?? "N/A",
-        //        StudentLimit = ca.Class?.StudentLimit ?? 0,
-        //        JoinedAt = ca.EnrolledAt ?? ca.CreatedAt
-        //    }).ToList();
-        //}
-
-        // Filter students by tutor and class
 
         #region Tutor actions
         public async Task<List<RelatedResourceDto>> GetMyTutorsAsync(string actorUserId, string userRole, string? studentId)
