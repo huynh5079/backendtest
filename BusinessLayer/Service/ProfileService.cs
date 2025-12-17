@@ -39,6 +39,8 @@ namespace BusinessLayer.Service
             // sp có thể null nếu chưa provision – vẫn trả user basic
             return new StudentProfileDto
             {
+                StudentUserId = userId,
+                StudentProfileId = sp?.Id,
                 Username = u.UserName,
                 Email = u.Email,
                 Phone = u.Phone,
