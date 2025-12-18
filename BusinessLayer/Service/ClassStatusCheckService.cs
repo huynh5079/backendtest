@@ -99,7 +99,8 @@ namespace BusinessLayer.Service
                 string? originalRequestId = null;
 
                 // Check if the class is linked to a ClassRequest
-                var match = Regex.Match(cls.Title ?? "", @"\(từ yêu cầu ([a-f0-9\-]+)\)");
+                //var match = Regex.Match(cls.Title ?? "", @"\(từ yêu cầu ([a-f0-9\-]+)\)");
+                var match = Regex.Match(cls.Description ?? "", @"\[RefReqId:([a-f0-9\-]+)\]");
 
                 if (match.Success)
                 {

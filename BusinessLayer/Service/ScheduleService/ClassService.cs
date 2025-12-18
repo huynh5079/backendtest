@@ -207,7 +207,9 @@ namespace BusinessLayer.Service.ScheduleService
                 throw new KeyNotFoundException("Không tìm thấy lớp học hoặc bạn không có quyền sửa.");
 
             // only allow update when class is still Pending (no student enrolled)
-            if (targetClass.Status != ClassStatus.Pending)
+            if (targetClass.Status != ClassStatus.Pending &&
+                targetClass.Status != ClassStatus.Completed &&
+                targetClass.Status != ClassStatus.Cancelled)
                 throw new InvalidOperationException($"Không thể sửa lớp học đang ở trạng thái '{targetClass.Status}'.");
 
             // update fields
@@ -248,7 +250,9 @@ namespace BusinessLayer.Service.ScheduleService
                         throw new KeyNotFoundException("Không tìm thấy lớp học hoặc bạn không có quyền sửa.");
 
                     // Important: only allow update when class is still Pending (no student enrolled)
-                    if (targetClass.Status != ClassStatus.Pending)
+                    if (targetClass.Status != ClassStatus.Pending &&
+                        targetClass.Status != ClassStatus.Completed &&
+                        targetClass.Status != ClassStatus.Cancelled)
                         throw new InvalidOperationException($"Không thể sửa lịch của lớp học đang ở trạng thái '{targetClass.Status}'.");
 
                     // delete old schedules
@@ -301,7 +305,9 @@ namespace BusinessLayer.Service.ScheduleService
                     if (targetClass == null)
                         throw new KeyNotFoundException("Không tìm thấy lớp học hoặc bạn không có quyền xóa.");
 
-                    if (targetClass.Status != ClassStatus.Pending)
+                    if (targetClass.Status != ClassStatus.Pending &&
+                        targetClass.Status != ClassStatus.Completed &&
+                        targetClass.Status != ClassStatus.Cancelled)
                         throw new InvalidOperationException($"Không thể xóa lớp học đang ở trạng thái '{targetClass.Status}'.");
 
                     // delete ClassSchedules

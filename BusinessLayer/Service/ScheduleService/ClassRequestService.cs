@@ -363,8 +363,11 @@ public class ClassRequestService : IClassRequestService
                     {
                         Id = Guid.NewGuid().ToString(),
                         TutorId = tutorProfileId,
-                        Title = $"Lớp {request.Subject} (từ yêu cầu {request.Id})",
-                        Description = $"{request.Description}\n\nYêu cầu đặc biệt: {request.SpecialRequirements}",
+                        Title = $"Lớp {request.Subject} {request.EducationLevel} (1-1)",
+                        Description = $"{request.Description}\n\n" +
+                                      $"Yêu cầu đặc biệt: {request.SpecialRequirements}\n" +
+                                      $"----------------\n" +
+                                      $"[RefReqId:{request.Id}]",
                         Price = request.Budget,
                         Status = isOffline ? ClassStatus.Ongoing : ClassStatus.Pending, // Waiting for payment
                         Location = request.Location,
