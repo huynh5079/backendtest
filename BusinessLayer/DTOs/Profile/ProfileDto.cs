@@ -21,6 +21,8 @@ namespace BusinessLayer.DTOs.Profile
 
     public class StudentProfileDto : UserBasicDto
     {
+        public string? StudentUserId { get; set; }
+        public string? StudentProfileId { get; set; }
         public string? EducationLevel { get; set; }
         public string? PreferredSubjects { get; set; }
     }

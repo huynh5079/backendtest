@@ -18,6 +18,12 @@ namespace BusinessLayer.Helper
             TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, VietnamTimeZone);
 
         /// <summary>
+        /// Gets the current date and time in Vietnam timezone (UTC+7)
+        /// This is an alias for VietnamNow for consistency
+        /// </summary>
+        public static DateTime GetVietnamTime() => VietnamNow;
+
+        /// <summary>
         /// Converts UTC DateTime to Vietnam timezone
         /// </summary>
         /// <param name="utcDateTime">UTC DateTime to convert</param>

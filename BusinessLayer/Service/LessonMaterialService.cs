@@ -1,4 +1,5 @@
 ﻿using BusinessLayer.DTOs.LessonMaterials;
+using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Storage;
 using System.Threading;
@@ -243,7 +244,7 @@ namespace BusinessLayer.Service
             }
 
             // Soft delete in database
-            media.DeletedAt = DateTime.Now;
+            media.DeletedAt = DateTimeHelper.GetVietnamTime();
             await _uow.Media.UpdateAsync(media);
             await _uow.SaveChangesAsync();
             return true;

@@ -126,5 +126,144 @@ namespace TPEdu_API.Controllers
             var data = await _svc.GetLessonRosterForTutorAsync(tutorId, lessonId);
             return Ok(ApiResponse<object>.Ok(data, "lấy danh sách học sinh của buổi học thành công"));
         }
+
+        // ========== NEW: Class-Based Attendance Endpoints ==========
+
+        // Tutor: Get overview của class (both tabs - students & lessons)
+        [HttpGet("class/{classId}/overview")]
+        [Authorize(Roles = "Tutor")]
+        public async Task<IActionResult> GetClassAttendanceOverview(string classId)
+        {
+            try
+            {
+                var tutorId = User.RequireUserId();
+                var data = await _svc.GetClassAttendanceOverviewAsync(tutorId, classId);
+                return Ok(ApiResponse<object>.Ok(data, "lấy tổng quan điểm danh lớp thành công"));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
+
+        // Tutor: Drill down vào 1 student trong class
+        [HttpGet("class/{classId}/student/{studentId}")]
+        [Authorize(Roles = "Tutor")]
+        public async Task<IActionResult> GetStudentAttendanceInClass(string classId, string studentId)
+        {
+            try
+            {
+                var tutorId = User.RequireUserId();
+                var data = await _svc.GetStudentAttendanceInClassAsync(tutorId, classId, studentId);
+                return Ok(ApiResponse<object>.Ok(data, "lấy chi tiết điểm danh học sinh thành công"));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
+
+        // Tutor: Drill down vào 1 lesson (xem tất cả students trong buổi đó)
+        [HttpGet("lesson/{lessonId}/detail")]
+        [Authorize(Roles = "Tutor")]
+        public async Task<IActionResult> GetLessonAttendanceDetail(string lessonId)
+        {
+            try
+            {
+                var tutorId = User.RequireUserId();
+                var data = await _svc.GetLessonAttendanceDetailAsync(tutorId, lessonId);
+                return Ok(ApiResponse<object>.Ok(data, "lấy chi tiết điểm danh buổi học thành công"));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
+
+        // Student: Xem attendance của mình trong một class
+        [HttpGet("class/{classId}/my-attendance")]
+        [Authorize(Roles = "Student")]
+        public async Task<IActionResult> GetMyClassAttendance(string classId)
+        {
+            try
+            {
+                var studentUserId = User.RequireUserId();
+                var data = await _svc.GetMyClassAttendanceAsync(studentUserId, classId);
+                return Ok(ApiResponse<object>.Ok(data, "lấy điểm danh của bạn thành công"));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
+
+        // Parent: Xem attendance của con trong một class
+        [HttpGet("class/{classId}/child/{studentId}")]
+        [Authorize(Roles = "Parent")]
+        public async Task<IActionResult> GetChildClassAttendance(string classId, string studentId)
+        {
+            try
+            {
+                var parentUserId = User.RequireUserId();
+                var data = await _svc.GetChildClassAttendanceAsync(parentUserId, studentId, classId);
+                return Ok(ApiResponse<object>.Ok(data, "lấy điểm danh của con bạn thành công"));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
     }
 }
