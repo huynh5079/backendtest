@@ -98,8 +98,8 @@ namespace TPEdu_API.Controllers.ScheduleController
             var userId = User.RequireUserId();
             var role = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
 
-            await _tutorApplicationService.AcceptApplicationAsync(userId, role, id);
-            return Ok(ApiResponse<object>.Ok(null, "Chấp nhận gia sư thành công. Lớp học đã được tạo."));
+            var result = await _tutorApplicationService.AcceptApplicationAsync(userId, role, id);
+            return Ok(ApiResponse<AcceptRequestResponseDto>.Ok(result, result.Message));
         }
 
         /// <summary>

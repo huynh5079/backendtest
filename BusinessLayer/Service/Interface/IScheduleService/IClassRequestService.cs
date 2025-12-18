@@ -1,4 +1,5 @@
 using BusinessLayer.DTOs.Schedule.ClassRequest;
+using BusinessLayer.DTOs.Schedule.TutorApplication;
 using DataLayer.Entities;
 
 namespace BusinessLayer.Service.Interface.IScheduleService
@@ -17,7 +18,7 @@ namespace BusinessLayer.Service.Interface.IScheduleService
         /// <summary>
         /// Respond to direct request. Returns ClassId if accept=true, null if reject.
         /// </summary>
-        Task<string?> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept, string? meetingLink = null);
+        Task<AcceptRequestResponseDto?> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept, string? meetingLink = null);
 
         // --- PUBLIC/SHARED Actions ---
         Task<ClassRequestResponseDto?> GetClassRequestByIdAsync(string id);

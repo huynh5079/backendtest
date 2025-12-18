@@ -1,5 +1,6 @@
 using BusinessLayer.DTOs.API;
 using BusinessLayer.DTOs.Schedule.ClassRequest;
+using BusinessLayer.DTOs.Schedule.TutorApplication;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using Microsoft.AspNetCore.Authorization;
@@ -185,28 +186,26 @@ namespace TPEdu_API.Controllers
             [FromQuery] bool accept,
             [FromBody] UpdateStatusDto? dto = null)
         {
+            var tutorUserId = User.GetUserId();
+            if (tutorUserId == null)
+                return Unauthorized(new { message = "Token không hợp lệ." });
 
-                var tutorUserId = User.GetUserId();
-                if (tutorUserId == null)
-                    return Unauthorized(new { message = "Token không hợp lệ." });
+            var result = await _classRequestService.RespondToDirectRequestAsync(
+                tutorUserId,
+                id,
+                accept,
+                dto?.MeetingLink);
 
-                var classId = await _classRequestService.RespondToDirectRequestAsync(
-                    tutorUserId, 
-                    id, 
-                    accept,
-                    dto?.MeetingLink);
-                
-                if (accept && !string.IsNullOrEmpty(classId))
-                {
-                    return Ok(new { 
-                        message = "Đã chấp nhận yêu cầu.",
-                        classId = classId // Trả về ClassId để học sinh dùng cho thanh toán
-                    });
-                }
-                else
-                {
-                    return Ok(new { message = "Đã từ chối yêu cầu." });
-                }
+            if (accept && result != null)
+            {
+                // 3. Trả về Full DTO cho Frontend (FE cần PaymentRequired để redirect)
+                return Ok(ApiResponse<AcceptRequestResponseDto>.Ok(result, result.Message));
+            }
+            else
+            {
+                // Logic Reject
+                return Ok(ApiResponse<object>.Ok(null, "Đã từ chối yêu cầu."));
+            }
 
         }
         #endregion

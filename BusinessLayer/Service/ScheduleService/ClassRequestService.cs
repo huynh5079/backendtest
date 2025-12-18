@@ -1,4 +1,5 @@
 using BusinessLayer.DTOs.Schedule.ClassRequest;
+using BusinessLayer.DTOs.Schedule.TutorApplication;
 using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
@@ -149,7 +150,7 @@ public class ClassRequestService : IClassRequestService
             if (!string.IsNullOrEmpty(dto.SpecialRequirements))
                 request.SpecialRequirements = dto.SpecialRequirements ?? request.SpecialRequirements;
             if (dto.Budget.HasValue)
-            request.Budget = dto.Budget ?? request.Budget;
+                request.Budget = dto.Budget ?? request.Budget;
             request.OnlineStudyLink = dto.OnlineStudyLink ?? request.OnlineStudyLink;
             request.Mode = dto.Mode ?? request.Mode;
             request.ClassStartDate = dto.ClassStartDate?.ToUniversalTime() ?? request.ClassStartDate;
@@ -300,7 +301,7 @@ public class ClassRequestService : IClassRequestService
             .Select(MapToResponseDto);
     }
 
-    public async Task<string?> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept, string? meetingLink = null)
+    public async Task<AcceptRequestResponseDto?> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept, string? meetingLink = null)
     {
         var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
         if (tutorProfileId == null)
@@ -346,10 +347,8 @@ public class ClassRequestService : IClassRequestService
             return null; // Reject không tạo Class, trả về null
         }
 
-        // Accept: create Class + ClassAssign + Schedule
-        string? createdClassId = null;
         var executionStrategy = _context.Database.CreateExecutionStrategy();
-        await executionStrategy.ExecuteAsync(async () =>
+        return await executionStrategy.ExecuteAsync<AcceptRequestResponseDto?>(async () =>
             {
                 await using var transaction = await _context.Database.BeginTransactionAsync();
                 try
@@ -357,106 +356,117 @@ public class ClassRequestService : IClassRequestService
                     // Check duplicate class
                     await CheckForDuplicateClassFromRequestAsync(tutorProfileId, request);
 
+                    bool isOffline = request.Mode == ClassMode.Offline;
+
                     // Generate Class from Request
                     var newClass = new Class
-                {
-                    Id = Guid.NewGuid().ToString(),
-                    TutorId = tutorProfileId,
-                    Title = $"Lớp {request.Subject} (từ yêu cầu {request.Id})",
-                    Description = $"{request.Description}\n\nYêu cầu đặc biệt: {request.SpecialRequirements}",
-                    Price = request.Budget,
-                    Status = ClassStatus.Pending, // Waiting for payment
-                    Location = request.Location,
-                    Mode = request.Mode,
-                    Subject = request.Subject,
-                    EducationLevel = request.EducationLevel,
-                    ClassStartDate = request.ClassStartDate,
-                    StudentLimit = 1, // 1-1
-                    CurrentStudentCount = 1,
-                    CreatedAt = DateTimeHelper.VietnamNow,
-                    UpdatedAt = DateTimeHelper.VietnamNow,
-                    // link tranfer
-                    OnlineStudyLink = !string.IsNullOrEmpty(meetingLink) ? meetingLink : request.OnlineStudyLink
-                };
-                await _uow.Classes.CreateAsync(newClass);
-                // save ClassId for closure
-                createdClassId = newClass.Id;
-
-                // create ClassAssign vs PaymentStatus = Pending
-                var newAssignment = new ClassAssign
-                {
-                    Id = Guid.NewGuid().ToString(),
-                    ClassId = newClass.Id,
-                    StudentId = request.StudentId,
-                    PaymentStatus = PaymentStatus.Pending, // unpaid, will navigate to payment
-                    ApprovalStatus = ApprovalStatus.Approved, // Tutor accepted, request = Approved
-                    EnrolledAt = DateTimeHelper.VietnamNow
-                };
-                await _uow.ClassAssigns.CreateAsync(newAssignment);
-
-                // copy schedule from ClassRequestSchedules to ClassSchedules
-                var newClassSchedules = request.ClassRequestSchedules.Select(reqSchedule => new ClassSchedule
-                {
-                    Id = Guid.NewGuid().ToString(),
-                    ClassId = newClass.Id,
-                    DayOfWeek = reqSchedule.DayOfWeek ?? 0,
-                    StartTime = reqSchedule.StartTime,
-                    EndTime = reqSchedule.EndTime
-                }).ToList();
-                await _context.ClassSchedules.AddRangeAsync(newClassSchedules);
-
-                // update request status
-                request.Status = ClassRequestStatus.Matched; // matched tutor and created class
-                await _uow.ClassRequests.UpdateAsync(request);
-
-                // call schedule generation
-                await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
-                    newClass.Id,
-                    tutorProfileId,
-                    request.ClassStartDate ?? DateTimeHelper.VietnamNow,
-                    request.ClassRequestSchedules
-                );
-
-                // save all
-                await _uow.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                // Gửi notification cho student khi request được accept và class được tạo
-                var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(request.StudentId ?? string.Empty);
-                if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId) && createdClassId != null)
-                {
-                    try
                     {
-                        var acceptNotification = await _notificationService.CreateAccountNotificationAsync(
-                            studentProfile.UserId,
-                            NotificationType.ClassRequestAccepted,
-                            "Yêu cầu lớp học của bạn đã được gia sư chấp nhận.",
-                            request.Id);
-                        await _uow.SaveChangesAsync();
-                        await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, acceptNotification);
+                        Id = Guid.NewGuid().ToString(),
+                        TutorId = tutorProfileId,
+                        Title = $"Lớp {request.Subject} (từ yêu cầu {request.Id})",
+                        Description = $"{request.Description}\n\nYêu cầu đặc biệt: {request.SpecialRequirements}",
+                        Price = request.Budget,
+                        Status = isOffline ? ClassStatus.Ongoing : ClassStatus.Pending, // Waiting for payment
+                        Location = request.Location,
+                        Mode = request.Mode,
+                        Subject = request.Subject,
+                        EducationLevel = request.EducationLevel,
+                        ClassStartDate = request.ClassStartDate,
+                        StudentLimit = 1, // 1-1
+                        CurrentStudentCount = 1,
+                        CreatedAt = DateTimeHelper.VietnamNow,
+                        UpdatedAt = DateTimeHelper.VietnamNow,
+                        // link tranfer
+                        OnlineStudyLink = !string.IsNullOrEmpty(meetingLink) ? meetingLink : request.OnlineStudyLink
+                    };
+                    await _uow.Classes.CreateAsync(newClass); // save ClassId for closure
 
-                        var createdNotification = await _notificationService.CreateAccountNotificationAsync(
-                            studentProfile.UserId,
-                            NotificationType.ClassCreatedFromRequest,
-                            "Lớp học đã được tạo từ yêu cầu của bạn. Vui lòng thanh toán để bắt đầu học.",
-                            createdClassId);
-                        await _uow.SaveChangesAsync();
-                        await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, createdNotification);
-                    }
-                    catch (Exception notifEx)
+                    // create ClassAssign vs PaymentStatus = Pending
+                    var newAssignment = new ClassAssign
                     {
-                        System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                        Id = Guid.NewGuid().ToString(),
+                        ClassId = newClass.Id,
+                        StudentId = request.StudentId,
+                        PaymentStatus = isOffline ? PaymentStatus.Paid : PaymentStatus.Pending, // unpaid, will navigate to payment
+                        ApprovalStatus = ApprovalStatus.Approved, // Tutor accepted, request = Approved
+                        EnrolledAt = DateTimeHelper.VietnamNow
+                    };
+                    await _uow.ClassAssigns.CreateAsync(newAssignment);
+
+                    // copy schedule from ClassRequestSchedules to ClassSchedules
+                    var newClassSchedules = request.ClassRequestSchedules.Select(reqSchedule => new ClassSchedule
+                    {
+                        Id = Guid.NewGuid().ToString(),
+                        ClassId = newClass.Id,
+                        DayOfWeek = reqSchedule.DayOfWeek ?? 0,
+                        StartTime = reqSchedule.StartTime,
+                        EndTime = reqSchedule.EndTime
+                    }).ToList();
+                    await _context.ClassSchedules.AddRangeAsync(newClassSchedules);
+
+                    // update request status
+                    request.Status = ClassRequestStatus.Matched; // matched tutor and created class
+                    await _uow.ClassRequests.UpdateAsync(request);
+
+                    // call schedule generation
+                    await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
+                        newClass.Id,
+                        tutorProfileId,
+                        request.ClassStartDate ?? DateTimeHelper.VietnamNow,
+                        request.ClassRequestSchedules
+                    );
+
+                    // save all
+                    await _uow.SaveChangesAsync();
+                    await transaction.CommitAsync();
+
+                    // Gửi notification cho student khi request được accept và class được tạo
+                    var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(request.StudentId ?? string.Empty);
+                    if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
+                    {
+                        try
+                        {
+                            string msgPrefix = isOffline
+                            ? "Gia sư đã chấp nhận yêu cầu (Offline). Hãy liên hệ để bắt đầu học."
+                            : "Gia sư đã chấp nhận yêu cầu. Vui lòng thanh toán để bắt đầu học.";
+
+                            var acceptNotification = await _notificationService.CreateAccountNotificationAsync(
+                                studentProfile.UserId,
+                                NotificationType.ClassRequestAccepted,
+                                "Yêu cầu lớp học của bạn đã được gia sư chấp nhận.",
+                                request.Id);
+                            await _uow.SaveChangesAsync();
+                            await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, acceptNotification);
+
+                            var createdNotification = await _notificationService.CreateAccountNotificationAsync(
+                                studentProfile.UserId,
+                                NotificationType.ClassCreatedFromRequest,
+                                msgPrefix,
+                                newClass.Id); // Dùng ID lớp mới tạo
+                            await _uow.SaveChangesAsync();
+                            await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, createdNotification);
+                        }
+                        catch (Exception notifEx)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                        }
                     }
+
+                    // Setup Response
+                    return new AcceptRequestResponseDto
+                    {
+                        ClassId = newClass.Id, // Dùng trực tiếp, không cần createdClassId
+                        PaymentRequired = !isOffline,
+                        Message = isOffline ? "Nhận lớp thành công (Offline)." : "Đã chấp nhận, chờ HS thanh toán."
+                    };
                 }
-            }
-            catch (Exception)
-            {
-                await transaction.RollbackAsync();
-                throw;
-            }
-        });
 
-        return createdClassId; // return created ClassId
+                catch (Exception)
+                {
+                    await transaction.RollbackAsync();
+                    throw;
+                }
+            });
     }
 
     #endregion
@@ -743,7 +753,7 @@ public class ClassRequestService : IClassRequestService
                     if (existingSchedule.DayOfWeek == newSchedule.DayOfWeek)
                     {
                         // Check time overlap
-                        if (newSchedule.StartTime < existingSchedule.EndTime && 
+                        if (newSchedule.StartTime < existingSchedule.EndTime &&
                             existingSchedule.StartTime < newSchedule.EndTime)
                         {
                             throw new InvalidOperationException(

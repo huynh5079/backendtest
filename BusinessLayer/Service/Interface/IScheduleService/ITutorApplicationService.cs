@@ -16,7 +16,7 @@ namespace BusinessLayer.Service.Interface.IScheduleService
 
         // --- STUDENT's Actions ---
         Task<IEnumerable<TutorApplicationResponseDto>> GetApplicationsForMyRequestAsync(string actorUserId, string role, string classRequestId);
-        Task<bool> AcceptApplicationAsync(string actorUserId, string role, string applicationId);
+        Task<AcceptRequestResponseDto> AcceptApplicationAsync(string actorUserId, string role, string applicationId);
         Task<bool> RejectApplicationAsync(string actorUserId, string role, string applicationId);
     }
 }

@@ -159,7 +159,7 @@ namespace BusinessLayer.Service.ScheduleService
         /// <summary>
         /// [CORE TRANSACTION] Student accepts 1 application from Tutor
         /// </summary>
-        public async Task<bool> AcceptApplicationAsync(string actorUserId, string role, string applicationId)
+        public async Task<AcceptRequestResponseDto> AcceptApplicationAsync(string actorUserId, string role, string applicationId)
         {
             var app = await _uow.TutorApplications.GetAsync(
                 filter: a => a.Id == applicationId,
@@ -176,7 +176,7 @@ namespace BusinessLayer.Service.ScheduleService
             // Start Big Transaction
             var executionStrategy = _context.Database.CreateExecutionStrategy();
 
-            await executionStrategy.ExecuteAsync(async () =>
+            return await executionStrategy.ExecuteAsync<AcceptRequestResponseDto>(async () =>
             {
                 await using var transaction = await _context.Database.BeginTransactionAsync();
                 try
@@ -204,6 +204,7 @@ namespace BusinessLayer.Service.ScheduleService
                     await CheckForDuplicateClassFromRequestAsync(application.TutorId, request);
 
                     // --- START CREATE NEW CLASS ---
+                    bool isOffline = request.Mode == ClassMode.Offline;
 
                     // CREATE CLASS
                     var newClass = new Class
@@ -213,7 +214,7 @@ namespace BusinessLayer.Service.ScheduleService
                         Title = $"Lớp {request.Subject} (từ yêu cầu {request.Id})",
                         Description = $"{request.Description}\n\nYêu cầu đặc biệt: {request.SpecialRequirements}",
                         Price = request.Budget,
-                        Status = ClassStatus.Pending,
+                        Status = isOffline ? ClassStatus.Ongoing : ClassStatus.Pending,
                         Location = request.Location,
                         Mode = request.Mode,
                         Subject = request.Subject,
@@ -235,7 +236,7 @@ namespace BusinessLayer.Service.ScheduleService
                         Id = Guid.NewGuid().ToString(),
                         ClassId = newClass.Id,
                         StudentId = request.StudentId,
-                        PaymentStatus = PaymentStatus.Pending, // Unpaid initially
+                        PaymentStatus = isOffline ? PaymentStatus.Paid : PaymentStatus.Pending, // Unpaid if online, online auto paid
                         ApprovalStatus = ApprovalStatus.Approved, // Tutor already approved by accepting application
                         EnrolledAt = DateTimeHelper.VietnamNow
                     };
@@ -299,11 +300,23 @@ namespace BusinessLayer.Service.ScheduleService
                     {
                         try
                         {
+                            string notiMessage;
+                            // notiMessage based on mode
+                            if (isOffline)
+                            {
+                                notiMessage = "Lớp học Offline đã được tạo thành công. Hãy liên hệ gia sư để bắt đầu.";
+                            }
+                            else
+                            {
+                                notiMessage = "Lớp học đã được tạo. Vui lòng thanh toán để bắt đầu học.";
+                            }
+
                             var classCreatedNotification = await _notificationService.CreateAccountNotificationAsync(
                                 studentProfile.UserId,
                                 NotificationType.ClassCreatedFromRequest,
-                                "Lớp học đã được tạo từ yêu cầu của bạn. Vui lòng thanh toán để bắt đầu học.",
+                                notiMessage,
                                 newClass.Id);
+
                             await _uow.SaveChangesAsync();
                             await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, classCreatedNotification);
                         }
@@ -312,6 +325,13 @@ namespace BusinessLayer.Service.ScheduleService
                             System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
                         }
                     }
+
+                    return new AcceptRequestResponseDto
+                    {
+                        ClassId = newClass.Id,
+                        PaymentRequired = !isOffline, // Online = true, Offline = false
+                        Message = isOffline ? "Lớp học đã sẵn sàng (Offline)." : "Vui lòng thanh toán để kích hoạt lớp."
+                    };
                 }
                 catch (Exception)
                 {
@@ -319,8 +339,6 @@ namespace BusinessLayer.Service.ScheduleService
                     throw; // ApiHandler catches
                 }
             });
-
-            return true;
         }
 
         public async Task<bool> RejectApplicationAsync(string actorUserId, string role, string applicationId)
