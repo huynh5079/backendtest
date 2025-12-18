@@ -128,10 +128,10 @@ namespace TPEdu_API.Controllers
 
         [HttpGet("my-classes")]
         [Authorize(Roles = "Tutor")]
-        public async Task<IActionResult> GetMyClasses()
+        public async Task<IActionResult> GetMyClasses([FromQuery] ClassStatus? status)
         {
             var tutorUserId = User.RequireUserId();
-            var classes = await _classService.GetMyClassesAsync(tutorUserId);
+            var classes = await _classService.GetMyClassesAsync(tutorUserId, status);
             return Ok(ApiResponse<IEnumerable<ClassDto>>.Ok(classes));
         }
 

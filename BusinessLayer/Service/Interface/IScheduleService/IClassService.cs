@@ -18,7 +18,7 @@ namespace BusinessLayer.Service.Interface.IScheduleService
 
         // === Tutor (Class management) ===
         Task<ClassDto> CreateRecurringClassScheduleAsync(string tutorId, CreateClassDto createDto);
-        Task<IEnumerable<ClassDto>> GetMyClassesAsync(string tutorUserId);
+        Task<IEnumerable<ClassDto>> GetMyClassesAsync(string tutorUserId, ClassStatus? statusFilter = null);
         Task<ClassDto?> UpdateClassAsync(string tutorUserId, string classId, UpdateClassDto dto);
         Task<bool> UpdateClassScheduleAsync(string tutorUserId, string classId, UpdateClassScheduleDto dto);
         Task<bool> DeleteClassAsync(string tutorUserId, string classId);

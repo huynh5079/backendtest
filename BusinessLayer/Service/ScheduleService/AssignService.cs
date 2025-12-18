@@ -98,6 +98,7 @@ namespace BusinessLayer.Service.ScheduleService
                         $"Thanh toán đăng ký lớp {classEntity.Title}"
                     );
 
+                    // create ClassAssign
                     var newAssign = new ClassAssign
                     {
                         Id = Guid.NewGuid().ToString(),
