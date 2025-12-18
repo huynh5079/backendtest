@@ -472,5 +472,402 @@ namespace BusinessLayer.Service
 
             return roster;
         }
+
+        // ========== NEW: Class-Based Attendance Methods ==========
+
+        public async Task<ClassAttendanceOverviewDto> GetClassAttendanceOverviewAsync(string tutorUserId, string classId)
+        {
+            // 1. Validate tutor owns class
+            var cls = await _uow.Classes.GetByIdAsync(classId)
+                ?? throw new KeyNotFoundException("Không tìm thấy lớp học");
+
+            var tutorProfile = await _uow.TutorProfiles.GetByUserIdAsync(tutorUserId)
+                ?? throw new KeyNotFoundException("Không tìm thấy thông tin gia sư");
+
+            if (cls.TutorId != tutorProfile.Id)
+                throw new UnauthorizedAccessException("Bạn không có quyền xem lớp này");
+
+            // 2. Get all approved students in class
+            var studentAssigns = await _uow.Attendances.GetClassAssignsWithStudentsAsync(classId);
+            var approvedStudents = studentAssigns
+                .Where(a => a.ApprovalStatus == ApprovalStatus.Approved && a.StudentId != null)
+                .Select(a => a.Student!)
+                .ToList();
+
+            // 3. Get all lessons in class (with schedule entries for time info)
+            var lessonList = (await _scheduleUow.Lessons.GetByClassWithScheduleEntriesAsync(classId)).ToList();
+
+            // 4. Get all attendance records for this class
+            var lessonIds = lessonList.Select(l => l.Id).ToList();
+            var allAttendances = await _uow.Attendances.GetAttendancesByLessonIdsAsync(lessonIds);
+
+            // 5. Build Tab 1 data: Students summary
+            var studentsSummary = approvedStudents.Select(student =>
+            {
+                var studentAttendances = allAttendances.Where(a => a.StudentId == student.Id).ToList();
+                var totalLessons = lessonList.Count;
+                var presentCount = studentAttendances.Count(a => a.Status == AttendanceStatus.Present);
+                var lateCount = studentAttendances.Count(a => a.Status == AttendanceStatus.Late);
+                var absentCount = studentAttendances.Count(a => a.Status == AttendanceStatus.Absent);
+                var excusedCount = studentAttendances.Count(a => a.Status == AttendanceStatus.Excused);
+                var markedCount = studentAttendances.Count;
+                var attendanceRate = totalLessons > 0 ? (double)presentCount / totalLessons * 100 : 0;
+
+                return new StudentAttendanceSummaryDto
+                {
+                    StudentId = student.Id,
+                    StudentUserId = student.UserId!,
+                    StudentName = student.User?.UserName ?? "Student",
+                    Email = student.User?.Email,
+                    AvatarUrl = student.User?.AvatarUrl,
+                    TotalLessons = totalLessons,
+                    PresentCount = presentCount,
+                    LateCount = lateCount,
+                    AbsentCount = absentCount,
+                    ExcusedCount = excusedCount,
+                    NotMarkedCount = totalLessons - markedCount,
+                    AttendanceRate = Math.Round(attendanceRate, 2)
+                };
+            }).OrderBy(s => s.StudentName).ToList();
+
+            // 6. Build Tab 2 data: Lessons summary
+            var lessonsSummary = lessonList.Select((lesson, index) =>
+            {
+                var lessonAttendances = allAttendances.Where(a => a.LessonId == lesson.Id).ToList();
+                var totalStudents = approvedStudents.Count;
+                var presentCount = lessonAttendances.Count(a => a.Status == AttendanceStatus.Present);
+                var lateCount = lessonAttendances.Count(a => a.Status == AttendanceStatus.Late);
+                var absentCount = lessonAttendances.Count(a => a.Status == AttendanceStatus.Absent);
+                var excusedCount = lessonAttendances.Count(a => a.Status == AttendanceStatus.Excused);
+                var markedCount = lessonAttendances.Count;
+                var attendanceRate = totalStudents > 0 ? (double)presentCount / totalStudents * 100 : 0;
+
+                var scheduleEntry = lesson.ScheduleEntries?.FirstOrDefault();
+
+                return new LessonAttendanceSummaryDto
+                {
+                    LessonId = lesson.Id,
+                    LessonNumber = index + 1,
+                    LessonDate = scheduleEntry?.StartTime.Date ?? lesson.CreatedAt.Date,
+                    StartTime = scheduleEntry?.StartTime ?? lesson.CreatedAt,
+                    EndTime = scheduleEntry?.EndTime ?? lesson.CreatedAt.AddHours(2),
+                    TotalStudents = totalStudents,
+                    PresentCount = presentCount,
+                    LateCount = lateCount,
+                    AbsentCount = absentCount,
+                    ExcusedCount = excusedCount,
+                    NotMarkedCount = totalStudents - markedCount,
+                    AttendanceRate = Math.Round(attendanceRate, 2)
+                };
+            }).ToList();
+
+            return new ClassAttendanceOverviewDto
+            {
+                ClassId = classId,
+                ClassName = cls.Title ?? "Lớp học",
+                Subject = cls.Subject,
+                TotalStudents = approvedStudents.Count,
+                TotalLessons = lessonList.Count,
+                Students = studentsSummary,
+                Lessons = lessonsSummary
+            };
+        }
+
+        public async Task<StudentAttendanceDetailDto> GetStudentAttendanceInClassAsync(
+            string tutorUserId, string classId, string studentId)
+        {
+            // 1. Validate tutor owns class
+            var cls = await _uow.Classes.GetByIdAsync(classId)
+                ?? throw new KeyNotFoundException("Không tìm thấy lớp học");
+
+            var tutorProfile = await _uow.TutorProfiles.GetByUserIdAsync(tutorUserId)
+                ?? throw new KeyNotFoundException("Không tìm thấy thông tin gia sư");
+
+            if (cls.TutorId != tutorProfile.Id)
+                throw new UnauthorizedAccessException("Bạn không có quyền xem lớp này");
+
+            // 2. Validate student belongs to class
+            var studentAssign = await _uow.ClassAssigns.GetAsync(ca => 
+                ca.ClassId == classId && ca.StudentId == studentId && ca.ApprovalStatus == ApprovalStatus.Approved);
+            if (studentAssign == null)
+                throw new InvalidOperationException("Học sinh không thuộc lớp này");
+
+            // 3. Get student info (with User for email/avatar)
+            var student = await _uow.StudentProfiles.GetByIdWithUserAsync(studentId)
+                ?? throw new KeyNotFoundException("Không tìm thấy học sinh");
+
+            // 4. Get all lessons in class
+            var lessonList = (await _scheduleUow.Lessons.GetByClassWithScheduleEntriesAsync(classId)).ToList();
+
+            // 5. Get attendance records for this student
+            var lessonIds = lessonList.Select(l => l.Id).ToList();
+            var attendances = await _uow.Attendances.GetAttendancesByLessonIdsAsync(lessonIds);
+            var studentAttendances = attendances.Where(a => a.StudentId == studentId).ToDictionary(a => a.LessonId);
+
+            // 6. Build lesson details
+            var lessonRecords = lessonList.Select((lesson, index) =>
+            {
+                var scheduleEntry = lesson.ScheduleEntries?.FirstOrDefault();
+                studentAttendances.TryGetValue(lesson.Id, out var attendance);
+
+                return new LessonAttendanceRecordDto
+                {
+                    LessonId = lesson.Id,
+                    LessonNumber = index + 1,
+                    LessonDate = scheduleEntry?.StartTime.Date ?? lesson.CreatedAt.Date,
+                    StartTime = scheduleEntry?.StartTime ?? lesson.CreatedAt,
+                    EndTime = scheduleEntry?.EndTime ?? lesson.CreatedAt.AddHours(2),
+                    Status = attendance?.Status.ToString(),
+                    Notes = attendance?.Notes
+                };
+            }).ToList();
+
+            // 7. Calculate summary
+            var totalLessons = lessonList.Count;
+            var presentCount = studentAttendances.Values.Count(a => a.Status == AttendanceStatus.Present);
+            var lateCount = studentAttendances.Values.Count(a => a.Status == AttendanceStatus.Late);
+            var absentCount = studentAttendances.Values.Count(a => a.Status == AttendanceStatus.Absent);
+            var excusedCount = studentAttendances.Values.Count(a => a.Status == AttendanceStatus.Excused);
+            var attendanceRate = totalLessons > 0 ? (double)presentCount / totalLessons * 100 : 0;
+
+            return new StudentAttendanceDetailDto
+            {
+                StudentId = studentId,
+                StudentUserId = student.UserId!,
+                StudentName = student.User?.UserName ?? "Student",
+                Email = student.User?.Email,
+                AvatarUrl = student.User?.AvatarUrl,
+                ClassId = classId,
+                ClassName = cls.Title ?? "Lớp học",
+                TotalLessons = totalLessons,
+                PresentCount = presentCount,
+                LateCount = lateCount,
+                AbsentCount = absentCount,
+                ExcusedCount = excusedCount,
+                AttendanceRate = Math.Round(attendanceRate, 2),
+                Lessons = lessonRecords
+            };
+        }
+
+        public async Task<LessonAttendanceDetailDto> GetLessonAttendanceDetailAsync(
+            string tutorUserId, string lessonId)
+        {
+            // 1. Get lesson with class info
+            var lessonEntity = await _scheduleUow.Lessons.GetByIdWithClassAndScheduleAsync(lessonId)
+                ?? throw new KeyNotFoundException("Không tìm thấy buổi học");
+
+            if (lessonEntity.ClassId == null)
+                throw new InvalidOperationException("Buổi học không thuộc lớp nào");
+
+            // 2. Validate tutor owns class
+            var tutorProfile = await _uow.TutorProfiles.GetByUserIdAsync(tutorUserId)
+                ?? throw new KeyNotFoundException("Không tìm thấy thông tin gia sư");
+
+            if (lessonEntity.Class?.TutorId != tutorProfile.Id)
+                throw new UnauthorizedAccessException("Bạn không có quyền xem buổi học này");
+
+            // 3. Get all students in class
+            var studentAssigns = await _uow.Attendances.GetClassAssignsWithStudentsAsync(lessonEntity.ClassId);
+            var approvedStudents = studentAssigns
+                .Where(a => a.ApprovalStatus == ApprovalStatus.Approved && a.StudentId != null)
+                .ToList();
+
+            // 4. Get attendance for this lesson
+            var attendances = await _uow.Attendances.GetByLessonAsync(lessonId);
+            var attendanceDict = attendances.ToDictionary(a => a.StudentId);
+
+            // 5. Build student list
+            var studentRecords = approvedStudents.Select(assign =>
+            {
+                attendanceDict.TryGetValue(assign.StudentId!, out var attendance);
+
+                return new StudentAttendanceInLessonDto
+                {
+                    StudentId = assign.StudentId!,
+                    StudentUserId = assign.Student!.UserId!,
+                    StudentName = assign.Student!.User?.UserName ?? "Student",
+                    Email = assign.Student!.User?.Email,
+                    AvatarUrl = assign.Student!.User?.AvatarUrl,
+                    Status = attendance?.Status.ToString(),
+                    Notes = attendance?.Notes
+                };
+            }).OrderBy(s => s.StudentName).ToList();
+
+            // 6. Calculate summary
+            var totalStudents = approvedStudents.Count;
+            var presentCount = attendances.Count(a => a.Status == AttendanceStatus.Present);
+            var lateCount = attendances.Count(a => a.Status == AttendanceStatus.Late);
+            var absentCount = attendances.Count(a => a.Status == AttendanceStatus.Absent);
+            var excusedCount = attendances.Count(a => a.Status == AttendanceStatus.Excused);
+            var attendanceRate = totalStudents > 0 ? (double)presentCount / totalStudents * 100 : 0;
+
+            // 7. Get lesson number from all lessons in class
+            var allLessons = await _scheduleUow.Lessons.GetByClassWithScheduleEntriesAsync(lessonEntity.ClassId);
+            var lessonNumber = allLessons.ToList().FindIndex(l => l.Id == lessonId) + 1;
+            var scheduleEntry = lessonEntity.ScheduleEntries?.FirstOrDefault();
+
+            return new LessonAttendanceDetailDto
+            {
+                LessonId = lessonId,
+                LessonNumber = lessonNumber,
+                LessonDate = scheduleEntry?.StartTime.Date ?? lessonEntity.CreatedAt.Date,
+                StartTime = scheduleEntry?.StartTime ?? lessonEntity.CreatedAt,
+                EndTime = scheduleEntry?.EndTime ?? lessonEntity.CreatedAt.AddHours(2),
+                ClassId = lessonEntity.ClassId,
+                ClassName = lessonEntity.Class?.Title ?? "Lớp học",
+                TotalStudents = totalStudents,
+                PresentCount = presentCount,
+                LateCount = lateCount,
+                AbsentCount = absentCount,
+                ExcusedCount = excusedCount,
+                AttendanceRate = Math.Round(attendanceRate, 2),
+                Students = studentRecords
+            };
+        }
+
+        public async Task<StudentAttendanceDetailDto> GetMyClassAttendanceAsync(
+            string studentUserId, string classId)
+        {
+            // 1. Get student profile (with User for email/avatar)
+            var student = await _uow.StudentProfiles.GetByUserIdWithUserAsync(studentUserId)
+                ?? throw new KeyNotFoundException("Không tìm thấy thông tin học sinh");
+
+            // 2. Validate student belongs to class
+            var studentAssign = await _uow.ClassAssigns.GetAsync(ca => 
+                ca.ClassId == classId && ca.StudentId == student.Id && ca.ApprovalStatus == ApprovalStatus.Approved);
+            if (studentAssign == null)
+                throw new UnauthorizedAccessException("Bạn không thuộc lớp này");
+
+            // 3. Get class info
+            var cls = await _uow.Classes.GetByIdAsync(classId)
+                ?? throw new KeyNotFoundException("Không tìm thấy lớp học");
+
+            // 4. Get all lessons
+            var lessonList = (await _scheduleUow.Lessons.GetByClassWithScheduleEntriesAsync(classId)).ToList();
+
+            // 5. Get attendance records
+            var lessonIds = lessonList.Select(l => l.Id).ToList();
+            var attendances = await _uow.Attendances.GetAttendancesByLessonIdsAsync(lessonIds);
+            var myAttendances = attendances.Where(a => a.StudentId == student.Id).ToDictionary(a => a.LessonId);
+
+            // 6. Build lessons with attendance
+            var lessonRecords = lessonList.Select((lesson, index) =>
+            {
+                var scheduleEntry = lesson.ScheduleEntries?.FirstOrDefault();
+                myAttendances.TryGetValue(lesson.Id, out var attendance);
+
+                return new LessonAttendanceRecordDto
+                {
+                    LessonId = lesson.Id,
+                    LessonNumber = index + 1,
+                    LessonDate = scheduleEntry?.StartTime.Date ?? lesson.CreatedAt.Date,
+                    StartTime = scheduleEntry?.StartTime ?? lesson.CreatedAt,
+                    EndTime = scheduleEntry?.EndTime ?? lesson.CreatedAt.AddHours(2),
+                    Status = attendance?.Status.ToString(),
+                    Notes = attendance?.Notes
+                };
+            }).ToList();
+
+            // 7. Calculate summary
+            var totalLessons = lessonList.Count;
+            var presentCount = myAttendances.Values.Count(a => a.Status == AttendanceStatus.Present);
+            var lateCount = myAttendances.Values.Count(a => a.Status == AttendanceStatus.Late);
+            var absentCount = myAttendances.Values.Count(a => a.Status == AttendanceStatus.Absent);
+            var excusedCount = myAttendances.Values.Count(a => a.Status == AttendanceStatus.Excused);
+            var attendanceRate = totalLessons > 0 ? (double)presentCount / totalLessons * 100 : 0;
+
+            return new StudentAttendanceDetailDto
+            {
+                StudentId = student.Id,
+                StudentUserId = studentUserId,
+                StudentName = student.User?.UserName ?? "Student",
+                Email = student.User?.Email,
+                AvatarUrl = student.User?.AvatarUrl,
+                ClassId = classId,
+                ClassName = cls.Title ?? "Lớp học",
+                TotalLessons = totalLessons,
+                PresentCount = presentCount,
+                LateCount = lateCount,
+                AbsentCount = absentCount,
+                ExcusedCount = excusedCount,
+                AttendanceRate = Math.Round(attendanceRate, 2),
+                Lessons = lessonRecords
+            };
+        }
+
+        public async Task<StudentAttendanceDetailDto> GetChildClassAttendanceAsync(
+            string parentUserId, string studentId, string classId)
+        {
+            // 1. Validate parent-child relationship
+            var link = await _uow.ParentProfiles.GetLinkAsync(parentUserId, studentId);
+            if (link == null)
+                throw new UnauthorizedAccessException("Bạn không có quyền xem học sinh này");
+
+            // 2. Get student (with User for email/avatar)
+            var student = await _uow.StudentProfiles.GetByIdWithUserAsync(studentId)
+                ?? throw new KeyNotFoundException("Không tìm thấy học sinh");
+
+            // 3. Validate child belongs to class
+            var studentAssign = await _uow.ClassAssigns.GetAsync(ca => 
+                ca.ClassId == classId && ca.StudentId == studentId && ca.ApprovalStatus == ApprovalStatus.Approved);
+            if (studentAssign == null)
+                throw new InvalidOperationException("Con bạn không thuộc lớp này");
+
+            // 4. Get class info
+            var cls = await _uow.Classes.GetByIdAsync(classId)
+                ?? throw new KeyNotFoundException("Không tìm thấy lớp học");
+
+            // 5. Get lessons
+            var lessonList = (await _scheduleUow.Lessons.GetByClassWithScheduleEntriesAsync(classId)).ToList();
+
+            // 6. Get attendance
+            var lessonIds = lessonList.Select(l => l.Id).ToList();
+            var attendances = await _uow.Attendances.GetAttendancesByLessonIdsAsync(lessonIds);
+            var childAttendances = attendances.Where(a => a.StudentId == studentId).ToDictionary(a => a.LessonId);
+
+            // 7. Build lesson records
+            var lessonRecords = lessonList.Select((lesson, index) =>
+            {
+                var scheduleEntry = lesson.ScheduleEntries?.FirstOrDefault();
+                childAttendances.TryGetValue(lesson.Id, out var attendance);
+
+                return new LessonAttendanceRecordDto
+                {
+                    LessonId = lesson.Id,
+                    LessonNumber = index + 1,
+                    LessonDate = scheduleEntry?.StartTime.Date ?? lesson.CreatedAt.Date,
+                    StartTime = scheduleEntry?.StartTime ?? lesson.CreatedAt,
+                    EndTime = scheduleEntry?.EndTime ?? lesson.CreatedAt.AddHours(2),
+                    Status = attendance?.Status.ToString(),
+                    Notes = attendance?.Notes
+                };
+            }).ToList();
+
+            // 8. Calculate summary
+            var totalLessons = lessonList.Count;
+            var presentCount = childAttendances.Values.Count(a => a.Status == AttendanceStatus.Present);
+            var lateCount = childAttendances.Values.Count(a => a.Status == AttendanceStatus.Late);
+            var absentCount = childAttendances.Values.Count(a => a.Status == AttendanceStatus.Absent);
+            var excusedCount = childAttendances.Values.Count(a => a.Status == AttendanceStatus.Excused);
+            var attendanceRate = totalLessons > 0 ? (double)presentCount / totalLessons * 100 : 0;
+
+            return new StudentAttendanceDetailDto
+            {
+                StudentId = studentId,
+                StudentUserId = student.UserId!,
+                StudentName = student.User?.UserName ?? "Student",
+                Email = student.User?.Email,
+                AvatarUrl = student.User?.AvatarUrl,
+                ClassId = classId,
+                ClassName = cls.Title ?? "Lớp học",
+                TotalLessons = totalLessons,
+                PresentCount = presentCount,
+                LateCount = lateCount,
+                AbsentCount = absentCount,
+                ExcusedCount = excusedCount,
+                AttendanceRate = Math.Round(attendanceRate, 2),
+                Lessons = lessonRecords
+            };
+        }
     }
 }
