@@ -65,9 +65,13 @@ namespace BusinessLayer.Service.ScheduleService
 
         public async Task<IEnumerable<ClassDto>> GetAvailableClassesAsync()
         {
+            var now = DateTimeHelper.VietnamNow;
+
             var classes = await _uow.Classes.GetAllAsync(
                 filter: c => (c.Status == ClassStatus.Pending)
-                             && c.DeletedAt == null,
+                             && c.DeletedAt == null
+                             && c.CurrentStudentCount < c.StudentLimit
+                             && (c.ClassStartDate == null || c.ClassStartDate > now),
                 includes: q => q.Include(c => c.ClassSchedules)
                                 .Include(c => c.Tutor).ThenInclude(t => t.User)
             );
@@ -170,14 +174,16 @@ namespace BusinessLayer.Service.ScheduleService
             return MapToClassDto(newClass, createDto.ScheduleRules);
         }
 
-        public async Task<IEnumerable<ClassDto>> GetMyClassesAsync(string tutorUserId)
+        public async Task<IEnumerable<ClassDto>> GetMyClassesAsync(string tutorUserId, ClassStatus? statusFilter = null)
         {
             var tutorProfileId = await _tutorProfileService.GetTutorProfileIdByUserIdAsync(tutorUserId);
             if (tutorProfileId == null)
                 throw new UnauthorizedAccessException("Tài khoản gia sư không hợp lệ.");
 
             var classes = await _uow.Classes.GetAllAsync(
-                filter: c => c.TutorId == tutorProfileId && c.DeletedAt == null,
+                filter: c => c.TutorId == tutorProfileId 
+                                && c.DeletedAt == null
+                                && (statusFilter == null || c.Status == statusFilter),
                 includes: q => q.Include(c => c.ClassSchedules)
                                 .Include(c => c.Tutor).ThenInclude(t => t.User)
             );
