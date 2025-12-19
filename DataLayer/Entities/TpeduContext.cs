@@ -124,7 +124,11 @@ public partial class TpeduContext : DbContext
             entity.Property(e => e.Description).HasMaxLength(1000);
             entity.Property(e => e.EducationLevel).HasMaxLength(450);
             entity.Property(e => e.Price).HasColumnType("decimal(18, 0)");
-            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(255);
+            // Map 'Active' (old DB value) -> Ongoing (enum value)
+            entity.Property(e => e.Status).HasConversion<string>(
+                v => v.ToString(), // Enum -> string when saving
+                v => v == "Active" ? ClassStatus.Ongoing : (ClassStatus)System.Enum.Parse(typeof(ClassStatus), v, true) // String -> enum when reading
+            ).HasMaxLength(255);
             entity.Property(e => e.Mode).HasConversion<string>().HasMaxLength(50);
             entity.Property(e => e.Subject).HasMaxLength(1000);
             entity.Property(e => e.Title).HasMaxLength(255);

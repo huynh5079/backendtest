@@ -17,7 +17,9 @@ namespace DataLayer.Repositories
 
         public async Task<(IReadOnlyList<Report> items, int total)> GetPagedForTutorAsync(string tutorUserId, ReportStatus? status, string? keyword, int page, int pageSize)
         {
-            var q = _dbSet.AsNoTracking().Where(r => r.TargetUserId == tutorUserId);
+            var q = _dbSet.AsNoTracking()
+                .Include(r => r.Reporter)  // Include Reporter để lấy email/username
+                .Where(r => r.TargetUserId == tutorUserId);
 
             if (status.HasValue) q = q.Where(r => r.Status == status);
             if (!string.IsNullOrWhiteSpace(keyword)) q = q.Where(r => r.Description!.Contains(keyword));
@@ -32,7 +34,9 @@ namespace DataLayer.Repositories
 
         public async Task<(IReadOnlyList<Report> items, int total)> GetPagedForAdminAsync(ReportStatus? status, string? keyword, int page, int pageSize)
         {
-            var q = _dbSet.AsNoTracking().Where(r => r.TargetUserId == null); // null => gửi Admin
+            var q = _dbSet.AsNoTracking()
+                .Include(r => r.Reporter)  // Include Reporter để lấy email/username
+                .Where(r => r.TargetUserId == null); // null => gửi Admin
 
             if (status.HasValue) q = q.Where(r => r.Status == status);
             if (!string.IsNullOrWhiteSpace(keyword)) q = q.Where(r => r.Description!.Contains(keyword));
