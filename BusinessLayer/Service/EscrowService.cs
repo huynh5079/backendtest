@@ -122,7 +122,20 @@ namespace BusinessLayer.Service
                 return new OperationResult { Status = "Fail", Message = "Không tìm thấy hồ sơ học sinh." };
             }
 
-            var classAssign = await _uow.ClassAssigns.GetByClassAndStudentAsync(req.ClassId, studentProfileId);
+            // Tìm ClassAssign
+            ClassAssign? classAssign = null;
+            
+            // Nếu có ClassAssignId thì dùng trực tiếp (để tránh query lại và tracking conflict)
+            if (!string.IsNullOrWhiteSpace(req.ClassAssignId))
+            {
+                classAssign = await _uow.ClassAssigns.GetByIdAsync(req.ClassAssignId);
+            }
+            else
+            {
+                // Query từ DB bằng ClassId và StudentId
+                classAssign = await _uow.ClassAssigns.GetByClassAndStudentAsync(req.ClassId, studentProfileId);
+            }
+            
             if (classAssign == null)
             {
                 return new OperationResult { Status = "Fail", Message = "Học sinh chưa ghi danh vào lớp học này." };
@@ -253,6 +266,45 @@ namespace BusinessLayer.Service
             // Gửi real-time notification sau khi save
             await _notificationService.SendRealTimeNotificationAsync(payerUserId, notification, ct);
 
+            // Gửi notification cho tất cả admin về việc nhận tiền escrow (sau khi commit transaction)
+            try
+            {
+                var adminUsers = await _uow.Users.GetAllAsync(u => u.RoleName == "Admin");
+                Console.WriteLine($"[PayEscrowAsync] Tìm thấy {adminUsers.Count()} admin users để gửi notification");
+                
+                foreach (var adminUser in adminUsers)
+                {
+                    try
+                    {
+                        Console.WriteLine($"[PayEscrowAsync] Đang gửi notification cho admin {adminUser.Id} ({adminUser.Email ?? adminUser.UserName})");
+                        
+                        // Dùng CreateAccountNotificationAsync đơn giản hơn, không cần transaction ID
+                        var adminNotification = await _notificationService.CreateAccountNotificationAsync(
+                            adminUser.Id,
+                            NotificationType.WalletTransferIn,
+                            $"Hệ thống đã nhận tiền escrow {grossAmount:N0} VND từ học sinh cho lớp học. Escrow ID: {esc.Id}",
+                            req.ClassId,
+                            ct);
+                        
+                        await _uow.SaveChangesAsync();
+                        await _notificationService.SendRealTimeNotificationAsync(adminUser.Id, adminNotification, ct);
+                        
+                        Console.WriteLine($"[PayEscrowAsync] ✅ Đã gửi notification thành công cho admin {adminUser.Id}");
+                    }
+                    catch (Exception adminNotifEx)
+                    {
+                        Console.WriteLine($"[PayEscrowAsync] ❌ Lỗi khi gửi notification cho admin {adminUser.Id} về escrow: {adminNotifEx.Message}");
+                        Console.WriteLine($"[PayEscrowAsync] Stack trace: {adminNotifEx.StackTrace}");
+                    }
+                }
+            }
+            catch (Exception notifEx)
+            {
+                // Log lỗi nhưng không throw để không ảnh hưởng đến flow chính
+                Console.WriteLine($"[PayEscrowAsync] ❌ Lỗi khi gửi notification cho admin về escrow: {notifEx.Message}");
+                Console.WriteLine($"[PayEscrowAsync] Stack trace: {notifEx.StackTrace}");
+            }
+
             await tx.CommitAsync();
 
             // Tính toán các giá trị để trả về
@@ -291,16 +343,31 @@ namespace BusinessLayer.Service
         public async Task<OperationResult> RefundAsync(string adminUserId, RefundEscrowRequest req, CancellationToken ct = default)
         {
             var esc = await _uow.Escrows.GetByIdAsync(req.EscrowId, ct);
-            if (esc == null) return new OperationResult { Status = "Fail", Message = "Escrow không tồn tại" };
-            if (esc.Status != EscrowStatus.Held) return new OperationResult { Status = "Fail", Message = "Chỉ refund khi Held" };
+            if (esc == null)
+            {
+                Console.WriteLine($"RefundAsync: Escrow {req.EscrowId} không tồn tại");
+                return new OperationResult { Status = "Fail", Message = "Escrow không tồn tại" };
+            }
+            
+            if (esc.Status != EscrowStatus.Held)
+            {
+                Console.WriteLine($"RefundAsync: Escrow {req.EscrowId} có status {esc.Status}, không thể refund (cần Held)");
+                return new OperationResult { Status = "Fail", Message = $"Chỉ refund khi Held, hiện tại status: {esc.Status}" };
+            }
 
+            Console.WriteLine($"RefundAsync: Bắt đầu refund escrow {esc.Id}, số tiền: {esc.GrossAmount:N0} VND cho student {esc.StudentUserId}");
+            
             using var tx = await _uow.BeginTransactionAsync();
 
             // Rút từ ví hệ thống – nơi đang giữ escrow
             var adminWallet = await GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
             var payerWallet = await GetOrCreateWalletAsync(esc.StudentUserId, ct);
 
-            if (adminWallet.Balance < esc.GrossAmount) return new OperationResult { Status = "Fail", Message = "Số dư admin không đủ" };
+            if (adminWallet.Balance < esc.GrossAmount)
+            {
+                Console.WriteLine($"RefundAsync: Số dư admin không đủ. Số dư: {adminWallet.Balance:N0}, Cần: {esc.GrossAmount:N0}");
+                return new OperationResult { Status = "Fail", Message = "Số dư admin không đủ" };
+            }
 
             adminWallet.Balance -= esc.GrossAmount;
             payerWallet.Balance += esc.GrossAmount;
@@ -350,7 +417,8 @@ namespace BusinessLayer.Service
             await _notificationService.SendRealTimeNotificationAsync(esc.StudentUserId, notification, ct);
 
             await tx.CommitAsync();
-            return new OperationResult { Status = "Ok" };
+            Console.WriteLine($"RefundAsync: Đã hoàn tiền thành công escrow {esc.Id}, số tiền: {esc.GrossAmount:N0} VND cho student {esc.StudentUserId}");
+            return new OperationResult { Status = "Ok", Message = $"Đã hoàn tiền {esc.GrossAmount:N0} VND thành công" };
         }
 
         public async Task<CommissionCalculationDto> CalculateCommissionAsync(string classId, decimal? grossAmount = null, CancellationToken ct = default)
