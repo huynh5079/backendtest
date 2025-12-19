@@ -38,6 +38,8 @@ namespace TPEdu_API.Controllers
         [HttpGet("tutor")]
         public async Task<IActionResult> GetTutors([FromQuery] int page = 1)
         {
+            // Validate page >= 1
+            if (page < 1) page = 1;
             var rs = await _svcDirectory.GetTutorsPagedAsync(page, 5);
             var data = rs.Data.Select(x => new
             {

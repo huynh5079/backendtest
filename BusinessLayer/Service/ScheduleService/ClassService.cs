@@ -656,6 +656,22 @@ namespace BusinessLayer.Service.ScheduleService
         #region Admin Actions
 
         /// <summary>
+        /// Admin lấy tất cả lớp học (bao gồm tất cả status, không filter theo CurrentStudentCount)
+        /// </summary>
+        public async Task<IEnumerable<ClassDto>> GetAllClassesForAdminAsync(ClassStatus? statusFilter = null)
+        {
+            var classes = await _uow.Classes.GetAllAsync(
+                filter: c => c.DeletedAt == null
+                             && (statusFilter == null || c.Status == statusFilter),
+                includes: q => q.Include(c => c.ClassSchedules)
+                                .Include(c => c.Tutor).ThenInclude(t => t.User)
+            );
+            return classes
+                .OrderByDescending(c => c.CreatedAt)
+                .Select(cls => MapToClassDto(cls));
+        }
+
+        /// <summary>
         /// Admin hủy lớp 
         /// </summary>
         public async Task<CancelClassResponseDto> CancelClassByAdminAsync(string adminUserId, CancelClassRequestDto request)

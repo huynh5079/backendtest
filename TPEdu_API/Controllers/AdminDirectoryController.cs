@@ -18,6 +18,8 @@ namespace TPEdu_API.Controllers
         [HttpGet("student")]
         public async Task<IActionResult> GetStudents([FromQuery] int page = 1)
         {
+            // Validate page >= 1
+            if (page < 1) page = 1;
             var rs = await _svc.GetStudentsPagedAsync(page, 5);
             var data = rs.Data.Select(x => new
             {
@@ -45,6 +47,8 @@ namespace TPEdu_API.Controllers
         [HttpGet("parent")]
         public async Task<IActionResult> GetParents([FromQuery] int page = 1)
         {
+            // Validate page >= 1
+            if (page < 1) page = 1;
             var rs = await _svc.GetParentsPagedAsync(page, 5);
             var data = rs.Data.Select(x => new
             {
