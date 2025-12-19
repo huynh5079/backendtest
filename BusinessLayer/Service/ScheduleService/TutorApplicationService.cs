@@ -175,6 +175,7 @@ namespace BusinessLayer.Service.ScheduleService
 
             // Start Big Transaction
             var executionStrategy = _context.Database.CreateExecutionStrategy();
+            List<TutorApplication> autoRejectedApps = new List<TutorApplication>();
 
             await executionStrategy.ExecuteAsync(async () =>
             {
@@ -260,6 +261,20 @@ namespace BusinessLayer.Service.ScheduleService
                     await _uow.TutorApplications.UpdateAsync(application); // Unsave
                     await _uow.ClassRequests.UpdateAsync(request); // Unsave
 
+                    // Reject other pending applications automatically
+                    autoRejectedApps = await _context.TutorApplications
+                        .Where(x => x.ClassRequestId == request.Id && x.Id != applicationId && x.Status == ApplicationStatus.Pending)
+                        .ToListAsync();
+
+                    if (autoRejectedApps.Any())
+                    {
+                        foreach (var otherApp in autoRejectedApps)
+                        {
+                            otherApp.Status = ApplicationStatus.Rejected;
+                        }
+                        _context.TutorApplications.UpdateRange(autoRejectedApps);
+                    }
+
                     // create schedule for class based on request schedule
                     await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
                         newClass.Id,
@@ -272,7 +287,7 @@ namespace BusinessLayer.Service.ScheduleService
                     await _uow.SaveChangesAsync();
                     await transaction.CommitAsync();
 
-                    // Send notifications outside transaction
+                    // Send notifications for accepted application
                     var tutorProfile = await _mainUow.TutorProfiles.GetByIdAsync(application.TutorId);
                     if (tutorProfile != null && !string.IsNullOrEmpty(tutorProfile.UserId))
                     {
@@ -290,6 +305,44 @@ namespace BusinessLayer.Service.ScheduleService
                         {
                             // Log but no throw to not affect business logic
                             System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                        }
+                    }
+
+                    // Notify auto-rejected tutors
+                    if (autoRejectedApps.Any())
+                    {
+                        var rejectedNotifications = new List<(string UserId, Notification Notif)>();
+
+                        // Create all notifications first
+                        foreach (var rejectedApp in autoRejectedApps)
+                        {
+                            var rejectedTutorUser = (await _mainUow.TutorProfiles.GetByIdAsync(rejectedApp.TutorId))?.UserId;
+                            if (!string.IsNullOrEmpty(rejectedTutorUser))
+                            {
+                                var notif = await _notificationService.CreateAccountNotificationAsync(
+                                    rejectedTutorUser,
+                                    NotificationType.TutorApplicationRejected,
+                                    $"Đơn ứng tuyển vào lớp '{request.Subject}' đã đóng do phụ huynh/học viên chọn gia sư khác.",
+                                    rejectedApp.Id);
+
+                                rejectedNotifications.Add((rejectedTutorUser, notif));
+                            }
+                        }
+
+                        // Save all notifications
+                        if (rejectedNotifications.Any())
+                        {
+                            await _uow.SaveChangesAsync();
+
+                            // Send realtime notifications
+                            foreach (var item in rejectedNotifications)
+                            {
+                                try
+                                {
+                                    await _notificationService.SendRealTimeNotificationAsync(item.UserId, item.Notif);
+                                }
+                                catch { /* Ignore realtime error */ }
+                            }
                         }
                     }
 
