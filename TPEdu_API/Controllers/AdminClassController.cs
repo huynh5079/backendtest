@@ -32,10 +32,15 @@ namespace TPEdu_API.Controllers
             try
             {
                 var classes = await _classService.GetAllClassesForAdminAsync(status);
-                return Ok(ApiResponse<IEnumerable<ClassDto>>.Ok(classes, "Lấy danh sách lớp học thành công."));
+                var classesList = classes.ToList();
+                // Log để debug
+                Console.WriteLine($"[AdminClassController] GetAllClasses - Status filter: {status}, Count: {classesList.Count}");
+                return Ok(ApiResponse<IEnumerable<ClassDto>>.Ok(classesList, "Lấy danh sách lớp học thành công."));
             }
             catch (Exception ex)
             {
+                Console.WriteLine($"[AdminClassController] GetAllClasses - Error: {ex.Message}");
+                Console.WriteLine($"[AdminClassController] GetAllClasses - StackTrace: {ex.StackTrace}");
                 return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
             }
         }
