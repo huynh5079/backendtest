@@ -442,14 +442,15 @@ namespace BusinessLayer.Service
             await _uow.Wallets.Update(adminWallet);
 
             // 5) Ghi transaction
-            await _uow.Transactions.AddAsync(new Transaction
+            var tutorTransaction = new Transaction
             {
                 WalletId = tutorWallet.Id,
                 Type = TransactionType.DepositOut,
                 Status = TransactionStatus.Succeeded,
                 Amount = depositAmount * -1,
                 Note = $"Đặt cọc cho lớp {req.ClassId}"
-            }, ct);
+            };
+            await _uow.Transactions.AddAsync(tutorTransaction, ct);
 
             await _uow.Transactions.AddAsync(new Transaction
             {
@@ -487,10 +488,22 @@ namespace BusinessLayer.Service
                 await _uow.Classes.UpdateAsync(classEntity);
             }
 
-            await _uow.SaveChangesAsync();
+            await _uow.SaveChangesAsync(); // Save để có transaction.Id
             await tx.CommitAsync();
 
-            // 9) Gửi notification cho tất cả học sinh đã thanh toán trong lớp
+            // 9) Gửi notification cho TUTOR khi đặt cọc thành công
+            // Dùng WalletWithdraw type vì đây là trừ tiền từ ví
+            var tutorNotification = await _notificationService.CreateWalletNotificationAsync(
+                tutorUserId,
+                NotificationType.WalletWithdraw,
+                depositAmount,
+                $"Đã đặt cọc {depositAmount:N0} VND cho lớp học. Số dư ví đã được cập nhật.",
+                tutorTransaction.Id,
+                ct);
+            await _uow.SaveChangesAsync();
+            await _notificationService.SendRealTimeNotificationAsync(tutorUserId, tutorNotification, ct);
+
+            // 10) Gửi notification cho tất cả học sinh đã thanh toán trong lớp
             var allPaidEscrows = await _uow.Escrows.GetAllAsync(
                 filter: e => e.ClassId == req.ClassId && e.Status == EscrowStatus.Held);
 

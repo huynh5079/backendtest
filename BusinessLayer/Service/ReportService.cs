@@ -22,6 +22,8 @@ namespace BusinessLayer.Service
         {
             Id = r.Id,
             ReporterId = r.ReporterId,
+            ReporterEmail = r.Reporter?.Email,
+            ReporterUsername = r.Reporter?.UserName,
             TargetUserId = r.TargetUserId,
             TargetLessonId = r.TargetLessonId,
             TargetMediaId = r.TargetMediaId,
