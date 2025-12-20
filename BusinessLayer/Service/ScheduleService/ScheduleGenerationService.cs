@@ -29,7 +29,7 @@ namespace BusinessLayer.Service.ScheduleService
         /// Implement function from Interface (ClassRequest Stream)
         /// (Entity C# uses TimeOnly)
         /// </summary>
-        public async Task GenerateScheduleFromRequestAsync(string classId, string tutorId, DateTime startDate, IEnumerable<ClassRequestSchedule> scheduleRules)
+        public async Task<DateTime?> GenerateScheduleFromRequestAsync(string classId, string tutorId, DateTime startDate, IEnumerable<ClassRequestSchedule> scheduleRules)
         { 
             var standardRules = scheduleRules.Select(r => new StandardScheduleRule
             {
@@ -38,14 +38,14 @@ namespace BusinessLayer.Service.ScheduleService
                 EndTime = r.EndTime 
             });
             // Core logic function
-            await GenerateScheduleLogicAsync(classId, tutorId, startDate, standardRules);
+            return await GenerateScheduleLogicAsync(classId, tutorId, startDate, standardRules);
         }
 
         /// <summary>
         /// Implement function from Interface (Class stream created by Tutor)
         /// (Entity C# uses TimeOnly)
         /// </summary>
-        public async Task GenerateScheduleFromClassAsync(string classId, string tutorId, DateTime startDate, IEnumerable<ClassSchedule> scheduleRules)
+        public async Task<DateTime?> GenerateScheduleFromClassAsync(string classId, string tutorId, DateTime startDate, IEnumerable<ClassSchedule> scheduleRules)
         {
             var standardRules = scheduleRules.Select(r => new StandardScheduleRule
             {
@@ -56,16 +56,16 @@ namespace BusinessLayer.Service.ScheduleService
             });
 
             // Core logic function
-            await GenerateScheduleLogicAsync(classId, tutorId, startDate, standardRules);
+            return await GenerateScheduleLogicAsync(classId, tutorId, startDate, standardRules);
         }
 
         /// <summary>
         /// Core logic: Find empty slot and AddRange to Context
         /// </summary>
-        private async Task GenerateScheduleLogicAsync(string classId, string tutorId, DateTime startDate, IEnumerable<StandardScheduleRule> rules)
+        private async Task<DateTime?> GenerateScheduleLogicAsync(string classId, string tutorId, DateTime startDate, IEnumerable<StandardScheduleRule> rules)
         {
             int totalSlotsToFind = rules.Count() * 4;
-            int searchDayLimit = 100; // Tăng từ 50 lên 100 ngày để tìm đủ slot
+            int searchDayLimit = 100;
 
             var foundSlots = await FindAvailableSlotsAsync(
                 tutorId, startDate, rules, totalSlotsToFind, searchDayLimit
@@ -81,7 +81,7 @@ namespace BusinessLayer.Service.ScheduleService
                     Id = Guid.NewGuid().ToString(),
                     ClassId = classId,
                     Status = LessonStatus.SCHEDULED,
-                    Title = $"Buổi học ngày {slot.StartTimeUtc.ToLocalTime().ToString("dd/MM/yyyy")}"
+                    Title = $"Buổi học {slot.StartTimeUtc.ToLocalTime().ToString("dd/MM/yyyy")}"
                 };
                 newLessons.Add(newLesson);
 
@@ -101,6 +101,10 @@ namespace BusinessLayer.Service.ScheduleService
             // AddRange to Context (no SaveChanges)
             await _context.Lessons.AddRangeAsync(newLessons);
             await _context.ScheduleEntries.AddRangeAsync(newScheduleEntries);
+
+            var maxEndDateUtc = foundSlots.Max(s => s.EndTimeUtc);
+
+            return maxEndDateUtc;
         }
 
         /// <summary>

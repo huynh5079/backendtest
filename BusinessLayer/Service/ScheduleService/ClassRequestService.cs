@@ -412,7 +412,7 @@ public class ClassRequestService : IClassRequestService
                     await _uow.ClassRequests.UpdateAsync(request);
 
                     // call schedule generation
-                    await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
+                    var scheduleEndDate = await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
                         newClass.Id,
                         tutorProfileId,
                         request.ClassStartDate ?? DateTimeHelper.VietnamNow,
@@ -429,9 +429,14 @@ public class ClassRequestService : IClassRequestService
                     {
                         try
                         {
+                            string notiMessage;
+                            string dateInfo = scheduleEndDate.HasValue
+                                ? $" Dự kiến kết thúc vào {scheduleEndDate.Value.ToLocalTime():dd/MM/yyyy}."
+                                : "";
+
                             string msgPrefix = isOffline
-                            ? "Gia sư đã chấp nhận yêu cầu (Offline). Hãy liên hệ để bắt đầu học."
-                            : "Gia sư đã chấp nhận yêu cầu. Vui lòng thanh toán để bắt đầu học.";
+                            ? $"Gia sư đã chấp nhận yêu cầu (Offline).{dateInfo} Hãy liên hệ để bắt đầu học."
+                            : $"Gia sư đã chấp nhận yêu cầu.{dateInfo} Vui lòng thanh toán để bắt đầu học.";
 
                             var acceptNotification = await _notificationService.CreateAccountNotificationAsync(
                                 studentProfile.UserId,
@@ -445,7 +450,7 @@ public class ClassRequestService : IClassRequestService
                                 studentProfile.UserId,
                                 NotificationType.ClassCreatedFromRequest,
                                 msgPrefix,
-                                newClass.Id); // Dùng ID lớp mới tạo
+                                newClass.Id); // Use newClass.Id as RelatedEntityId
                             await _uow.SaveChangesAsync();
                             await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, createdNotification);
                         }
