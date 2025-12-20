@@ -60,6 +60,7 @@ public partial class TpeduContext : DbContext
     public virtual DbSet<FavoriteTutor> FavoriteTutors { get; set; }
     public virtual DbSet<TutorDepositEscrow> TutorDepositEscrows { get; set; }
     public virtual DbSet<SystemSettings> SystemSettings { get; set; }
+    public virtual DbSet<WithdrawalRequest> WithdrawalRequests { get; set; }
     
     // Quiz feature DbSets
     public virtual DbSet<Quiz> Quizzes { get; set; }
@@ -986,6 +987,42 @@ public partial class TpeduContext : DbContext
                 .HasForeignKey(d => d.LessonId)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK_VideoAnalysis_Lesson");
+        });
+
+        // ===== Withdrawal Request Configuration =====
+        modelBuilder.Entity<WithdrawalRequest>(entity =>
+        {
+            entity.ToTable("WithdrawalRequest");
+
+            entity.HasIndex(e => e.UserId, "IX_WithdrawalRequest_UserId");
+            entity.HasIndex(e => e.Status, "IX_WithdrawalRequest_Status");
+            entity.HasIndex(e => e.ProcessedByUserId, "IX_WithdrawalRequest_ProcessedByUserId");
+            entity.HasIndex(e => e.CreatedAt, "IX_WithdrawalRequest_CreatedAt");
+
+            entity.Property(e => e.UserId).HasMaxLength(450).IsRequired();
+            entity.Property(e => e.Amount).HasColumnType("decimal(18,2)").IsRequired();
+            entity.Property(e => e.Method).HasConversion<string>().HasMaxLength(50).IsRequired();
+            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(50).IsRequired();
+            entity.Property(e => e.RecipientInfo).HasMaxLength(500).IsRequired();
+            entity.Property(e => e.RecipientName).HasMaxLength(255);
+            entity.Property(e => e.Note).HasMaxLength(1000);
+            entity.Property(e => e.AdminNote).HasMaxLength(1000);
+            entity.Property(e => e.ProcessedByUserId).HasMaxLength(450);
+            entity.Property(e => e.PaymentId).HasMaxLength(450);
+            entity.Property(e => e.TransactionId).HasMaxLength(450);
+            entity.Property(e => e.FailureReason).HasMaxLength(1000);
+
+            entity.HasOne(d => d.User)
+                .WithMany()
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_WithdrawalRequest_User");
+
+            entity.HasOne(d => d.ProcessedByUser)
+                .WithMany()
+                .HasForeignKey(d => d.ProcessedByUserId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_WithdrawalRequest_ProcessedByUser");
         });
 
         OnModelCreatingPartial(modelBuilder);
