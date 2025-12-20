@@ -87,6 +87,8 @@ namespace BusinessLayer.Service.ScheduleService
             var executionStrategy = _context.Database.CreateExecutionStrategy();
             return await executionStrategy.ExecuteAsync(async () =>
             {
+                DateTime? scheduleEndDate = null;
+
                 using var transaction = await _context.Database.BeginTransactionAsync();
                 try
                 {
@@ -122,6 +124,34 @@ namespace BusinessLayer.Service.ScheduleService
 
                     await _uow.Classes.UpdateAsync(classEntity);
 
+                    // Only generate if no lessons exist yet
+                    var hasLessons = await _context.Lessons.AnyAsync(l => l.ClassId == classEntity.Id);
+
+                    if (!hasLessons)
+                    {
+                        if (classEntity.ClassSchedules == null || !classEntity.ClassSchedules.Any())
+                        {
+                            // Fallback: Nếu không load được schedule, thử load lại từ DB
+                            var schedules = await _context.ClassSchedules
+                                                  .Where(cs => cs.ClassId == classEntity.Id)
+                                                  .ToListAsync();
+                            classEntity.ClassSchedules = schedules;
+                        }
+
+                        if (classEntity.ClassSchedules != null && classEntity.ClassSchedules.Any())
+                        {
+                            // Gọi service sinh lịch
+                            // Lưu ý: Hàm này dùng _context.AddRangeAsync nhưng chưa SaveChanges
+                            // Việc SaveChanges sẽ được thực hiện ở dòng await _uow.SaveChangesAsync() bên dưới
+                            await _scheduleGenerationService.GenerateScheduleFromClassAsync(
+                                classEntity.Id,
+                                classEntity.TutorId,
+                                classEntity.ClassStartDate ?? DateTimeHelper.VietnamNow,
+                                classEntity.ClassSchedules
+                            );
+                        }
+                    }
+
                     // Commit Transaction
                     await _uow.SaveChangesAsync();
                     await _mainUow.SaveChangesAsync();
@@ -136,9 +166,17 @@ namespace BusinessLayer.Service.ScheduleService
 
                 try
                 {
-                // Send Notifications
-                // Notify payer about successful payment
-                await _notificationService.CreateAccountNotificationAsync(
+                    // Send Notifications
+
+                    string successMessage = $"Thanh toán thành công {classEntity.Price:N0} VND cho lớp {classEntity.Title}.";
+
+                    if (scheduleEndDate.HasValue)
+                    {
+                        var localEndDate = scheduleEndDate.Value.ToLocalTime();
+                        successMessage += $" Lớp học dự kiến kết thúc vào ngày {localEndDate:dd/MM/yyyy}.";
+                    }
+                    // Notify payer about successful payment
+                    await _notificationService.CreateAccountNotificationAsync(
                         payerUserId,
                         NotificationType.EscrowPaid,
                         $"Thanh toán thành công {classEntity.Price:N0} VND cho lớp {classEntity.Title}.",

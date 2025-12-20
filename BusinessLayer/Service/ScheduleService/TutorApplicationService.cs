@@ -280,7 +280,7 @@ namespace BusinessLayer.Service.ScheduleService
                     }
 
                     // create schedule for class based on request schedule
-                    await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
+                    var scheduleEndDate = await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
                         newClass.Id,
                         application.TutorId,
                         request.ClassStartDate ?? DateTimeHelper.VietnamNow,
@@ -356,15 +356,19 @@ namespace BusinessLayer.Service.ScheduleService
                     {
                         try
                         {
+
                             string notiMessage;
+                            string dateInfo = scheduleEndDate.HasValue
+                                ? $" Dự kiến kết thúc vào {scheduleEndDate.Value.ToLocalTime():dd/MM/yyyy}."
+                                : "";
                             // notiMessage based on mode
                             if (isOffline)
                             {
-                                notiMessage = "Lớp học Offline đã được tạo thành công. Hãy liên hệ gia sư để bắt đầu.";
+                                notiMessage = $"Lớp học Offline đã được tạo thành công.{dateInfo} Hãy liên hệ gia sư để bắt đầu.";
                             }
                             else
                             {
-                                notiMessage = "Lớp học đã được tạo. Vui lòng thanh toán để bắt đầu học.";
+                                notiMessage = $"Lớp học đã được tạo.{dateInfo} Vui lòng thanh toán để bắt đầu học.";
                             }
 
                             var classCreatedNotification = await _notificationService.CreateAccountNotificationAsync(
