@@ -501,49 +501,56 @@ public class PayOSPaymentService : IPayOSPaymentService
             descriptionText = descriptionText.Substring(0, 255);
         }
 
-        var items = new[]
-        {
-            new
-            {
-                name = descriptionText,
-                quantity = 1,
-                price = (long)payment.Amount
-            }
-        };
-
         var amount = (long)payment.Amount;
-        var expiredAt = new DateTimeOffset(DateTimeHelper.VietnamNow.AddMinutes(15)).ToUnixTimeSeconds();
+        
+        // expiredAt MUST be Unix timestamp (seconds), UTC (NOT Vietnam time)
+        var expiredAt = DateTimeOffset.UtcNow.AddMinutes(15).ToUnixTimeSeconds();
+        
+        // Normalize data before building signature (trim, no encode/decode)
+        var normalizedDescription = descriptionText.Trim();
+        var normalizedCancelUrl = _options.CancelUrl.Trim();
+        var normalizedReturnUrl = _options.ReturnUrl.Trim();
         
         // Build signature string for PayOS
-        // PayOS signature format: According to PayOS v2 API documentation
-        // Format: amount + cancelUrl + description + orderCode + returnUrl
-        // Note: Items and expiredAt are NOT included in signature for create payment request
-        // IMPORTANT: PayOS requires exact string concatenation without any separators
-        var signatureData = $"{amount}{_options.CancelUrl}{descriptionText}{orderCode}{_options.ReturnUrl}";
+        // PayOS signature format: key=value&key=value&... (alphabetical order)
+        // Format: amount=value&cancelUrl=value&description=value&expiredAt=value&orderCode=value&returnUrl=value
+        // IMPORTANT: Do NOT include items in signature - PayOS v2 does not require items for create payment
+        var signatureData = 
+            $"amount={amount}" +
+            $"&cancelUrl={normalizedCancelUrl}" +
+            $"&description={normalizedDescription}" +
+            $"&expiredAt={expiredAt}" +
+            $"&orderCode={orderCode}" +
+            $"&returnUrl={normalizedReturnUrl}";
+        
         var signature = ComputePayOSSignature(signatureData);
         
         Console.WriteLine($"[BuildCreateRequest] 🔐 Signature components:");
         Console.WriteLine($"[BuildCreateRequest] 🔐   amount={amount}");
-        Console.WriteLine($"[BuildCreateRequest] 🔐   cancelUrl={_options.CancelUrl}");
-        Console.WriteLine($"[BuildCreateRequest] 🔐   description={descriptionText}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐   cancelUrl={normalizedCancelUrl}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐   description={normalizedDescription}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐   expiredAt={expiredAt} (Unix timestamp, UTC)");
         Console.WriteLine($"[BuildCreateRequest] 🔐   orderCode={orderCode}");
-        Console.WriteLine($"[BuildCreateRequest] 🔐   returnUrl={_options.ReturnUrl}");
-        Console.WriteLine($"[BuildCreateRequest] 🔐   signatureData={signatureData}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐   returnUrl={normalizedReturnUrl}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐 SignatureData = [{signatureData}]");
+        Console.WriteLine($"[BuildCreateRequest] 🔐 Computed signature (hex) = [{signature}]");
 
+        // Build request body - DO NOT include items to match signature
+        // PayOS v2 does not require items for create payment request
         var request = new
         {
             orderCode = orderCode,
             amount = amount,
-            description = descriptionText,
-            items = items,
-            cancelUrl = _options.CancelUrl,
-            returnUrl = _options.ReturnUrl,
+            description = normalizedDescription,
+            cancelUrl = normalizedCancelUrl,
+            returnUrl = normalizedReturnUrl,
             expiredAt = expiredAt,
             signature = signature
         };
-
-        Console.WriteLine($"[BuildCreateRequest] 🔐 Signature data: {signatureData}");
-        Console.WriteLine($"[BuildCreateRequest] 🔐 Computed signature: {signature}");
+        
+        // Log JSON body that will be sent to PayOS
+        var requestJson = JsonSerializer.Serialize(request, _jsonOptions);
+        Console.WriteLine($"[BuildCreateRequest] 📤 JSON body to PayOS: {requestJson}");
 
         return request;
     }
