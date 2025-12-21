@@ -53,6 +53,9 @@ public class MomoPaymentService : IMomoPaymentService
 
     public async Task<CreateMomoPaymentResponseDto> CreatePaymentAsync(CreateMomoPaymentRequestDto request, string userId, CancellationToken ct = default)
     {
+        // Validate MoMo configuration
+        ValidateMomoConfiguration();
+        
         if (request.Amount <= 0)
             throw new ArgumentOutOfRangeException(nameof(request.Amount), "Amount must be greater than 0.");
 
@@ -127,11 +130,16 @@ public class MomoPaymentService : IMomoPaymentService
         await _uow.Payments.AddAsync(payment, ct);
 
         var momoRequest = BuildCreateRequest(payment, request.Description);
+        
+        // Debug: In ra full request JSON
+        var requestJson = JsonSerializer.Serialize(momoRequest, _jsonOptions);
+        Console.WriteLine($"[CreatePaymentAsync] 📤 Full Request JSON: {requestJson}");
+        
         await _uow.PaymentLogs.AddAsync(new PaymentLog
         {
             PaymentId = payment.Id,
             Event = "Create.Request",
-            Payload = JsonSerializer.Serialize(momoRequest, _jsonOptions)
+            Payload = requestJson
         }, ct);
 
         var httpClient = _httpClientFactory.CreateClient();
@@ -142,6 +150,10 @@ public class MomoPaymentService : IMomoPaymentService
 
         using var response = await httpClient.SendAsync(httpRequest, ct);
         var responseContent = await response.Content.ReadAsStringAsync(ct);
+        
+        // Debug: In ra response
+        Console.WriteLine($"[CreatePaymentAsync] 📥 Response Status: {response.StatusCode}");
+        Console.WriteLine($"[CreatePaymentAsync] 📥 Response Body: {responseContent}");
 
         await _uow.PaymentLogs.AddAsync(new PaymentLog
         {
@@ -166,8 +178,28 @@ public class MomoPaymentService : IMomoPaymentService
         {
             payment.Status = PaymentStatus.Failed;
             await _uow.SaveChangesAsync();
+            
+            // Get user-friendly error message
+            var errorMessage = GetMomoErrorMessage(momoResponse.ResultCode, momoResponse.Message);
+            
+            // Log detailed error information for debugging
+            _logger.LogError(
+                "MoMo create payment failed: ResultCode={ResultCode}, Message={Message}, OrderId={OrderId}, RequestId={RequestId}, Amount={Amount}. " +
+                "Configuration: PartnerCode={PartnerCode}, Endpoint={Endpoint}, ReturnUrl={ReturnUrl}, NotifyUrl={NotifyUrl}",
+                momoResponse.ResultCode, 
+                momoResponse.Message, 
+                payment.OrderId, 
+                payment.RequestId, 
+                payment.Amount,
+                _options.PartnerCode,
+                _options.EndpointCreate,
+                _options.ReturnUrl,
+                _options.NotifyUrl);
+            
             Console.WriteLine($"[CreatePaymentAsync] ❌ MoMo create payment failed: {momoResponse.Message} (code {momoResponse.ResultCode})");
-            throw new InvalidOperationException($"MoMo create payment failed: {momoResponse.Message} (code {momoResponse.ResultCode})");
+            Console.WriteLine($"[CreatePaymentAsync] ❌ Error details: {errorMessage}");
+            
+            throw new InvalidOperationException(errorMessage);
         }
 
         // QUAN TRỌNG: Validate PayUrl - phải có PayUrl hoặc ShortLink để user có thể thanh toán
@@ -1504,11 +1536,125 @@ public class MomoPaymentService : IMomoPaymentService
         return $"MM-{DateTimeHelper.VietnamNow:yyyyMMdd}-{random}";
     }
 
+    /// <summary>
+    /// Validates MoMo configuration to ensure all required settings are present.
+    /// </summary>
+    private void ValidateMomoConfiguration()
+    {
+        var errors = new List<string>();
+        
+        if (string.IsNullOrWhiteSpace(_options.PartnerCode))
+            errors.Add("PartnerCode is missing or empty");
+        
+        if (string.IsNullOrWhiteSpace(_options.AccessKey))
+            errors.Add("AccessKey is missing or empty");
+        
+        if (string.IsNullOrWhiteSpace(_options.SecretKey))
+            errors.Add("SecretKey is missing or empty");
+        
+        if (string.IsNullOrWhiteSpace(_options.EndpointCreate))
+            errors.Add("EndpointCreate is missing or empty");
+        
+        if (string.IsNullOrWhiteSpace(_options.ReturnUrl))
+            errors.Add("ReturnUrl is missing or empty");
+        
+        if (string.IsNullOrWhiteSpace(_options.NotifyUrl))
+            errors.Add("NotifyUrl is missing or empty");
+        
+        if (errors.Count > 0)
+        {
+            var errorMessage = $"MoMo configuration is invalid: {string.Join(", ", errors)}. " +
+                              "Please check your appsettings.json file.";
+            _logger.LogError(errorMessage);
+            throw new InvalidOperationException(errorMessage);
+        }
+        
+        // Log configuration (without sensitive data) for debugging
+        _logger.LogDebug(
+            "MoMo configuration validated: PartnerCode={PartnerCode}, Endpoint={Endpoint}, ReturnUrl={ReturnUrl}, NotifyUrl={NotifyUrl}",
+            _options.PartnerCode,
+            _options.EndpointCreate,
+            _options.ReturnUrl,
+            _options.NotifyUrl);
+    }
+
+    /// <summary>
+    /// Gets a user-friendly error message for MoMo error codes.
+    /// </summary>
+    private string GetMomoErrorMessage(int resultCode, string? originalMessage)
+    {
+        var baseMessage = originalMessage ?? "Unknown error";
+        
+        return resultCode switch
+        {
+            0 => "Success",
+            1 => "Invalid request parameters. Please check your payment details.",
+            2 => "Invalid amount. Amount must be greater than 0.",
+            3 => "Invalid order ID. Order ID may already exist or is invalid.",
+            4 => "Invalid partner code or access key. Please contact support.",
+            5 => "Invalid signature. Authentication failed.",
+            6 => "Invalid request type. Please contact support.",
+            7 => "Invalid redirect URL. Please contact support.",
+            8 => "Invalid IPN URL. Please contact support.",
+            9 => "Invalid extra data format.",
+            10 => "Invalid order info. Order info contains invalid characters.",
+            11 => "Invalid language code.",
+            12 => "Invalid store ID.",
+            13 => "Invalid partner name.",
+            14 => "Invalid request ID. Request ID may already exist.",
+            15 => "Invalid currency code.",
+            16 => "Invalid payment method.",
+            17 => "Invalid payment channel.",
+            18 => "Invalid payment status.",
+            19 => "Invalid transaction ID.",
+            20 => "Invalid refund amount.",
+            21 => "Invalid refund reason.",
+            22 => "Invalid refund transaction ID.",
+            23 => "Invalid refund request ID.",
+            24 => "Invalid refund signature.",
+            25 => "Invalid refund partner code.",
+            26 => "Invalid refund access key.",
+            27 => "Invalid refund order ID.",
+            28 => "Invalid refund amount format.",
+            29 => "Invalid refund currency code.",
+            30 => "Invalid refund language code.",
+            99 => $"Payment declined by MoMo: {baseMessage}. " +
+                  "This usually indicates a configuration issue. Please verify: " +
+                  "1) MoMo account is activated and has proper permissions, " +
+                  "2) Partner code, Access key, and Secret key are correct, " +
+                  "3) Return URL and Notify URL are properly configured and accessible, " +
+                  "4) Account has sufficient balance/limits. " +
+                  "Please contact MoMo support for more details.",
+            _ => $"MoMo payment error (code {resultCode}): {baseMessage}. Please contact support for assistance."
+        };
+    }
+
     private MomoCreateRequest BuildCreateRequest(Payment payment, string? description)
     {
         var amount = ((long)payment.Amount).ToString();
         var extraData = payment.ExtraData ?? string.Empty;
-        var orderInfo = description ?? $"Payment for {payment.ContextType}";
+        // Sanitize orderInfo: Loại bỏ ký tự tiếng Việt có dấu và ký tự đặc biệt
+        // MoMo có thể không chấp nhận ký tự tiếng Việt có dấu trong orderInfo
+        var orderInfo = (description ?? $"Payment_for_{payment.ContextType}").Trim();
+        // Chỉ giữ lại ký tự ASCII (chữ, số, underscore, hyphen)
+        orderInfo = new string(orderInfo.Select(c => 
+        {
+            if (char.IsLetterOrDigit(c) || c == '_' || c == '-')
+                return c;
+            if (c == ' ')
+                return '_';
+            // Bỏ qua ký tự không ASCII (tiếng Việt có dấu)
+            return '\0';
+        }).Where(c => c != '\0').ToArray());
+        
+        if (string.IsNullOrWhiteSpace(orderInfo))
+        {
+            orderInfo = "Payment";
+        }
+        if (orderInfo.Length > 250)
+        {
+            orderInfo = orderInfo.Substring(0, 250);
+        }
 
         var rawData = new List<KeyValuePair<string, string>>
         {
@@ -1525,6 +1671,22 @@ public class MomoPaymentService : IMomoPaymentService
         };
 
         var signature = Sign(rawData);
+        
+        // Debug: In ra raw string và signature để kiểm tra
+        var sortedRawData = rawData.OrderBy(p => p.Key, StringComparer.Ordinal).ToList();
+        var rawString = string.Join("&", sortedRawData.Select(p => $"{p.Key}={p.Value}"));
+        Console.WriteLine($"[BuildCreateRequest] 🔐 Raw string for signature: {rawString}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐 Generated signature: {signature}");
+        Console.WriteLine($"[BuildCreateRequest] 📋 ReturnUrl: {_options.ReturnUrl}");
+        Console.WriteLine($"[BuildCreateRequest] 📋 NotifyUrl: {_options.NotifyUrl}");
+        Console.WriteLine($"[BuildCreateRequest] 📋 PartnerCode: {_options.PartnerCode}");
+        Console.WriteLine($"[BuildCreateRequest] 📋 AccessKey: {_options.AccessKey}");
+        Console.WriteLine($"[BuildCreateRequest] 📋 Amount: {amount}, OrderId: {payment.OrderId}, RequestId: {payment.RequestId}");
+        
+        // Log to structured logger as well
+        _logger.LogDebug(
+            "Building MoMo create request: OrderId={OrderId}, RequestId={RequestId}, Amount={Amount}, OrderInfo={OrderInfo}, ReturnUrl={ReturnUrl}, NotifyUrl={NotifyUrl}",
+            payment.OrderId, payment.RequestId, amount, orderInfo, _options.ReturnUrl, _options.NotifyUrl);
 
         return new MomoCreateRequest
         {
@@ -1569,7 +1731,10 @@ public class MomoPaymentService : IMomoPaymentService
 
     private string Sign(IEnumerable<KeyValuePair<string, string>> parameters)
     {
-        var raw = string.Join("&", parameters.Select(p => $"{p.Key}={p.Value}"));
+        // QUAN TRỌNG: MoMo yêu cầu sắp xếp các parameters theo thứ tự alphabet trước khi tạo signature
+        // Đây là yêu cầu bắt buộc từ MoMo API v2 documentation
+        var sortedParams = parameters.OrderBy(p => p.Key, StringComparer.Ordinal).ToList();
+        var raw = string.Join("&", sortedParams.Select(p => $"{p.Key}={p.Value}"));
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(_options.SecretKey));
         var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(raw));
         return Convert.ToHexString(hash).ToLowerInvariant();
