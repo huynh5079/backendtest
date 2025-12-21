@@ -136,11 +136,12 @@ public class PayOSPaymentService : IPayOSPaymentService
 
         await _uow.Payments.AddAsync(payment, ct);
 
-        var payOSRequest = BuildCreateRequest(payment, request.Description, orderCode);
+        // Build request and signature - signature goes in header, NOT in body
+        var (payOSRequest, signature) = BuildCreateRequest(payment, request.Description, orderCode);
         
-        // Debug: Log full request JSON
+        // Debug: Log full request JSON (without signature in body)
         var requestJson = JsonSerializer.Serialize(payOSRequest, _jsonOptions);
-        Console.WriteLine($"[CreatePaymentAsync] 📤 Full Request JSON: {requestJson}");
+        Console.WriteLine($"[CreatePaymentAsync] 📤 Full Request JSON (no signature in body): {requestJson}");
         
         await _uow.PaymentLogs.AddAsync(new PaymentLog
         {
@@ -154,9 +155,13 @@ public class PayOSPaymentService : IPayOSPaymentService
         var httpClient = _httpClientFactory.CreateClient("PayOS");
         Console.WriteLine("[CreatePaymentAsync] ✅ Using named HttpClient 'PayOS'");
         
+        // PayOS v2 requires signature in HTTP header x-signature, NOT in JSON body
         httpClient.DefaultRequestHeaders.Add("x-client-id", _options.ClientId);
         httpClient.DefaultRequestHeaders.Add("x-api-key", _options.ApiKey);
+        httpClient.DefaultRequestHeaders.Add("x-signature", signature);
         httpClient.DefaultRequestHeaders.Add("User-Agent", "TPEdu-API/1.0");
+        
+        Console.WriteLine($"[CreatePaymentAsync] 🔐 x-signature header = [{signature}]");
         
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, _options.EndpointCreate)
         {
@@ -493,7 +498,7 @@ public class PayOSPaymentService : IPayOSPaymentService
         return timestamp * 10000 + random;
     }
 
-    private object BuildCreateRequest(Payment payment, string? description, int orderCode)
+    private (object request, string signature) BuildCreateRequest(Payment payment, string? description, int orderCode)
     {
         var descriptionText = description ?? $"Payment for {payment.ContextType}";
         if (descriptionText.Length > 255)
@@ -535,8 +540,8 @@ public class PayOSPaymentService : IPayOSPaymentService
         Console.WriteLine($"[BuildCreateRequest] 🔐 SignatureData = [{signatureData}]");
         Console.WriteLine($"[BuildCreateRequest] 🔐 Computed signature (hex) = [{signature}]");
 
-        // Build request body - DO NOT include items to match signature
-        // PayOS v2 does not require items for create payment request
+        // Build request body - DO NOT include signature in body
+        // PayOS v2 requires signature in HTTP header x-signature, NOT in JSON body
         var request = new
         {
             orderCode = orderCode,
@@ -544,15 +549,15 @@ public class PayOSPaymentService : IPayOSPaymentService
             description = normalizedDescription,
             cancelUrl = normalizedCancelUrl,
             returnUrl = normalizedReturnUrl,
-            expiredAt = expiredAt,
-            signature = signature
+            expiredAt = expiredAt
+            // NOTE: signature is NOT in body, it goes in x-signature header
         };
         
-        // Log JSON body that will be sent to PayOS
+        // Log JSON body that will be sent to PayOS (without signature)
         var requestJson = JsonSerializer.Serialize(request, _jsonOptions);
-        Console.WriteLine($"[BuildCreateRequest] 📤 JSON body to PayOS: {requestJson}");
+        Console.WriteLine($"[BuildCreateRequest] 📤 JSON body to PayOS (no signature): {requestJson}");
 
-        return request;
+        return (request, signature);
     }
 
     private string ComputePayOSSignature(string data)
