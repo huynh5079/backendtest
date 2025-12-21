@@ -27,14 +27,25 @@ public class PayOSController : ControllerBase
     {
         try
         {
+            // Log raw request for debugging
+            Console.WriteLine($"[CreatePayment] 📥 Raw request received");
+            Console.WriteLine($"[CreatePayment] 📥 ModelState.IsValid: {ModelState.IsValid}");
+            
             if (!ModelState.IsValid)
             {
                 var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage);
-                Console.WriteLine($"[CreatePayment] ❌ Model validation failed: {string.Join(", ", errors)}");
-                return BadRequest(new { Status = "Fail", Message = "Validation failed", Errors = errors });
+                var errorKeys = ModelState.Keys.Where(k => ModelState[k]?.Errors?.Count > 0);
+                Console.WriteLine($"[CreatePayment] ❌ Model validation failed:");
+                Console.WriteLine($"[CreatePayment] ❌ Error keys: {string.Join(", ", errorKeys)}");
+                Console.WriteLine($"[CreatePayment] ❌ Error messages: {string.Join(", ", errors)}");
+                
+                // Log each field value
+                Console.WriteLine($"[CreatePayment] 📥 Request values: Amount={request.Amount}, ContextType={request.ContextType}, ContextId={request.ContextId ?? "null"}, Description={request.Description ?? "null"}, ExtraData={request.ExtraData ?? "null"}");
+                
+                return BadRequest(new { Status = "Fail", Message = "Validation failed", Errors = errors, ErrorKeys = errorKeys });
             }
 
-            Console.WriteLine($"[CreatePayment] 📥 Received request: Amount={request.Amount}, ContextType={request.ContextType}, ContextId={request.ContextId ?? "null"}, Description={request.Description ?? "null"}");
+            Console.WriteLine($"[CreatePayment] ✅ Valid request: Amount={request.Amount}, ContextType={request.ContextType}, ContextId={request.ContextId ?? "null"}, Description={request.Description ?? "null"}");
             
             var userId = User.RequireUserId();
             var response = await _payOSPaymentService.CreatePaymentAsync(request, userId, ct);

@@ -19,15 +19,28 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using StackExchange.Redis;
+using System.Net;
+using System.Security.Authentication;
 using System.Text;
 using System.Text.Json.Serialization;
 using TPEdu_API.Common.Errors;
 using TPEdu_API.Services;
 
-// Note: ServicePointManager doesn't work in .NET Core/5+
-// TLS configuration is done in HttpClientHandler instead
-
 var builder = WebApplication.CreateBuilder(args);
+
+// Configure TLS 1.2 for PayOS API (only in Development)
+// Note: ServicePointManager may not work in .NET Core/5+, but we set it anyway for compatibility
+// In Production, TLS is handled by the cloud platform
+if (builder.Environment.IsDevelopment())
+{
+    ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+    Console.WriteLine("[Program.cs] 🔧 Development: ServicePointManager.SecurityProtocol = Tls12");
+}
+
+// Log environment to ensure correct appsettings file is loaded
+Console.WriteLine($"🔧 ENVIRONMENT = {builder.Environment.EnvironmentName}");
+Console.WriteLine($"🔧 IsDevelopment = {builder.Environment.IsDevelopment()}");
+Console.WriteLine($"🔧 IsProduction = {builder.Environment.IsProduction()}");
 
 // Configure Kestrel for large file uploads (documents, videos)
 builder.WebHost.ConfigureKestrel(options =>
@@ -226,26 +239,41 @@ builder.Services.Configure<FrontendSettings>(builder.Configuration.GetSection("F
 builder.Services.AddHttpClient();
 
 // Configure HttpClient for PayOS
-// In development: bypass SSL validation (for local testing)
-// In production: use proper SSL validation
+// Development: bypass SSL cert validation for local testing
+// Production: use proper SSL validation (cloud platform handles TLS)
 builder.Services.AddHttpClient("PayOS", client =>
 {
     // Configure timeout
-    client.Timeout = TimeSpan.FromSeconds(30);
+    client.Timeout = TimeSpan.FromSeconds(60);
 }).ConfigurePrimaryHttpMessageHandler(() =>
 {
-    var handler = new HttpClientHandler
-    {
-        SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13
-    };
-    
-    // Only bypass SSL validation in Development environment
     if (builder.Environment.IsDevelopment())
     {
-        handler.ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true;
+        // DEVELOPMENT: Bypass SSL validation for local testing
+        var handler = new HttpClientHandler
+        {
+            SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+            ServerCertificateCustomValidationCallback =
+                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
+            AutomaticDecompression = System.Net.DecompressionMethods.All,
+            UseProxy = true
+        };
+        Console.WriteLine("[Program.cs] ✅ Development: HttpClient 'PayOS' configured with SSL bypass");
+        return handler;
     }
-    
-    return handler;
+    else
+    {
+        // PRODUCTION: Use proper SSL validation
+        var handler = new HttpClientHandler
+        {
+            SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+            AutomaticDecompression = System.Net.DecompressionMethods.All
+            // Note: ServerCertificateCustomValidationCallback is NOT set in production
+            // This ensures proper SSL certificate validation
+        };
+        Console.WriteLine("[Program.cs] ✅ Production: HttpClient 'PayOS' configured with proper SSL validation");
+        return handler;
+    }
 });
 
 // Redis (Azure Cache for Redis)

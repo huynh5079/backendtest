@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Security;
@@ -48,6 +49,18 @@ public class PayOSPaymentService : IPayOSPaymentService
         _options = payOSOptions.Value;
         _systemWalletOptions = systemWalletOptions.Value;
         _uow = uow;
+        
+        // Log PayOS configuration on service initialization
+        Console.WriteLine($"[PayOSPaymentService] ⚙️ PayOS Configuration loaded:");
+        Console.WriteLine($"[PayOSPaymentService] ⚙️   ClientId = {_options.ClientId ?? "NULL"}");
+        Console.WriteLine($"[PayOSPaymentService] ⚙️   ApiKey = {(_options.ApiKey?.Length > 0 ? "***" + _options.ApiKey.Substring(Math.Max(0, _options.ApiKey.Length - 4)) : "NULL")}");
+        Console.WriteLine($"[PayOSPaymentService] ⚙️   ChecksumKey = {(_options.ChecksumKey?.Length > 0 ? "***" + _options.ChecksumKey.Substring(Math.Max(0, _options.ChecksumKey.Length - 4)) : "NULL")} (length: {_options.ChecksumKey?.Length ?? 0})");
+        Console.WriteLine($"[PayOSPaymentService] ⚙️   EndpointCreate = {_options.EndpointCreate ?? "NULL"}");
+        Console.WriteLine($"[PayOSPaymentService] ⚙️   ReturnUrl = {_options.ReturnUrl ?? "NULL"}");
+        Console.WriteLine($"[PayOSPaymentService] ⚙️   CancelUrl = {_options.CancelUrl ?? "NULL"}");
+        
+        // Validate configuration
+        ValidatePayOSConfiguration();
         _notificationService = notificationService;
         _walletService = walletService;
         _emailService = emailService;
@@ -65,208 +78,281 @@ public class PayOSPaymentService : IPayOSPaymentService
         {
             // Validate PayOS configuration
             ValidatePayOSConfiguration();
-            
+
             if (request.Amount <= 0)
                 throw new ArgumentOutOfRangeException(nameof(request.Amount), "Amount must be greater than 0.");
 
-        // Determine ContextId based on ContextType
-        string contextId;
-        switch (request.ContextType)
-        {
-            case PaymentContextType.Escrow:
-                if (string.IsNullOrWhiteSpace(request.ContextId))
-                    throw new ArgumentException("ContextId is required for Escrow payment.", nameof(request.ContextId));
-                
-                var escrow = await _uow.Escrows.GetByIdAsync(request.ContextId, ct);
-                if (escrow == null)
-                    throw new ArgumentException("Escrow not found.", nameof(request.ContextId));
-                
-                contextId = request.ContextId;
-                break;
-
-            case PaymentContextType.WalletDeposit:
-                if (string.IsNullOrWhiteSpace(request.ContextId))
-                {
-                    var authenticatedUser = await _uow.Users.GetByIdAsync(userId);
-                    if (authenticatedUser == null)
-                        throw new ArgumentException("Authenticated user not found.", nameof(userId));
-                    
-                    contextId = userId;
-                    _logger.LogInformation(
-                        "WalletDeposit payment: ContextId not provided, using userId from authentication: {UserId}",
-                        userId);
-                }
-                else
-                {
-                    if (request.ContextId != userId)
-                    {
-                        throw new UnauthorizedAccessException(
-                            $"You can only create WalletDeposit payment for your own account. " +
-                            $"Provided ContextId: {request.ContextId}, Your UserId: {userId}");
-                    }
-                    
-                    var user = await _uow.Users.GetByIdAsync(request.ContextId);
-                    if (user == null)
-                        throw new ArgumentException("User not found.", nameof(request.ContextId));
-                    
-                    contextId = request.ContextId;
-                }
-                break;
-
-            default:
-                throw new ArgumentOutOfRangeException(nameof(request.ContextType));
-        }
-
-        // Generate OrderCode (PayOS uses int, not string)
-        var orderCode = GenerateOrderCode();
-        
-        var payment = new Payment
-        {
-            Provider = PaymentProvider.PayOS,
-            OrderId = orderCode.ToString(), // Store as string for compatibility
-            RequestId = Guid.NewGuid().ToString(),
-            Amount = request.Amount,
-            Currency = "VND",
-            Status = PaymentStatus.Pending,
-            ContextType = request.ContextType,
-            ContextId = contextId,
-            Message = request.Description,
-            ExtraData = request.ExtraData,
-        };
-
-        await _uow.Payments.AddAsync(payment, ct);
-
-        // Build request and signature - signature goes in header, NOT in body
-        var (payOSRequest, signature) = BuildCreateRequest(payment, request.Description, orderCode);
-        
-        // Debug: Log full request JSON (without signature in body)
-        var requestJson = JsonSerializer.Serialize(payOSRequest, _jsonOptions);
-        Console.WriteLine($"[CreatePaymentAsync] 📤 Full Request JSON (no signature in body): {requestJson}");
-        
-        await _uow.PaymentLogs.AddAsync(new PaymentLog
-        {
-            PaymentId = payment.Id,
-            Event = "Create.Request",
-            Payload = requestJson
-        }, ct);
-
-        // Use named HttpClient "PayOS" configured in Program.cs with SSL bypass
-        // Named clients from IHttpClientFactory are managed and don't need disposal
-        // IMPORTANT: Do NOT use DefaultRequestHeaders.Add() for PayOS headers
-        // HttpClient is reused, DefaultRequestHeaders will accumulate and create duplicate headers
-        // PayOS will receive multiple x-signature headers → code 20: invalid request
-        var httpClient = _httpClientFactory.CreateClient("PayOS");
-        Console.WriteLine("[CreatePaymentAsync] ✅ Using named HttpClient 'PayOS'");
-        
-        // PayOS v2 requires signature in HTTP header x-signature, NOT in JSON body
-        // Use HttpRequestMessage.Headers (per-request) instead of DefaultRequestHeaders (shared)
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, _options.EndpointCreate);
-        
-        // Add headers to THIS request only (not shared across requests)
-        httpRequest.Headers.Add("x-client-id", _options.ClientId);
-        httpRequest.Headers.Add("x-api-key", _options.ApiKey);
-        httpRequest.Headers.Add("x-signature", signature);
-        httpRequest.Headers.Add("User-Agent", "TPEdu-API/1.0");
-        
-        httpRequest.Content = new StringContent(
-            JsonSerializer.Serialize(payOSRequest, _jsonOptions),
-            Encoding.UTF8,
-            "application/json"
-        );
-        
-        Console.WriteLine($"[CreatePaymentAsync] 🔐 x-signature header = [{signature}]");
-
-        Console.WriteLine($"[CreatePaymentAsync] 🌐 Sending request to: {_options.EndpointCreate}");
-        using var response = await httpClient.SendAsync(httpRequest, ct);
-        var responseContent = await response.Content.ReadAsStringAsync(ct);
-        
-        Console.WriteLine($"[CreatePaymentAsync] 📥 Response Status: {response.StatusCode}");
-        Console.WriteLine($"[CreatePaymentAsync] 📥 Response Body: {responseContent}");
-        
-        // Log nếu HTTP status không thành công
-        if (!response.IsSuccessStatusCode)
-        {
-            _logger.LogError(
-                "PayOS API returned non-success status: {StatusCode}, Response: {ResponseContent}",
-                response.StatusCode, responseContent);
-            payment.Status = PaymentStatus.Failed;
-            payment.Message = $"PayOS API error: {response.StatusCode} - {responseContent}";
-            await _uow.SaveChangesAsync();
-            throw new InvalidOperationException($"PayOS API returned error: {response.StatusCode}. Response: {responseContent}");
-        }
-
-        await _uow.PaymentLogs.AddAsync(new PaymentLog
-        {
-            PaymentId = payment.Id,
-            Event = "Create.Response",
-            Payload = responseContent
-        }, ct);
-
-        CreatePayOSPaymentResponseDto? payOSResponse;
-        try
-        {
-            payOSResponse = JsonSerializer.Deserialize<CreatePayOSPaymentResponseDto>(responseContent, _jsonOptions);
-            if (payOSResponse == null)
+            // Determine ContextId based on ContextType
+            string contextId;
+            switch (request.ContextType)
             {
-                _logger.LogError("PayOS response is null. Response content: {ResponseContent}", responseContent);
-                throw new InvalidOperationException($"PayOS create payment response is invalid. Response: {responseContent}");
+                case PaymentContextType.Escrow:
+                    if (string.IsNullOrWhiteSpace(request.ContextId))
+                        throw new ArgumentException("ContextId is required for Escrow payment.", nameof(request.ContextId));
+
+                    var escrow = await _uow.Escrows.GetByIdAsync(request.ContextId, ct);
+                    if (escrow == null)
+                        throw new ArgumentException("Escrow not found.", nameof(request.ContextId));
+
+                    contextId = request.ContextId;
+                    break;
+
+                case PaymentContextType.WalletDeposit:
+                    if (string.IsNullOrWhiteSpace(request.ContextId))
+                    {
+                        var authenticatedUser = await _uow.Users.GetByIdAsync(userId);
+                        if (authenticatedUser == null)
+                            throw new ArgumentException("Authenticated user not found.", nameof(userId));
+
+                        contextId = userId;
+                        _logger.LogInformation(
+                            "WalletDeposit payment: ContextId not provided, using userId from authentication: {UserId}",
+                            userId);
+                    }
+                    else
+                    {
+                        if (request.ContextId != userId)
+                        {
+                            throw new UnauthorizedAccessException(
+                                $"You can only create WalletDeposit payment for your own account. " +
+                                $"Provided ContextId: {request.ContextId}, Your UserId: {userId}");
+                        }
+
+                        var user = await _uow.Users.GetByIdAsync(request.ContextId);
+                        if (user == null)
+                            throw new ArgumentException("User not found.", nameof(request.ContextId));
+
+                        contextId = request.ContextId;
+                    }
+                    break;
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(request.ContextType));
             }
-        }
-        catch (JsonException ex)
-        {
-            _logger.LogError(ex, "Failed to deserialize PayOS response. Response content: {ResponseContent}", responseContent);
-            throw new InvalidOperationException($"PayOS create payment response is invalid JSON. Response: {responseContent}. Error: {ex.Message}");
-        }
 
-        Console.WriteLine($"[CreatePaymentAsync] 📥 PayOS response: Code={payOSResponse.Code}, Desc={payOSResponse.Desc}");
-        _logger.LogInformation(
-            "PayOS create payment response: Code={Code}, Desc={Desc}, OrderCode={OrderCode}",
-            payOSResponse.Code, payOSResponse.Desc, payOSResponse.Data?.OrderCode ?? 0);
+            // Generate OrderCode (PayOS uses int, not string)
+            var orderCode = GenerateOrderCode();
 
-        // PayOS uses string code, convert to int for ResultCode
-        payment.ResultCode = int.TryParse(payOSResponse.Code, out var codeInt) ? codeInt : -1;
-        payment.Message = payOSResponse.Desc;
+            var payment = new Payment
+            {
+                Provider = PaymentProvider.PayOS,
+                OrderId = orderCode.ToString(), // Store as string for compatibility
+                RequestId = Guid.NewGuid().ToString(),
+                Amount = request.Amount,
+                Currency = "VND",
+                Status = PaymentStatus.Pending,
+                ContextType = request.ContextType,
+                ContextId = contextId,
+                Message = request.Description,
+                ExtraData = request.ExtraData,
+            };
 
-        if (payOSResponse.Code != "00" || payOSResponse.Data == null)
-        {
-            payment.Status = PaymentStatus.Failed;
-            await _uow.SaveChangesAsync();
-            
-            var errorMessage = GetPayOSErrorMessage(payOSResponse.Code, payOSResponse.Desc);
-            
-            _logger.LogError(
-                "PayOS create payment failed: Code={Code}, Desc={Desc}, OrderCode={OrderCode}, PaymentId={PaymentId}",
-                payOSResponse.Code, payOSResponse.Desc, orderCode, payment.Id);
-            
-            Console.WriteLine($"[CreatePaymentAsync] ❌ PayOS create payment failed: {payOSResponse.Desc} (code {payOSResponse.Code})");
-            
-            throw new InvalidOperationException(errorMessage);
-        }
+            await _uow.Payments.AddAsync(payment, ct);
 
-        // Validate QR code or checkout URL
-        if (string.IsNullOrWhiteSpace(payOSResponse.Data.QrCode) && 
-            string.IsNullOrWhiteSpace(payOSResponse.Data.CheckoutUrl))
-        {
-            payment.Status = PaymentStatus.Failed;
-            await _uow.SaveChangesAsync();
-            Console.WriteLine($"[CreatePaymentAsync] ❌ PayOS không trả về QR code hoặc CheckoutUrl. Response: {responseContent}");
-            _logger.LogError(
-                "PayOS create payment thành công (Code=00) nhưng không có QR code hoặc CheckoutUrl. PaymentId={PaymentId}, OrderCode={OrderCode}, Response={Response}",
-                payment.Id, orderCode, responseContent);
-            throw new InvalidOperationException("PayOS không trả về QR code hoặc CheckoutUrl. Không thể tạo payment link.");
-        }
+            // Build request and signature - signature goes in header, NOT in body
+            var (payOSRequest, signature) = BuildCreateRequest(payment, request.Description, orderCode);
 
-        await _uow.SaveChangesAsync();
+            // Debug: Log full request JSON (without signature in body)
+            var requestJson = JsonSerializer.Serialize(payOSRequest, _jsonOptions);
+            Console.WriteLine($"[CreatePaymentAsync] 📤 Full Request JSON (no signature in body): {requestJson}");
 
-        // Set PaymentId in response
-        payOSResponse.PaymentId = payment.Id;
-        
-        var qrCodePreview = !string.IsNullOrWhiteSpace(payOSResponse.Data.QrCode) 
-            ? payOSResponse.Data.QrCode.Substring(0, Math.Min(50, payOSResponse.Data.QrCode.Length)) + "..." 
-            : "NULL";
-        Console.WriteLine($"[CreatePaymentAsync] ✅ Tạo payment thành công: PaymentId={payment.Id}, OrderCode={orderCode}, QRCode={qrCodePreview}");
+            await _uow.PaymentLogs.AddAsync(new PaymentLog
+            {
+                PaymentId = payment.Id,
+                Event = "Create.Request",
+                Payload = requestJson
+            }, ct);
 
-        return payOSResponse;
+            // Use named HttpClient "PayOS" configured in Program.cs with SSL bypass
+            // Named clients from IHttpClientFactory are managed and don't need disposal
+            // IMPORTANT: Do NOT use DefaultRequestHeaders.Add() for PayOS headers
+            // HttpClient is reused, DefaultRequestHeaders will accumulate and create duplicate headers
+            // PayOS will receive multiple x-signature headers → code 20: invalid request
+            var httpClient = _httpClientFactory.CreateClient("PayOS");
+            Console.WriteLine("[CreatePaymentAsync] ✅ Using named HttpClient 'PayOS'");
+
+            // PayOS v2 requires signature in HTTP header x-signature, NOT in JSON body
+            // Use HttpRequestMessage.Headers (per-request) instead of DefaultRequestHeaders (shared)
+            using var httpRequest = new HttpRequestMessage(HttpMethod.Post, _options.EndpointCreate);
+
+            // Add headers to THIS request only (not shared across requests)
+            httpRequest.Headers.Add("x-client-id", _options.ClientId);
+            httpRequest.Headers.Add("x-api-key", _options.ApiKey);
+            httpRequest.Headers.Add("x-signature", signature);
+            httpRequest.Headers.Add("User-Agent", "TPEdu-API/1.0");
+
+            httpRequest.Content = new StringContent(
+                JsonSerializer.Serialize(payOSRequest, _jsonOptions),
+                Encoding.UTF8,
+                "application/json"
+            );
+
+            Console.WriteLine($"[CreatePaymentAsync] 🔐 x-signature header = [{signature}]");
+
+            Console.WriteLine($"[CreatePaymentAsync] 🌐 Sending request to: {_options.EndpointCreate}");
+            Console.WriteLine($"[CreatePaymentAsync] 🔧 HttpClient BaseAddress: {httpClient.BaseAddress}");
+            Console.WriteLine($"[CreatePaymentAsync] 🔧 HttpClient Timeout: {httpClient.Timeout}");
+
+            HttpResponseMessage response;
+            string responseContent;
+
+            try
+            {
+                response = await httpClient.SendAsync(httpRequest, ct);
+                responseContent = await response.Content.ReadAsStringAsync(ct);
+            }
+             catch (HttpRequestException httpEx)
+             {
+                 // Log SSL/TLS connection errors in detail
+                 Console.WriteLine($"[CreatePaymentAsync] ❌ HTTP Request Exception: {httpEx.Message}");
+                 Console.WriteLine($"[CreatePaymentAsync] ❌ Inner Exception Type: {httpEx.InnerException?.GetType().Name ?? "None"}");
+                 Console.WriteLine($"[CreatePaymentAsync] ❌ Inner Exception Message: {httpEx.InnerException?.Message ?? "None"}");
+                 Console.WriteLine($"[CreatePaymentAsync] ❌ Inner Exception StackTrace: {httpEx.InnerException?.StackTrace ?? "None"}");
+                 Console.WriteLine($"[CreatePaymentAsync] ❌ StackTrace: {httpEx.StackTrace}");
+                 
+                 // Check if it's a network/SSL issue
+                 var innerEx = httpEx.InnerException;
+                 var isSslError = innerEx != null && (
+                     innerEx.Message.Contains("SSL") ||
+                     innerEx.Message.Contains("TLS") ||
+                     innerEx.Message.Contains("certificate") ||
+                     innerEx.Message.Contains("forcibly closed") ||
+                     innerEx.Message.Contains("transport connection")
+                 );
+                 
+                 if (isSslError)
+                 {
+                     Console.WriteLine($"[CreatePaymentAsync] ⚠️ SSL/TLS Connection Error Detected");
+                     Console.WriteLine($"[CreatePaymentAsync] 💡 Troubleshooting suggestions:");
+                     Console.WriteLine($"[CreatePaymentAsync]   1. Check if firewall/antivirus is blocking HTTPS connections");
+                     Console.WriteLine($"[CreatePaymentAsync]   2. Try disabling antivirus temporarily");
+                     Console.WriteLine($"[CreatePaymentAsync]   3. Check if corporate proxy is blocking the connection");
+                     Console.WriteLine($"[CreatePaymentAsync]   4. Verify PayOS endpoint is accessible: {_options.EndpointCreate}");
+                     Console.WriteLine($"[CreatePaymentAsync]   5. Try using a different network (mobile hotspot)");
+                 }
+ 
+                 _logger.LogError(httpEx,
+                     "SSL/TLS connection error when calling PayOS API. Endpoint: {Endpoint}, Error: {ErrorMessage}, Inner: {InnerException}, InnerType: {InnerType}",
+                     _options.EndpointCreate, 
+                     httpEx.Message, 
+                     httpEx.InnerException?.Message,
+                     httpEx.InnerException?.GetType().Name);
+ 
+                 payment.Status = PaymentStatus.Failed;
+                 await _uow.SaveChangesAsync();
+ 
+                 var errorDetails = isSslError 
+                     ? $"SSL/TLS connection error. This may be caused by firewall, antivirus, or network restrictions. " +
+                       $"Try: 1) Disable antivirus temporarily, 2) Check firewall settings, 3) Try different network. " +
+                       $"Endpoint: {_options.EndpointCreate}. Error: {httpEx.Message}. Inner: {httpEx.InnerException?.Message ?? "None"}"
+                     : $"The SSL connection could not be established, see inner exception. " +
+                       $"Endpoint: {_options.EndpointCreate}. Error: {httpEx.Message}. Inner: {httpEx.InnerException?.Message ?? "None"}";
+ 
+                 throw new InvalidOperationException($"{errorDetails}. Please check the logs for more details.", httpEx);
+             }
+            catch (TaskCanceledException timeoutEx)
+            {
+                Console.WriteLine($"[CreatePaymentAsync] ❌ Request timeout: {timeoutEx.Message}");
+                _logger.LogError(timeoutEx, "PayOS API request timeout. Endpoint: {Endpoint}", _options.EndpointCreate);
+
+                payment.Status = PaymentStatus.Failed;
+                await _uow.SaveChangesAsync();
+
+                throw new InvalidOperationException(
+                    $"Request to PayOS API timed out. Endpoint: {_options.EndpointCreate}. " +
+                    $"Please check the logs for more details.", timeoutEx);
+            }
+
+            using (response)
+            {
+                Console.WriteLine($"[CreatePaymentAsync] 📥 Response Status: {response.StatusCode}");
+                Console.WriteLine($"[CreatePaymentAsync] 📥 Response Body: {responseContent}");
+
+                // Log nếu HTTP status không thành công
+                if (!response.IsSuccessStatusCode)
+                {
+                    _logger.LogError(
+                        "PayOS API returned non-success status: {StatusCode}, Response: {ResponseContent}",
+                        response.StatusCode, responseContent);
+                    payment.Status = PaymentStatus.Failed;
+                    payment.Message = $"PayOS API error: {response.StatusCode} - {responseContent}";
+                    await _uow.SaveChangesAsync();
+                    throw new InvalidOperationException($"PayOS API returned error: {response.StatusCode}. Response: {responseContent}");
+                }
+
+                await _uow.PaymentLogs.AddAsync(new PaymentLog
+                {
+                    PaymentId = payment.Id,
+                    Event = "Create.Response",
+                    Payload = responseContent
+                }, ct);
+
+                CreatePayOSPaymentResponseDto? payOSResponse;
+                try
+                {
+                    payOSResponse = JsonSerializer.Deserialize<CreatePayOSPaymentResponseDto>(responseContent, _jsonOptions);
+                    if (payOSResponse == null)
+                    {
+                        _logger.LogError("PayOS response is null. Response content: {ResponseContent}", responseContent);
+                        throw new InvalidOperationException($"PayOS create payment response is invalid. Response: {responseContent}");
+                    }
+                }
+                catch (JsonException ex)
+                {
+                    _logger.LogError(ex, "Failed to deserialize PayOS response. Response content: {ResponseContent}", responseContent);
+                    throw new InvalidOperationException($"PayOS create payment response is invalid JSON. Response: {responseContent}. Error: {ex.Message}");
+                }
+
+                Console.WriteLine($"[CreatePaymentAsync] 📥 PayOS response: Code={payOSResponse.Code}, Desc={payOSResponse.Desc}");
+                _logger.LogInformation(
+                    "PayOS create payment response: Code={Code}, Desc={Desc}, OrderCode={OrderCode}",
+                    payOSResponse.Code, payOSResponse.Desc, payOSResponse.Data?.OrderCode ?? 0);
+
+                // PayOS uses string code, convert to int for ResultCode
+                payment.ResultCode = int.TryParse(payOSResponse.Code, out var codeInt) ? codeInt : -1;
+                payment.Message = payOSResponse.Desc;
+
+                if (payOSResponse.Code != "00" || payOSResponse.Data == null)
+                {
+                    payment.Status = PaymentStatus.Failed;
+                    await _uow.SaveChangesAsync();
+
+                    var errorMessage = GetPayOSErrorMessage(payOSResponse.Code, payOSResponse.Desc);
+
+                    _logger.LogError(
+                        "PayOS create payment failed: Code={Code}, Desc={Desc}, OrderCode={OrderCode}, PaymentId={PaymentId}",
+                        payOSResponse.Code, payOSResponse.Desc, orderCode, payment.Id);
+
+                    Console.WriteLine($"[CreatePaymentAsync] ❌ PayOS create payment failed: {payOSResponse.Desc} (code {payOSResponse.Code})");
+
+                    throw new InvalidOperationException(errorMessage);
+                }
+
+                // Validate QR code or checkout URL
+                if (string.IsNullOrWhiteSpace(payOSResponse.Data.QrCode) &&
+                    string.IsNullOrWhiteSpace(payOSResponse.Data.CheckoutUrl))
+                {
+                    payment.Status = PaymentStatus.Failed;
+                    await _uow.SaveChangesAsync();
+                    Console.WriteLine($"[CreatePaymentAsync] ❌ PayOS không trả về QR code hoặc CheckoutUrl. Response: {responseContent}");
+                    _logger.LogError(
+                        "PayOS create payment thành công (Code=00) nhưng không có QR code hoặc CheckoutUrl. PaymentId={PaymentId}, OrderCode={OrderCode}, Response={Response}",
+                        payment.Id, orderCode, responseContent);
+                    throw new InvalidOperationException("PayOS không trả về QR code hoặc CheckoutUrl. Không thể tạo payment link.");
+                }
+
+                await _uow.SaveChangesAsync();
+
+                // Set PaymentId in response
+                payOSResponse.PaymentId = payment.Id;
+
+                var qrCodePreview = !string.IsNullOrWhiteSpace(payOSResponse.Data.QrCode)
+                    ? payOSResponse.Data.QrCode.Substring(0, Math.Min(50, payOSResponse.Data.QrCode.Length)) + "..."
+                    : "NULL";
+                Console.WriteLine($"[CreatePaymentAsync] ✅ Tạo payment thành công: PaymentId={payment.Id}, OrderCode={orderCode}, QRCode={qrCodePreview}");
+
+                return payOSResponse;
+            }
         }
         catch (InvalidOperationException)
         {
@@ -286,8 +372,8 @@ public class PayOSPaymentService : IPayOSPaymentService
         catch (Exception ex)
         {
             // Log unexpected errors
-            _logger.LogError(ex, 
-                "Unexpected error in CreatePaymentAsync: {ErrorMessage}. StackTrace: {StackTrace}", 
+            _logger.LogError(ex,
+                "Unexpected error in CreatePaymentAsync: {ErrorMessage}. StackTrace: {StackTrace}",
                 ex.Message, ex.StackTrace);
             throw new InvalidOperationException(
                 $"An unexpected error occurred while creating PayOS payment: {ex.Message}. " +
@@ -516,10 +602,15 @@ public class PayOSPaymentService : IPayOSPaymentService
 
         var amount = (long)payment.Amount;
         
-        // Normalize data before building signature (trim, no encode/decode)
-        var normalizedDescription = descriptionText.Trim();
-        var normalizedCancelUrl = _options.CancelUrl.Trim();
-        var normalizedReturnUrl = _options.ReturnUrl.Trim();
+        // Normalize data before building signature
+        // CRITICAL: PayOS is very strict - any character mismatch will cause code 20
+        // 1. Remove Vietnamese accents to avoid encoding issues
+        // 2. Trim whitespace and newlines
+        // 3. Ensure URLs match exactly with appsettings
+        var normalizedDescription = RemoveVietnameseAccents(descriptionText.Trim());
+        // Remove any newlines, tabs, or extra spaces from URLs
+        var normalizedCancelUrl = _options.CancelUrl.Trim().Replace("\n", "").Replace("\r", "").Replace("\t", "");
+        var normalizedReturnUrl = _options.ReturnUrl.Trim().Replace("\n", "").Replace("\r", "").Replace("\t", "");
         
         // Build signature string for PayOS
         // PayOS signature format: key=value&key=value&... (alphabetical order)
@@ -536,14 +627,27 @@ public class PayOSPaymentService : IPayOSPaymentService
         
         var signature = ComputePayOSSignature(signatureData);
         
-        Console.WriteLine($"[BuildCreateRequest] 🔐 Signature components:");
-        Console.WriteLine($"[BuildCreateRequest] 🔐   amount={amount}");
-        Console.WriteLine($"[BuildCreateRequest] 🔐   cancelUrl={normalizedCancelUrl}");
-        Console.WriteLine($"[BuildCreateRequest] 🔐   description={normalizedDescription}");
-        Console.WriteLine($"[BuildCreateRequest] 🔐   orderCode={orderCode}");
-        Console.WriteLine($"[BuildCreateRequest] 🔐   returnUrl={normalizedReturnUrl}");
-        Console.WriteLine($"[BuildCreateRequest] 🔐 SignatureData = [{signatureData}]");
-        Console.WriteLine($"[BuildCreateRequest] 🔐 Computed signature (hex) = [{signature}]");
+        // Log PayOS configuration for debugging (Debug level only)
+        _logger.LogDebug("[BuildCreateRequest] PayOS Config: ClientId={ClientId}, Endpoint={Endpoint}, CancelUrl={CancelUrl}, ReturnUrl={ReturnUrl}",
+            _options.ClientId, _options.EndpointCreate, _options.CancelUrl, _options.ReturnUrl);
+        
+        // Log signature components (Debug level - sensitive data)
+        _logger.LogDebug(
+            "[BuildCreateRequest] Signature components: amount={Amount} (type: {AmountType}), " +
+            "cancelUrl length={CancelUrlLength}, description length={DescLength}, " +
+            "orderCode={OrderCode} (type: {OrderCodeType}), returnUrl length={ReturnUrlLength}, " +
+            "signatureData length={SignatureDataLength}, checksumKey length={ChecksumKeyLength}",
+            amount, amount.GetType().Name,
+            normalizedCancelUrl.Length, normalizedDescription.Length,
+            orderCode, orderCode.GetType().Name, normalizedReturnUrl.Length,
+            signatureData.Length, _options.ChecksumKey?.Length ?? 0);
+        
+        // Only log exact signature string in Development (sensitive data)
+        if (System.Diagnostics.Debugger.IsAttached || Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Development")
+        {
+            Console.WriteLine($"[BuildCreateRequest] 🔐 SignatureData (EXACT STRING FOR PAYOS) = [{signatureData}]");
+            Console.WriteLine($"[BuildCreateRequest] 🔐 Computed signature (hex) = [{signature}]");
+        }
 
         // Build request body - DO NOT include signature in body
         // PayOS v2 requires signature in HTTP header x-signature, NOT in JSON body
@@ -559,9 +663,9 @@ public class PayOSPaymentService : IPayOSPaymentService
             // NOTE: expiredAt is NOT included - PayOS rejects this field (code 20: invalid request)
         };
         
-        // Log JSON body that will be sent to PayOS (without signature)
+        // Log JSON body that will be sent to PayOS (Debug level only)
         var requestJson = JsonSerializer.Serialize(request, _jsonOptions);
-        Console.WriteLine($"[BuildCreateRequest] 📤 JSON body to PayOS (no signature): {requestJson}");
+        _logger.LogDebug("[BuildCreateRequest] JSON body to PayOS (no signature): {RequestJson}", requestJson);
 
         return (request, signature);
     }
@@ -571,6 +675,30 @@ public class PayOSPaymentService : IPayOSPaymentService
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(_options.ChecksumKey));
         var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(data));
         return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Remove Vietnamese accents to avoid encoding issues with PayOS signature validation.
+    /// PayOS is very strict and may reject descriptions with special characters.
+    /// </summary>
+    private static string RemoveVietnameseAccents(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return text;
+
+        var normalized = text.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder();
+
+        foreach (var c in normalized)
+        {
+            var unicodeCategory = CharUnicodeInfo.GetUnicodeCategory(c);
+            if (unicodeCategory != UnicodeCategory.NonSpacingMark)
+            {
+                sb.Append(c);
+            }
+        }
+
+        return sb.ToString().Normalize(NormalizationForm.FormC);
     }
 
     private bool ValidateIpnSignature(PayOSIpnRequestDto request)
