@@ -1,4 +1,5 @@
 ﻿using DataLayer.Enum;
+using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,5 +18,8 @@ namespace BusinessLayer.DTOs.Profile
 
         // Parent fields
         public string? Relationship { get; set; }
+
+        // Files
+        public IFormFile? AvatarFile { get; set; }
     }
 }
