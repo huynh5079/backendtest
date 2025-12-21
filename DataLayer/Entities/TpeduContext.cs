@@ -394,6 +394,9 @@ public partial class TpeduContext : DbContext
 
             entity.Property(e => e.Description).HasMaxLength(1000);
             entity.Property(e => e.Status).HasMaxLength(255).HasConversion<string>();
+            
+            // Student response to auto-report (enum stored as string)
+            entity.Property(e => e.StudentResponse).HasConversion<string>().HasMaxLength(50);
 
             entity.HasOne(d => d.Reporter).WithMany(p => p.ReportReporters)
                 .HasForeignKey(d => d.ReporterId)

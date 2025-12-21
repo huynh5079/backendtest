@@ -304,4 +304,10 @@ namespace DataLayer.Enum
         UnsupportedFileType,
         EducationLevelMismatch
     }
+
+    public enum StudentResponseAction
+    {
+        Continue,
+        Cancel
+    }
 }

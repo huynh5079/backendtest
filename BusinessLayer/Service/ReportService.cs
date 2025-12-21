@@ -1,4 +1,6 @@
-﻿using BusinessLayer.Reports;
+﻿using BusinessLayer.Helper;
+using BusinessLayer.DTOs.API;
+using BusinessLayer.Reports;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Enum;
@@ -14,8 +16,18 @@ namespace BusinessLayer.Service
     public class ReportService : IReportService
     {
         private readonly IUnitOfWork _uow;
+        private readonly INotificationService _notificationService;
+        private readonly ITokenService _tokenService;
 
-        public ReportService(IUnitOfWork uow) => _uow = uow;
+        public ReportService(
+            IUnitOfWork uow, 
+            INotificationService notificationService,
+            ITokenService tokenService)
+        {
+            _uow = uow;
+            _notificationService = notificationService;
+            _tokenService = tokenService;
+        }
 
         // map helpers
         private static ReportItemDto MapItem(Report r) => new()
@@ -54,6 +66,10 @@ namespace BusinessLayer.Service
 
         private async Task<string> CreateCoreAsync(string studentUserId, string lessonId, string mediaId, string reason, bool routeToAdmin)
         {
+            // Check rate limiting và duplicate trước khi validate lesson
+            await CheckRateLimitAsync(studentUserId);
+            await CheckDuplicateReportAsync(studentUserId, mediaId);
+
             // Validate lesson, class, enrollment (để ở repo qua uow)
             var (lesson, cls) = await _uow.Lessons.GetWithClassAsync(lessonId);
 
@@ -80,11 +96,40 @@ namespace BusinessLayer.Service
                 TargetMediaId = media.Id,
                 Description = $"[Material:{media.Id}] {reason}",
                 Status = ReportStatus.Pending,
-                CreatedAt = DateTime.Now
+                CreatedAt = DateTimeHelper.GetVietnamTime()
             };
 
             await _uow.Reports.CreateAsync(report);
             await _uow.SaveChangesAsync();
+
+            // Gửi notification cho Tutor hoặc Admin
+            try
+            {
+                var targetUserId = routeToAdmin ? null : tutorUserId;
+                var targetName = routeToAdmin ? "Admin" : "Tutor";
+                var reporterEmail = (await _uow.Users.GetAsync(u => u.Id == studentUserId))?.Email ?? "Học sinh";
+                
+                if (targetUserId != null)
+                {
+                    // Notify Tutor
+                    await _notificationService.CreateSystemAnnouncementNotificationAsync(
+                        targetUserId,
+                        "Có report mới về tài liệu",
+                        $"Học sinh {reporterEmail} đã report tài liệu: {media.FileName}",
+                        report.Id
+                    );
+                    await _notificationService.SendRealTimeNotificationAsync(
+                        targetUserId, 
+                        await _uow.Notifications.GetAsync(n => n.Id == report.Id) ?? new Notification()
+                    );
+                }
+                // TODO: Notify Admin when routeToAdmin = true (need Admin's userId)
+            }
+            catch (Exception)
+            {
+                // Log but don't fail the report creation if notification fails
+            }
+
             return report.Id;
         }
 
@@ -119,7 +164,156 @@ namespace BusinessLayer.Service
             r.Status = status;
             await _uow.Reports.UpdateAsync(r);
             await _uow.SaveChangesAsync();
+
+            // Notify Reporter (Student) about status change
+            try
+            {
+                if (r.ReporterId != null)
+                {
+                    var statusText = status switch
+                    {
+                        ReportStatus.InReview => "đang được xem xét",
+                        ReportStatus.Resolved => "đã được xử lý",
+                        ReportStatus.Rejected => "bị từ chối",
+                        ReportStatus.Escalated => "được chuyển cấp cao hơn",
+                        _ => "được cập nhật"
+                    };
+
+                    var notification = await _notificationService.CreateSystemAnnouncementNotificationAsync(
+                        r.ReporterId,
+                        "Cập nhật trạng thái report",
+                        $"Report của bạn {statusText}. Trạng thái: {status}",
+                        id
+                    );
+                    await _uow.SaveChangesAsync();
+                    await _notificationService.SendRealTimeNotificationAsync(r.ReporterId, notification);
+                }
+            }
+            catch (Exception)
+            {
+                // Log but don't fail the status update if notification fails
+            }
+
             return true;
+        }
+
+        public async Task<bool> CancelReportAsync(string actorUserId, string id, bool isAdmin)
+        {
+            var r = await _uow.Reports.GetAsync(x => x.Id == id && x.DeletedAt == null) 
+                ?? throw new KeyNotFoundException("Không tìm thấy report.");
+            
+            if (!isAdmin && r.TargetUserId != actorUserId)
+                throw new UnauthorizedAccessException("Bạn không có quyền hủy report này.");
+
+            r.DeletedAt = DateTimeHelper.GetVietnamTime();
+            await _uow.Reports.UpdateAsync(r);
+            await _uow.SaveChangesAsync();
+            return true;
+        }
+
+        // Helper methods for validation
+        private async Task CheckDuplicateReportAsync(string studentUserId, string mediaId, int hoursWindow = 24)
+        {
+            var since = DateTimeHelper.GetVietnamTime().AddHours(-hoursWindow);
+            var hasDuplicate = await _uow.Reports.HasRecentReportAsync(studentUserId, mediaId, since);
+
+            if (hasDuplicate)
+            {
+                throw new InvalidOperationException(
+                    $"Bạn đã report tài liệu này trong vòng {hoursWindow} giờ qua. Vui lòng chờ xử lý.");
+            }
+        }
+
+        private async Task CheckRateLimitAsync(string studentUserId, int maxReportsPerDay = 10)
+        {
+            var since = DateTimeHelper.GetVietnamTime().AddDays(-1);
+            var count = await _uow.Reports.CountDistinctMaterialsReportedAsync(studentUserId, since);
+
+            if (count >= maxReportsPerDay)
+            {
+                throw new InvalidOperationException(
+                    $"Bạn đã đạt giới hạn {maxReportsPerDay} tài liệu được report mỗi ngày. Vui lòng thử lại sau.");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> RecordStudentResponseAsync(string token, string action)
+        {
+            // 1. Validate token
+            var tokenData = _tokenService.ValidateStudentResponseToken(token);
+            if (tokenData == null)
+            {
+                return ApiResponse<bool>.Fail("Token không hợp lệ hoặc đã hết hạn");
+            }
+
+            var (reportId, studentUserId) = tokenData.Value;
+
+            // 2. Parse action
+            if (action != "continue" && action != "cancel")
+            {
+                return ApiResponse<bool>.Fail("Hành động không hợp lệ. Chỉ chấp nhận 'continue' hoặc 'cancel'");
+            }
+
+            var studentResponse = action == "continue" 
+                ? StudentResponseAction.Continue 
+                : StudentResponseAction.Cancel;
+
+            // 3. Get report and validate
+            var report = await _uow.Reports.GetAsync(r => r.Id == reportId && r.DeletedAt == null);
+            if (report == null)
+            {
+                return ApiResponse<bool>.Fail("Không tìm thấy báo cáo");
+            }
+
+            // Check if student already responded
+            if (report.StudentResponse != null)
+            {
+                return ApiResponse<bool>.Fail("Bạn đã phản hồi báo cáo này rồi");
+            }
+
+            // Verify student ownership
+            if (report.ReporterId != studentUserId)
+            {
+                return ApiResponse<bool>.Fail("Bạn không có quyền phản hồi báo cáo này");
+            }
+
+            // 4. Update report with student response
+            report.StudentResponse = studentResponse;
+            report.StudentRespondedAt = DateTimeHelper.VietnamNow;
+            report.UpdatedAt = DateTimeHelper.VietnamNow;
+
+            await _uow.Reports.UpdateAsync(report);
+            await _uow.SaveChangesAsync();
+
+            // 5. Send notification to admin
+            try
+            {
+                var adminRole = await _uow.Roles.GetAsync(r => r.RoleName == RoleEnum.Admin);
+                if (adminRole != null)
+                {
+                    var adminUsers = await _uow.Users.GetAllAsync(filter: u => u.RoleId == adminRole.Id && u.DeletedAt == null);
+                    var actionText = action == "continue" ? "tiếp tục học" : "hủy lớp và hoàn tiền";
+                    
+                    foreach (var admin in adminUsers)
+                    {
+                        await _notificationService.CreateSystemAnnouncementNotificationAsync(
+                            admin.Id,
+                            "Phản hồi báo cáo vắng học",
+                            $"📬 Học sinh đã phản hồi báo cáo vắng học: Chọn \"{actionText}\". Click để xem chi tiết.",
+                            reportId
+                        );
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to send admin notification: {ex.Message}");
+            }
+
+            var message = action == "continue"
+                ? "Cảm ơn bạn đã xác nhận tiếp tục học. Chúng tôi khuyến khích bạn cải thiện tỷ lệ tham gia lớp học."
+                : "Chúng tôi đã ghi nhận yêu cầu hủy lớp của bạn. Bộ phận hỗ trợ sẽ liên hệ với bạn sớm.";
+
+            return ApiResponse<bool>.Ok(true, message);
         }
     }
 }

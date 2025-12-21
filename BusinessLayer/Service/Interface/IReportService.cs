@@ -1,4 +1,5 @@
-﻿using BusinessLayer.Reports;
+﻿using BusinessLayer.DTOs.API;
+using BusinessLayer.Reports;
 using DataLayer.Enum;
 using System;
 using System.Collections.Generic;
@@ -23,5 +24,13 @@ namespace BusinessLayer.Service.Interface
         // Detail + Update
         Task<ReportDetailDto> GetDetailAsync(string actorUserId, string id, bool isAdmin);
         Task<bool> UpdateStatusAsync(string actorUserId, string id, ReportStatus status, bool isAdmin);
+
+        // Cancel report (soft delete)
+        Task<bool> CancelReportAsync(string actorUserId, string id, bool isAdmin);
+
+        /// <summary>
+        /// Record student's response to auto-absence report
+        /// </summary>
+        Task<ApiResponse<bool>> RecordStudentResponseAsync(string token, string action);
     }
 }

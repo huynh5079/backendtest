@@ -13,7 +13,7 @@ namespace BusinessLayer.Service
     {
         private readonly IServiceProvider _serviceProvider;
         private readonly ILogger<ClassStatusCheckBackgroundService> _logger;
-        private readonly TimeSpan _checkInterval = TimeSpan.FromMinutes(5); // Run every 5 minutes
+        private readonly TimeSpan _checkInterval = TimeSpan.FromMinutes(30); // Run every 30 minutes
 
         public ClassStatusCheckBackgroundService(
             IServiceProvider serviceProvider,
@@ -48,7 +48,7 @@ namespace BusinessLayer.Service
                     _logger.LogError(ex, "Lỗi khi chạy background job kiểm tra trạng thái lớp học");
                 }
 
-                // wait 5min for the next interval
+                // wait 30min for the next interval
                 await Task.Delay(_checkInterval, stoppingToken);
             }
 
