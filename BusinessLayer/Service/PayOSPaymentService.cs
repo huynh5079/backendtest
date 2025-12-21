@@ -516,9 +516,6 @@ public class PayOSPaymentService : IPayOSPaymentService
 
         var amount = (long)payment.Amount;
         
-        // expiredAt MUST be Unix timestamp (seconds), UTC (NOT Vietnam time)
-        var expiredAt = DateTimeOffset.UtcNow.AddMinutes(15).ToUnixTimeSeconds();
-        
         // Normalize data before building signature (trim, no encode/decode)
         var normalizedDescription = descriptionText.Trim();
         var normalizedCancelUrl = _options.CancelUrl.Trim();
@@ -526,13 +523,14 @@ public class PayOSPaymentService : IPayOSPaymentService
         
         // Build signature string for PayOS
         // PayOS signature format: key=value&key=value&... (alphabetical order)
-        // Format: amount=value&cancelUrl=value&description=value&expiredAt=value&orderCode=value&returnUrl=value
-        // IMPORTANT: Do NOT include items in signature - PayOS v2 does not require items for create payment
+        // Format: amount=value&cancelUrl=value&description=value&orderCode=value&returnUrl=value
+        // IMPORTANT: 
+        // - Do NOT include items in signature - PayOS v2 does not require items for create payment
+        // - Do NOT include expiredAt - PayOS backend rejects this field for some merchant accounts (code 20)
         var signatureData = 
             $"amount={amount}" +
             $"&cancelUrl={normalizedCancelUrl}" +
             $"&description={normalizedDescription}" +
-            $"&expiredAt={expiredAt}" +
             $"&orderCode={orderCode}" +
             $"&returnUrl={normalizedReturnUrl}";
         
@@ -542,7 +540,6 @@ public class PayOSPaymentService : IPayOSPaymentService
         Console.WriteLine($"[BuildCreateRequest] 🔐   amount={amount}");
         Console.WriteLine($"[BuildCreateRequest] 🔐   cancelUrl={normalizedCancelUrl}");
         Console.WriteLine($"[BuildCreateRequest] 🔐   description={normalizedDescription}");
-        Console.WriteLine($"[BuildCreateRequest] 🔐   expiredAt={expiredAt} (Unix timestamp, UTC)");
         Console.WriteLine($"[BuildCreateRequest] 🔐   orderCode={orderCode}");
         Console.WriteLine($"[BuildCreateRequest] 🔐   returnUrl={normalizedReturnUrl}");
         Console.WriteLine($"[BuildCreateRequest] 🔐 SignatureData = [{signatureData}]");
@@ -550,15 +547,16 @@ public class PayOSPaymentService : IPayOSPaymentService
 
         // Build request body - DO NOT include signature in body
         // PayOS v2 requires signature in HTTP header x-signature, NOT in JSON body
+        // IMPORTANT: Do NOT include expiredAt - PayOS backend rejects this field for some merchant accounts (code 20)
         var request = new
         {
             orderCode = orderCode,
             amount = amount,
             description = normalizedDescription,
             cancelUrl = normalizedCancelUrl,
-            returnUrl = normalizedReturnUrl,
-            expiredAt = expiredAt
+            returnUrl = normalizedReturnUrl
             // NOTE: signature is NOT in body, it goes in x-signature header
+            // NOTE: expiredAt is NOT included - PayOS rejects this field (code 20: invalid request)
         };
         
         // Log JSON body that will be sent to PayOS (without signature)
