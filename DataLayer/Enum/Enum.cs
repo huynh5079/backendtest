@@ -130,7 +130,8 @@ namespace DataLayer.Enum
 
     public enum PaymentProvider
     {
-        MoMo // Cổng thanh toán MoMo (sandbox/production)
+        MoMo, // Cổng thanh toán MoMo (sandbox/production)
+        PayOS // Cổng thanh toán PayOS (QR Napas 24/7)
     }
 
     public enum PaymentContextType

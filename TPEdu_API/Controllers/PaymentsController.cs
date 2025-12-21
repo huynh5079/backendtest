@@ -3,6 +3,7 @@ using BusinessLayer.DTOs.Wallet;
 using BusinessLayer.Service.Interface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Linq;
 using TPEdu_API.Common.Extensions;
 
 namespace TPEdu_API.Controllers;
@@ -25,9 +26,63 @@ public class PaymentsController : ControllerBase
     [Authorize]
     public async Task<IActionResult> CreatePayment([FromBody] CreateMomoPaymentRequestDto request, CancellationToken ct)
     {
-        var userId = User.RequireUserId();
-        var response = await _momoPaymentService.CreatePaymentAsync(request, userId, ct);
-        return Ok(response);
+        try
+        {
+            // Validate model state
+            if (!ModelState.IsValid)
+            {
+                var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage);
+                Console.WriteLine($"[CreatePayment] ❌ Model validation failed: {string.Join(", ", errors)}");
+                return BadRequest(new { Status = "Fail", Message = "Validation failed", Errors = errors });
+            }
+
+            Console.WriteLine($"[CreatePayment] 📥 Received request: Amount={request.Amount}, ContextType={request.ContextType}, ContextId={request.ContextId ?? "null"}, Description={request.Description ?? "null"}");
+            
+            var userId = User.RequireUserId();
+            var response = await _momoPaymentService.CreatePaymentAsync(request, userId, ct);
+            return Ok(response);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // MoMo payment errors - return user-friendly error message
+            Console.WriteLine($"[CreatePayment] ❌ MoMo Payment Error: {ex.Message}");
+            Console.WriteLine($"[CreatePayment] ❌ StackTrace: {ex.StackTrace}");
+            return BadRequest(new 
+            { 
+                Status = "Fail", 
+                Message = ex.Message,
+                ErrorType = "MoMoPaymentError"
+            });
+        }
+        catch (ArgumentException ex)
+        {
+            // Validation errors
+            Console.WriteLine($"[CreatePayment] ❌ Validation Error: {ex.Message}");
+            return BadRequest(new 
+            { 
+                Status = "Fail", 
+                Message = ex.Message,
+                ErrorType = "ValidationError"
+            });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            // Authorization errors
+            Console.WriteLine($"[CreatePayment] ❌ Authorization Error: {ex.Message}");
+            return Forbid(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            // Unexpected errors
+            Console.WriteLine($"[CreatePayment] ❌ Unexpected Exception: {ex.Message}");
+            Console.WriteLine($"[CreatePayment] ❌ StackTrace: {ex.StackTrace}");
+            return StatusCode(500, new 
+            { 
+                Status = "Fail", 
+                Message = "An unexpected error occurred while processing your payment. Please try again later or contact support.",
+                ErrorType = "InternalError"
+            });
+        }
     }
 
     /// <summary>

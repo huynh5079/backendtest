@@ -24,6 +24,9 @@ using System.Text.Json.Serialization;
 using TPEdu_API.Common.Errors;
 using TPEdu_API.Services;
 
+// Note: ServicePointManager doesn't work in .NET Core/5+
+// TLS configuration is done in HttpClientHandler instead
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Configure Kestrel for large file uploads (documents, videos)
@@ -137,6 +140,7 @@ builder.Services.AddScoped<IChatHubService, TPEdu_API.Services.ChatHubService>()
 builder.Services.AddScoped<IChatService, ChatService>();
 builder.Services.AddScoped<IConversationService, ConversationService>();
 builder.Services.AddScoped<IMomoPaymentService, MomoPaymentService>();
+builder.Services.AddScoped<IPayOSPaymentService, PayOSPaymentService>();
 builder.Services.AddScoped<IVideoAnalysisService, VideoAnalysisService>();
 
 // Schedule Transactions
@@ -214,11 +218,35 @@ builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Emai
 builder.Services.Configure<OtpOptions>(builder.Configuration.GetSection("Otp"));
 builder.Services.Configure<SystemWalletOptions>(builder.Configuration.GetSection("SystemWallet"));
 builder.Services.Configure<MomoOptions>(builder.Configuration.GetSection("Momo"));
+builder.Services.Configure<PayOSOptions>(builder.Configuration.GetSection("PayOS"));
 builder.Services.Configure<CommissionOptions>(builder.Configuration.GetSection("Commission"));
 builder.Services.Configure<AutoReportSettings>(builder.Configuration.GetSection("AutoReportSettings"));
 builder.Services.Configure<FrontendSettings>(builder.Configuration.GetSection("FrontendSettings"));
 
 builder.Services.AddHttpClient();
+
+// Configure HttpClient for PayOS
+// In development: bypass SSL validation (for local testing)
+// In production: use proper SSL validation
+builder.Services.AddHttpClient("PayOS", client =>
+{
+    // Configure timeout
+    client.Timeout = TimeSpan.FromSeconds(30);
+}).ConfigurePrimaryHttpMessageHandler(() =>
+{
+    var handler = new HttpClientHandler
+    {
+        SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13
+    };
+    
+    // Only bypass SSL validation in Development environment
+    if (builder.Environment.IsDevelopment())
+    {
+        handler.ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true;
+    }
+    
+    return handler;
+});
 
 // Redis (Azure Cache for Redis)
 var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
