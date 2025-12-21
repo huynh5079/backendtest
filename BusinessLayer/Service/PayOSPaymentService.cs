@@ -515,15 +515,20 @@ public class PayOSPaymentService : IPayOSPaymentService
         var expiredAt = new DateTimeOffset(DateTimeHelper.VietnamNow.AddMinutes(15)).ToUnixTimeSeconds();
         
         // Build signature string for PayOS
-        // PayOS signature format: Serialize items to JSON, then: amount + cancelUrl + description + itemsJson + orderCode + returnUrl
-        // According to PayOS docs, items need to be serialized to JSON string
-        var itemsJson = JsonSerializer.Serialize(items, _jsonOptions);
-        
-        // PayOS signature format: amount + cancelUrl + description + itemsJson + orderCode + returnUrl
-        var signatureData = $"{amount}{_options.CancelUrl}{descriptionText}{itemsJson}{orderCode}{_options.ReturnUrl}";
+        // PayOS signature format: According to PayOS v2 API documentation
+        // Format: amount + cancelUrl + description + orderCode + returnUrl
+        // Note: Items and expiredAt are NOT included in signature for create payment request
+        // IMPORTANT: PayOS requires exact string concatenation without any separators
+        var signatureData = $"{amount}{_options.CancelUrl}{descriptionText}{orderCode}{_options.ReturnUrl}";
         var signature = ComputePayOSSignature(signatureData);
         
-        Console.WriteLine($"[BuildCreateRequest] 🔐 Signature components: amount={amount}, cancelUrl={_options.CancelUrl}, description={descriptionText}, itemsJson={itemsJson}, orderCode={orderCode}, returnUrl={_options.ReturnUrl}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐 Signature components:");
+        Console.WriteLine($"[BuildCreateRequest] 🔐   amount={amount}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐   cancelUrl={_options.CancelUrl}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐   description={descriptionText}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐   orderCode={orderCode}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐   returnUrl={_options.ReturnUrl}");
+        Console.WriteLine($"[BuildCreateRequest] 🔐   signatureData={signatureData}");
 
         var request = new
         {
