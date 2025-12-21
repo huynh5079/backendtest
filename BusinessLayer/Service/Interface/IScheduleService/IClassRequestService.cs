@@ -29,7 +29,10 @@ namespace BusinessLayer.Service.Interface.IScheduleService
             string? subject = null,
             string? educationLevel = null, 
             string? mode = null, 
-            string? locationContains = null); 
+            string? locationContains = null);
+        Task<(IEnumerable<ClassRequestResponseDto> Data, int TotalCount)> GetMarketplaceForTutorAsync(
+            string userId, int page, int pageSize, string? subject,
+            string? educationLevel, string? mode, string? locationContains);
 
         // --- ADMIN/SYSTEM Actions ---
         Task<bool> UpdateClassRequestStatusAsync(string id, UpdateStatusDto dto);

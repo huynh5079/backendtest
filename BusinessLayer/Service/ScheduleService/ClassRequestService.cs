@@ -541,6 +541,70 @@ public class ClassRequestService : IClassRequestService
         return (pagedData.Select(MapToResponseDto), totalCount);
     }
 
+    public async Task<(IEnumerable<ClassRequestResponseDto> Data, int TotalCount)> GetMarketplaceForTutorAsync(
+    string userId, int page, int pageSize, string? subject,
+    string? educationLevel, string? mode, string? locationContains)
+    {
+        try
+        {
+            // Take Profile inffor
+            var tutor = await _context.TutorProfiles
+                .FirstOrDefaultAsync(t => t.UserId == userId);
+
+            if (tutor == null || tutor.ReviewStatus != ReviewStatus.Approved)
+                return (Enumerable.Empty<ClassRequestResponseDto>(), 0);
+
+            // Standardize tutor's subjects and levels
+            var tutorSubjects = tutor.TeachingSubjects?.Split(',')
+                .Select(s => s.Trim().ToLower())
+                .Where(s => !string.IsNullOrEmpty(s)).ToList() ?? new List<string>();
+
+            var tutorLevels = tutor.TeachingLevel?.Split(',')
+                .Select(l => l.Trim().ToLower())
+                .Where(l => !string.IsNullOrEmpty(l)).ToList() ?? new List<string>();
+
+            var allowedGrades = new List<string>();
+            IQueryable<ClassRequest> query = _context.ClassRequests
+                .Where(cr => cr.DeletedAt == null
+                          && cr.TutorId == null);
+            //&& cr.Status == ClassRequestStatus.Pending); // Error status??? Can't fix, move status filter to FE
+
+            // Filter by status and grade levels
+            if (tutorSubjects.Any())
+            {
+                query = query.Where(cr => cr.Subject != null && tutorSubjects.Contains(cr.Subject.ToLower()));
+            }
+
+            if (allowedGrades.Any())
+            {
+                query = query.Where(cr => cr.EducationLevel != null && allowedGrades.Contains(cr.EducationLevel));
+            }
+
+            // Filter from params
+            if (!string.IsNullOrEmpty(subject))
+                query = query.Where(cr => cr.Subject.Contains(subject));
+
+            if (!string.IsNullOrEmpty(educationLevel))
+                query = query.Where(cr => cr.EducationLevel.Contains(educationLevel));
+
+            // Paginate
+            var totalCount = await query.CountAsync();
+            var pagedData = await query
+                .Include(cr => cr.Student).ThenInclude(s => s.User)
+                .Include(cr => cr.ClassRequestSchedules)
+                .OrderByDescending(cr => cr.CreatedAt)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return (pagedData.Select(MapToResponseDto), totalCount);
+        }
+        catch (Exception ex)
+        {
+            // Exception handling
+            throw new InvalidOperationException($"Lỗi Marketplace: {ex.Message}");
+        }
+    }
     #endregion
 
     #region Admin/System Actions

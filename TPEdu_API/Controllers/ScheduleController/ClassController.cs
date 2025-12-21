@@ -135,6 +135,16 @@ namespace TPEdu_API.Controllers
             return Ok(ApiResponse<IEnumerable<ClassDto>>.Ok(classes));
         }
 
+        [HttpGet("tutor/{tutorId}")]
+        [AllowAnonymous]
+        public async Task<IActionResult> GetPublicTutorClasses(string tutorId)
+        {
+            var result = await _classService.GetPublicClassesByTutorAsync(tutorId);
+
+            // Sử dụng static method Success
+            return Ok(ApiResponse<IEnumerable<ClassDto>>.Ok(result, "Lấy danh sách lớp học của gia sư thành công."));
+        }
+
         /// <summary>
         /// [Tutor] Get list of students enrolled in a class.
         /// </summary>

@@ -228,6 +228,38 @@ namespace TPEdu_API.Controllers
             return Ok(new { TotalCount = totalCount, Data = data });
         }
 
+        [HttpGet("marketplace-tutor")]
+        [Authorize(Roles = "Tutor")]
+        public async Task<IActionResult> GetMarketplaceForTutor(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? subject = null,
+        [FromQuery] string? educationLevel = null,
+        [FromQuery] string? mode = null,
+        [FromQuery] string? locationContains = null)
+        {
+            try
+            {
+                var userId = User.RequireUserId();
+
+                var (data, totalCount) = await _classRequestService.GetMarketplaceForTutorAsync(
+                    userId, page, pageSize, subject, educationLevel, mode, locationContains);
+
+                return Ok(ApiResponse<object>.Ok(new
+                {
+                    totalCount = totalCount,
+                    items = data,
+                    page = page,
+                    pageSize = pageSize
+                }, "Lấy danh sách yêu cầu phù hợp thành công."));
+            }
+            catch (Exception ex)
+            {
+                // Trả về lỗi 400 kèm message chi tiết chúng ta vừa viết ở Service
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+        }
+
         /// <summary>
         /// [Public] Lấy chi tiết một request.
         /// </summary>
