@@ -175,6 +175,7 @@ namespace BusinessLayer.Service.ScheduleService
 
             // Start Big Transaction
             var executionStrategy = _context.Database.CreateExecutionStrategy();
+            List<TutorApplication> autoRejectedApps = new List<TutorApplication>();
 
             return await executionStrategy.ExecuteAsync<AcceptRequestResponseDto>(async () =>
             {
@@ -264,8 +265,22 @@ namespace BusinessLayer.Service.ScheduleService
                     await _uow.TutorApplications.UpdateAsync(application); // Unsave
                     await _uow.ClassRequests.UpdateAsync(request); // Unsave
 
+                    // Reject other pending applications automatically
+                    autoRejectedApps = await _context.TutorApplications
+                        .Where(x => x.ClassRequestId == request.Id && x.Id != applicationId && x.Status == ApplicationStatus.Pending)
+                        .ToListAsync();
+
+                    if (autoRejectedApps.Any())
+                    {
+                        foreach (var otherApp in autoRejectedApps)
+                        {
+                            otherApp.Status = ApplicationStatus.Rejected;
+                        }
+                        _context.TutorApplications.UpdateRange(autoRejectedApps);
+                    }
+
                     // create schedule for class based on request schedule
-                    await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
+                    var scheduleEndDate = await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
                         newClass.Id,
                         application.TutorId,
                         request.ClassStartDate ?? DateTimeHelper.VietnamNow,
@@ -276,7 +291,7 @@ namespace BusinessLayer.Service.ScheduleService
                     await _uow.SaveChangesAsync();
                     await transaction.CommitAsync();
 
-                    // Send notifications outside transaction
+                    // Send notifications for accepted application
                     var tutorProfile = await _mainUow.TutorProfiles.GetByIdAsync(application.TutorId);
                     if (tutorProfile != null && !string.IsNullOrEmpty(tutorProfile.UserId))
                     {
@@ -297,21 +312,63 @@ namespace BusinessLayer.Service.ScheduleService
                         }
                     }
 
+                    // Notify auto-rejected tutors
+                    if (autoRejectedApps.Any())
+                    {
+                        var rejectedNotifications = new List<(string UserId, Notification Notif)>();
+
+                        // Create all notifications first
+                        foreach (var rejectedApp in autoRejectedApps)
+                        {
+                            var rejectedTutorUser = (await _mainUow.TutorProfiles.GetByIdAsync(rejectedApp.TutorId))?.UserId;
+                            if (!string.IsNullOrEmpty(rejectedTutorUser))
+                            {
+                                var notif = await _notificationService.CreateAccountNotificationAsync(
+                                    rejectedTutorUser,
+                                    NotificationType.TutorApplicationRejected,
+                                    $"Đơn ứng tuyển vào lớp '{request.Subject}' đã đóng do phụ huynh/học viên chọn gia sư khác.",
+                                    rejectedApp.Id);
+
+                                rejectedNotifications.Add((rejectedTutorUser, notif));
+                            }
+                        }
+
+                        // Save all notifications
+                        if (rejectedNotifications.Any())
+                        {
+                            await _uow.SaveChangesAsync();
+
+                            // Send realtime notifications
+                            foreach (var item in rejectedNotifications)
+                            {
+                                try
+                                {
+                                    await _notificationService.SendRealTimeNotificationAsync(item.UserId, item.Notif);
+                                }
+                                catch { /* Ignore realtime error */ }
+                            }
+                        }
+                    }
+
                     // send notification to student that class is created
                     var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(request.StudentId);
                     if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
                     {
                         try
                         {
+
                             string notiMessage;
+                            string dateInfo = scheduleEndDate.HasValue
+                                ? $" Dự kiến kết thúc vào {scheduleEndDate.Value.ToLocalTime():dd/MM/yyyy}."
+                                : "";
                             // notiMessage based on mode
                             if (isOffline)
                             {
-                                notiMessage = "Lớp học Offline đã được tạo thành công. Hãy liên hệ gia sư để bắt đầu.";
+                                notiMessage = $"Lớp học Offline đã được tạo thành công.{dateInfo} Hãy liên hệ gia sư để bắt đầu.";
                             }
                             else
                             {
-                                notiMessage = "Lớp học đã được tạo. Vui lòng thanh toán để bắt đầu học.";
+                                notiMessage = $"Lớp học đã được tạo.{dateInfo} Vui lòng thanh toán để bắt đầu học.";
                             }
 
                             var classCreatedNotification = await _notificationService.CreateAccountNotificationAsync(

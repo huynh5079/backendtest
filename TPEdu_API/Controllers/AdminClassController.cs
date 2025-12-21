@@ -24,6 +24,28 @@ namespace TPEdu_API.Controllers
         }
 
         /// <summary>
+        /// Admin lấy danh sách tất cả lớp học
+        /// </summary>
+        [HttpGet]
+        public async Task<IActionResult> GetAllClasses([FromQuery] ClassStatus? status = null)
+        {
+            try
+            {
+                var classes = await _classService.GetAllClassesForAdminAsync(status);
+                var classesList = classes.ToList();
+                // Log để debug
+                Console.WriteLine($"[AdminClassController] GetAllClasses - Status filter: {status}, Count: {classesList.Count}");
+                return Ok(ApiResponse<IEnumerable<ClassDto>>.Ok(classesList, "Lấy danh sách lớp học thành công."));
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[AdminClassController] GetAllClasses - Error: {ex.Message}");
+                Console.WriteLine($"[AdminClassController] GetAllClasses - StackTrace: {ex.StackTrace}");
+                return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
+
+        /// <summary>
         /// Admin lấy chi tiết lớp học
         /// </summary>
         [HttpGet("{classId}/detail")]

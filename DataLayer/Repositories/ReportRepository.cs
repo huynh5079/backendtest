@@ -1,4 +1,4 @@
-﻿using DataLayer.Entities;
+using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
 using DataLayer.Repositories.GenericType;

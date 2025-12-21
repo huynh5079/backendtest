@@ -139,6 +139,24 @@ namespace DataLayer.Enum
         WalletDeposit   // Nạp tiền trực tiếp vào ví người dùng
     }
 
+    public enum WithdrawalStatus
+    {
+        Pending,        // Đang chờ admin duyệt
+        Approved,       // Đã được admin duyệt, đang xử lý chuyển tiền
+        Processing,     // Đang xử lý chuyển tiền (đã gọi MoMo API)
+        Completed,      // Đã hoàn thành chuyển tiền thành công
+        Failed,         // Chuyển tiền thất bại
+        Rejected,       // Bị admin từ chối
+        Cancelled       // User hủy yêu cầu
+    }
+
+    public enum WithdrawalMethod
+    {
+        MoMo,           // Chuyển tiền qua MoMo wallet (số điện thoại)
+        BankTransfer,   // Chuyển khoản ngân hàng (sẽ implement sau)
+        PayPal          // PayPal (sẽ implement sau)
+    }
+
     // Dùng cho cả Class và ClassRequest
     public enum ClassMode
     {

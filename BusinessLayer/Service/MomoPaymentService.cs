@@ -765,16 +765,49 @@ public class MomoPaymentService : IMomoPaymentService
                 Console.WriteLine($"[QueryPaymentAsync] ⚠️ PaymentId={payment.Id} đã Paid rồi, không cần update.");
             }
             
+            // QUAN TRỌNG: Chỉ cộng tiền khi có TransId (transaction ID từ MoMo)
+            // TransId là bằng chứng chắc chắn rằng thanh toán đã thực sự thành công
+            bool hasTransId = !string.IsNullOrWhiteSpace(momoResponse.TransId) || !string.IsNullOrWhiteSpace(payment.TransactionId);
+            
+            if (!hasTransId)
+            {
+                _logger.LogWarning(
+                    "⚠️ [Query] MoMo Query có ResultCode=0 nhưng KHÔNG có TransId cho payment {PaymentId} (OrderId: {OrderId}). " +
+                    "Có thể user mới quét QR code chưa xác nhận thanh toán. " +
+                    "Sẽ KHÔNG cộng tiền vào ví cho đến khi có TransId. Message: {Message}",
+                    payment.Id, payment.OrderId, momoResponse.Message ?? "NULL");
+                Console.WriteLine($"[QueryPaymentAsync] ⚠️ KHÔNG cộng tiền: PaymentId={payment.Id}, OrderId={payment.OrderId} - Chưa có TransId");
+                
+                // Trả về nhưng không cộng tiền
+                return new MomoQueryResponseDto
+                {
+                    PaymentId = payment.Id,
+                    OrderId = payment.OrderId,
+                    ResultCode = momoResponse.ResultCode,
+                    Message = momoResponse.Message,
+                    TransId = momoResponse.TransId,
+                    Status = "PENDING",
+                    Amount = momoResponse.Amount,
+                    ResponseTime = momoResponse.ResponseTime
+                };
+            }
+            
             // Kiểm tra xem đã có transaction chưa
             var hasTransaction = await CheckIfBusinessLogicAppliedAsync(payment, ct);
             if (!hasTransaction)
             {
                 _logger.LogWarning(
-                    "Payment {PaymentId} (OrderId: {OrderId}) đã Paid nhưng chưa có transaction. Tự động retry từ QueryPayment...",
-                    payment.Id, payment.OrderId);
+                    "Payment {PaymentId} (OrderId: {OrderId}, TransId: {TransId}) đã Paid nhưng chưa có transaction. Tự động retry từ QueryPayment...",
+                    payment.Id, payment.OrderId, payment.TransactionId ?? momoResponse.TransId ?? "NULL");
                 
                 try
                 {
+                    // Cập nhật TransactionId vào payment nếu có
+                    if (!string.IsNullOrWhiteSpace(momoResponse.TransId) && string.IsNullOrWhiteSpace(payment.TransactionId))
+                    {
+                        payment.TransactionId = momoResponse.TransId;
+                    }
+                    
                     // Tạo MomoIpnRequestDto từ query response để retry
                     // Lưu ý: Không validate signature vì đây là retry từ query, không phải IPN thật
                     var ipnRequest = new MomoIpnRequestDto
@@ -791,15 +824,13 @@ public class MomoPaymentService : IMomoPaymentService
                         RequestId = payment.RequestId, // Sử dụng RequestId từ payment
                         ResponseTime = momoResponse.ResponseTime,
                         ResultCode = momoResponse.ResultCode,
-                        TransId = momoResponse.TransId ?? string.Empty,
+                        TransId = payment.TransactionId ?? momoResponse.TransId ?? string.Empty,
                         Signature = string.Empty // Không cần validate signature cho retry
                     };
                     
-                    // Cập nhật TransactionId vào payment nếu có
-                    if (!string.IsNullOrWhiteSpace(momoResponse.TransId) && string.IsNullOrWhiteSpace(payment.TransactionId))
-                    {
-                        payment.TransactionId = momoResponse.TransId;
-                    }
+                    _logger.LogInformation(
+                        "[Query] Áp dụng business logic cho payment {PaymentId} (OrderId: {OrderId}, TransId: {TransId})",
+                        payment.Id, payment.OrderId, ipnRequest.TransId);
                     
                     await ApplyPaymentSuccessAsync(payment, ipnRequest, ct);
                     var savedCount = await _uow.SaveChangesAsync();
@@ -1184,6 +1215,25 @@ public class MomoPaymentService : IMomoPaymentService
                 Signature = string.Empty // Không validate signature cho retry
             };
 
+            // QUAN TRỌNG: Chỉ cộng tiền khi có TransId (transaction ID từ MoMo)
+            // TransId là bằng chứng chắc chắn rằng thanh toán đã thực sự thành công
+            bool hasTransId = !string.IsNullOrWhiteSpace(ipnRequest.TransId) || !string.IsNullOrWhiteSpace(payment.TransactionId);
+            
+            if (!hasTransId)
+            {
+                _logger.LogWarning(
+                    "⚠️ [Retry] Payment {PaymentId} (OrderId: {OrderId}) đã Paid nhưng KHÔNG có TransId. " +
+                    "Không thể cộng tiền vào ví cho đến khi có TransId từ MoMo.",
+                    payment.Id, payment.OrderId);
+                Console.WriteLine($"[Retry] ⚠️ KHÔNG cộng tiền: PaymentId={payment.Id}, OrderId={payment.OrderId} - Chưa có TransId");
+                
+                return new OperationResult 
+                { 
+                    Status = "Fail", 
+                    Message = "Payment đã Paid nhưng chưa có TransId từ MoMo. Không thể cộng tiền vào ví." 
+                };
+            }
+            
             // QUAN TRỌNG: Đảm bảo ApplyPaymentSuccessAsync luôn được gọi và cộng tiền
             // Retry tối đa 3 lần nếu có lỗi (ví dụ: concurrency exception)
             int maxRetries = 3;
@@ -1194,6 +1244,10 @@ public class MomoPaymentService : IMomoPaymentService
             {
                 try
                 {
+                    _logger.LogInformation(
+                        "[Retry] Áp dụng business logic cho payment {PaymentId} (OrderId: {OrderId}, TransId: {TransId})",
+                        payment.Id, payment.OrderId, payment.TransactionId ?? ipnRequest.TransId ?? "NULL");
+                    
                     await ApplyPaymentSuccessAsync(payment, ipnRequest, ct);
                     var savedCount = await _uow.SaveChangesAsync();
                     

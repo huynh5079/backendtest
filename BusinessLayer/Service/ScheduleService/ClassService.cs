@@ -547,7 +547,7 @@ namespace BusinessLayer.Service.ScheduleService
                             // Release cho tutor theo % đã dạy
                             decimal alreadyReleasedPercentage = esc.Status == EscrowStatus.PartiallyReleased
                                 ? esc.ReleasedAmount / esc.GrossAmount
-                                : 0;
+                                : 0m;
 
                             decimal remainingToRelease = teachingPercentage - alreadyReleasedPercentage;
                             if (remainingToRelease > 0)
@@ -662,6 +662,22 @@ namespace BusinessLayer.Service.ScheduleService
         #region Admin Actions
 
         /// <summary>
+        /// Admin lấy tất cả lớp học (bao gồm tất cả status, không filter theo CurrentStudentCount)
+        /// </summary>
+        public async Task<IEnumerable<ClassDto>> GetAllClassesForAdminAsync(ClassStatus? statusFilter = null)
+        {
+            var classes = await _uow.Classes.GetAllAsync(
+                filter: c => c.DeletedAt == null
+                             && (statusFilter == null || c.Status == statusFilter),
+                includes: q => q.Include(c => c.ClassSchedules)
+                                .Include(c => c.Tutor).ThenInclude(t => t.User)
+            );
+            return classes
+                .OrderByDescending(c => c.CreatedAt)
+                .Select(cls => MapToClassDto(cls));
+        }
+
+        /// <summary>
         /// Admin hủy lớp 
         /// </summary>
         public async Task<CancelClassResponseDto> CancelClassByAdminAsync(string adminUserId, CancelClassRequestDto request)
@@ -707,19 +723,30 @@ namespace BusinessLayer.Service.ScheduleService
                 }
             }
 
-            // Lấy tất cả escrow của lớp
-            var escrows = await _mainUow.Escrows.GetAllAsync(
-                filter: e => e.ClassId == request.ClassId && e.Status == EscrowStatus.Held);
-
             // Lấy tutor deposit
             var tutorDeposit = await _mainUow.TutorDepositEscrows.GetByClassIdAsync(request.ClassId);
 
             using var tx = await _mainUow.BeginTransactionAsync();
 
+            // Lấy tất cả escrow của lớp TRONG transaction để đảm bảo có status mới nhất
+            // (bao gồm cả Held và PartiallyReleased)
+            var escrows = await _mainUow.Escrows.GetAllAsync(
+                filter: e => e.ClassId == request.ClassId && 
+                           (e.Status == EscrowStatus.Held || e.Status == EscrowStatus.PartiallyReleased));
+
+            Console.WriteLine($"CancelClassByAdminAsync: Tìm thấy {escrows.Count()} escrow(s) cho lớp {request.ClassId}");
+            foreach (var esc in escrows)
+            {
+                Console.WriteLine($"  - Escrow {esc.Id}: Status={esc.Status}, Amount={esc.GrossAmount:N0}, StudentUserId={esc.StudentUserId}");
+            }
+
             int refundedCount = 0;
             decimal totalRefunded = 0;
             bool depositRefunded = false;
             decimal? depositRefundAmount = null;
+            
+            // Lưu danh sách escrows đã refund để gửi notification sau
+            var refundedEscrows = new List<Escrow>();
 
             // Xử lý theo reason
             switch (request.Reason)
@@ -730,13 +757,40 @@ namespace BusinessLayer.Service.ScheduleService
                 case ClassCancelReason.IncorrectInfo:
                     // Lỗi hệ thống → Refund full
                     // Refund tất cả escrow
+                    Console.WriteLine($"CancelClassByAdminAsync: Bắt đầu refund {escrows.Count()} escrow(s) cho case SystemError/PolicyViolation/DuplicateClass/IncorrectInfo");
                     foreach (var esc in escrows)
                     {
-                        var refundResult = await _escrowService.RefundAsync(adminUserId, new RefundEscrowRequest { EscrowId = esc.Id });
-                        if (refundResult.Status == "Ok")
+                        Console.WriteLine($"CancelClassByAdminAsync: [{refundedCount + 1}/{escrows.Count()}] Đang refund escrow {esc.Id}, Status={esc.Status}, Amount={esc.GrossAmount:N0}");
+                        
+                        // Lưu thông tin escrow trước khi refund
+                        var escrowId = esc.Id;
+                        var escrowStatus = esc.Status;
+                        var grossAmount = esc.GrossAmount;
+                        // Tính số tiền sẽ refund: Held = full, PartiallyReleased = phần còn lại
+                        decimal expectedRefundAmount = escrowStatus == EscrowStatus.Held 
+                            ? grossAmount 
+                            : (grossAmount - esc.ReleasedAmount - esc.RefundedAmount);
+                        
+                        Console.WriteLine($"CancelClassByAdminAsync: Escrow {escrowId} - Expected refund amount: {expectedRefundAmount:N0}");
+                        var refundSuccess = await RefundEscrowInTransactionAsync(adminUserId, esc);
+                        if (refundSuccess)
                         {
                             refundedCount++;
-                            totalRefunded += esc.GrossAmount;
+                            totalRefunded += expectedRefundAmount;
+                            
+                            // Reload escrow để lưu vào list
+                            var escForNotification = await _mainUow.Escrows.GetByIdAsync(escrowId);
+                            if (escForNotification != null)
+                            {
+                                refundedEscrows.Add(escForNotification);
+                            }
+                            
+                            Console.WriteLine($"CancelClassByAdminAsync: ✅ Refund thành công escrow {escrowId}, số tiền: {expectedRefundAmount:N0} (Đã refund {refundedCount}/{escrows.Count()})");
+                        }
+                        else
+                        {
+                            Console.WriteLine($"CancelClassByAdminAsync: ❌ Lỗi refund escrow {escrowId}");
+                            throw new InvalidOperationException($"Không thể hoàn tiền escrow {escrowId}");
                         }
                     }
 
@@ -754,16 +808,43 @@ namespace BusinessLayer.Service.ScheduleService
 
                 case ClassCancelReason.TutorFault:
                     // Tutor lỗi
+                    Console.WriteLine($"CancelClassByAdminAsync: TutorFault, hasStartedTeaching={hasStartedTeaching}, escrows count={escrows.Count()}");
                     if (!hasStartedTeaching)
                     {
                         // Chưa dạy → Refund full HS, Forfeit deposit về ví admin
+                        Console.WriteLine($"CancelClassByAdminAsync: TutorFault - chưa dạy, refund full cho {escrows.Count()} escrow(s)");
                         foreach (var esc in escrows)
                         {
-                            var refundResult = await _escrowService.RefundAsync(adminUserId, new RefundEscrowRequest { EscrowId = esc.Id });
-                            if (refundResult.Status == "Ok")
+                            Console.WriteLine($"CancelClassByAdminAsync: Đang refund escrow {esc.Id}, Status={esc.Status}, Amount={esc.GrossAmount:N0}, StudentUserId={esc.StudentUserId}");
+                            
+                            // Lưu thông tin escrow trước khi refund
+                            var escrowId = esc.Id;
+                            var escrowStatus = esc.Status;
+                            var grossAmount = esc.GrossAmount;
+                            // Tính số tiền sẽ refund: Held = full, PartiallyReleased = phần còn lại
+                            decimal expectedRefundAmount = escrowStatus == EscrowStatus.Held 
+                                ? grossAmount 
+                                : (grossAmount - esc.ReleasedAmount - esc.RefundedAmount);
+                            
+                            var refundSuccess = await RefundEscrowInTransactionAsync(adminUserId, esc);
+                            if (refundSuccess)
                             {
                                 refundedCount++;
-                                totalRefunded += esc.GrossAmount;
+                                totalRefunded += expectedRefundAmount;
+                                
+                                // Reload escrow để lưu vào list
+                                var escForNotification = await _mainUow.Escrows.GetByIdAsync(escrowId);
+                                if (escForNotification != null)
+                                {
+                                    refundedEscrows.Add(escForNotification);
+                                }
+                                
+                                Console.WriteLine($"CancelClassByAdminAsync: Refund thành công escrow {escrowId}, số tiền: {expectedRefundAmount:N0}, tổng refunded: {totalRefunded:N0}");
+                            }
+                            else
+                            {
+                                Console.WriteLine($"CancelClassByAdminAsync: Lỗi refund escrow {escrowId} (TutorFault - chưa dạy)");
+                                throw new InvalidOperationException($"Không thể hoàn tiền escrow {escrowId}");
                             }
                         }
 
@@ -914,6 +995,11 @@ namespace BusinessLayer.Service.ScheduleService
                                         refundedCount++;
                                         totalRefunded += esc.GrossAmount * refundPercentage;
                                     }
+                                    else
+                                    {
+                                        Console.WriteLine($"Lỗi partial refund escrow {esc.Id} (MutualConsent): {partialRefundResult.Message}");
+                                        throw new InvalidOperationException($"Không thể hoàn tiền escrow {esc.Id}: {partialRefundResult.Message}");
+                                    }
                                 }
                             }
                         }
@@ -933,6 +1019,11 @@ namespace BusinessLayer.Service.ScheduleService
                             {
                                 refundedCount++;
                                 totalRefunded += esc.GrossAmount * 0.8m;
+                            }
+                            else
+                            {
+                                Console.WriteLine($"Lỗi partial refund escrow {esc.Id} (MutualConsent - chưa dạy): {partialRefundResult.Message}");
+                                throw new InvalidOperationException($"Không thể hoàn tiền escrow {esc.Id}: {partialRefundResult.Message}");
                             }
                         }
                     }
@@ -954,11 +1045,31 @@ namespace BusinessLayer.Service.ScheduleService
                     // Refund tất cả escrow
                     foreach (var esc in escrows)
                     {
-                        var refundResult = await _escrowService.RefundAsync(adminUserId, new RefundEscrowRequest { EscrowId = esc.Id });
-                        if (refundResult.Status == "Ok")
+                        var escrowId = esc.Id;
+                        var escrowStatus = esc.Status;
+                        var grossAmount = esc.GrossAmount;
+                        // Tính số tiền sẽ refund: Held = full, PartiallyReleased = phần còn lại
+                        decimal expectedRefundAmount = escrowStatus == EscrowStatus.Held 
+                            ? grossAmount 
+                            : (grossAmount - esc.ReleasedAmount - esc.RefundedAmount);
+                        
+                        var refundSuccess = await RefundEscrowInTransactionAsync(adminUserId, esc);
+                        if (refundSuccess)
                         {
                             refundedCount++;
-                            totalRefunded += esc.GrossAmount;
+                            totalRefunded += expectedRefundAmount;
+                            
+                            // Reload escrow để lưu vào list
+                            var escForNotification = await _mainUow.Escrows.GetByIdAsync(escrowId);
+                            if (escForNotification != null)
+                            {
+                                refundedEscrows.Add(escForNotification);
+                            }
+                        }
+                        else
+                        {
+                            Console.WriteLine($"Lỗi refund escrow {escrowId} (Other)");
+                            throw new InvalidOperationException($"Không thể hoàn tiền escrow {escrowId}");
                         }
                     }
 
@@ -1024,7 +1135,7 @@ namespace BusinessLayer.Service.ScheduleService
                 }
             }
 
-            // Gửi notification cho tất cả học sinh
+            // Gửi notification cho tất cả học sinh về việc hủy lớp
             var studentUserIds = escrows.Select(e => e.StudentUserId).Distinct().ToList();
             foreach (var studentUserId in studentUserIds)
             {
@@ -1035,6 +1146,28 @@ namespace BusinessLayer.Service.ScheduleService
                         request.ClassId);
                 await _uow.SaveChangesAsync();
                 await _notificationService.SendRealTimeNotificationAsync(studentUserId, studentNotification);
+            }
+
+            // Gửi notification về việc hoàn tiền cho các học sinh đã được refund
+            foreach (var esc in refundedEscrows)
+            {
+                try
+                {
+                    var refundNotification = await _notificationService.CreateEscrowNotificationAsync(
+                        esc.StudentUserId,
+                        NotificationType.EscrowRefunded,
+                        esc.GrossAmount,
+                        esc.ClassId,
+                        esc.Id);
+                    await _mainUow.SaveChangesAsync();
+                    await _notificationService.SendRealTimeNotificationAsync(esc.StudentUserId, refundNotification);
+                    Console.WriteLine($"CancelClassByAdminAsync: Đã gửi notification hoàn tiền cho student {esc.StudentUserId}, số tiền: {esc.GrossAmount:N0} VND");
+                }
+                catch (Exception notifEx)
+                {
+                    // Log lỗi nhưng không throw để không ảnh hưởng đến flow chính
+                    Console.WriteLine($"CancelClassByAdminAsync: Lỗi khi gửi notification hoàn tiền cho student {esc.StudentUserId}: {notifEx.Message}");
+                }
             }
 
             return new CancelClassResponseDto
@@ -1093,6 +1226,12 @@ namespace BusinessLayer.Service.ScheduleService
                             refundedCount++;
                             totalRefunded += esc.GrossAmount;
                         }
+                        else
+                        {
+                            // Log lỗi refund
+                            Console.WriteLine($"Lỗi refund escrow {esc.Id}: {refundResult.Message}");
+                            throw new InvalidOperationException($"Không thể hoàn tiền escrow {esc.Id}: {refundResult.Message}");
+                        }
                     }
                     else if (esc.Status == EscrowStatus.PartiallyReleased)
                     {
@@ -1110,6 +1249,12 @@ namespace BusinessLayer.Service.ScheduleService
                             {
                                 refundedCount++;
                                 totalRefunded += esc.GrossAmount * remainingPercentage;
+                            }
+                            else
+                            {
+                                // Log lỗi partial refund
+                                Console.WriteLine($"Lỗi partial refund escrow {esc.Id}: {partialRefundResult.Message}");
+                                throw new InvalidOperationException($"Không thể hoàn tiền escrow {esc.Id}: {partialRefundResult.Message}");
                             }
                         }
                     }
@@ -1165,6 +1310,144 @@ namespace BusinessLayer.Service.ScheduleService
         #endregion
 
         #region Private Helpers
+
+        /// <summary>
+        /// Helper: Refund escrow (sử dụng _mainUow để đảm bảo cùng transaction với CancelClassByAdminAsync)
+        /// Hỗ trợ cả Held (refund full) và PartiallyReleased (refund phần còn lại)
+        /// </summary>
+        private async Task<bool> RefundEscrowInTransactionAsync(string adminUserId, Escrow esc, CancellationToken ct = default)
+        {
+            // Reload escrow trong transaction để đảm bảo có status mới nhất
+            var escReloaded = await _mainUow.Escrows.GetByIdAsync(esc.Id, ct);
+            if (escReloaded == null)
+            {
+                Console.WriteLine($"RefundEscrowInTransactionAsync: Escrow {esc.Id} không tồn tại trong database");
+                return false;
+            }
+
+            // Sử dụng escReloaded thay vì esc
+            esc = escReloaded;
+
+            decimal refundAmount;
+            if (esc.Status == EscrowStatus.Held)
+            {
+                // Refund full
+                refundAmount = esc.GrossAmount;
+                Console.WriteLine($"RefundEscrowInTransactionAsync: Bắt đầu refund FULL escrow {esc.Id}, số tiền: {refundAmount:N0} VND cho student {esc.StudentUserId}");
+            }
+            else if (esc.Status == EscrowStatus.PartiallyReleased)
+            {
+                // Refund phần còn lại (chưa release, chưa refund)
+                decimal remainingAmount = esc.GrossAmount - esc.ReleasedAmount - esc.RefundedAmount;
+                if (remainingAmount <= 0)
+                {
+                    Console.WriteLine($"RefundEscrowInTransactionAsync: Escrow {esc.Id} không còn tiền để refund (đã release/refund hết)");
+                    return false;
+                }
+                refundAmount = remainingAmount;
+                Console.WriteLine($"RefundEscrowInTransactionAsync: Bắt đầu refund PHẦN CÒN LẠI escrow {esc.Id}, số tiền: {refundAmount:N0} VND (còn lại trong tổng {esc.GrossAmount:N0}) cho student {esc.StudentUserId}");
+            }
+            else
+            {
+                Console.WriteLine($"RefundEscrowInTransactionAsync: Escrow {esc.Id} có status {esc.Status}, không thể refund (cần Held hoặc PartiallyReleased)");
+                return false;
+            }
+
+            // Get or create wallets
+            var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId, ct);
+            if (adminWallet == null)
+            {
+                Console.WriteLine($"RefundEscrowInTransactionAsync: Admin wallet chưa tồn tại, đang tạo mới với UserId={_systemWalletOptions.SystemWalletUserId}");
+                adminWallet = new Wallet
+                {
+                    UserId = _systemWalletOptions.SystemWalletUserId,
+                    Balance = 0,
+                    Currency = "VND",
+                    IsFrozen = false
+                };
+                await _mainUow.Wallets.AddAsync(adminWallet, ct);
+                // Cần SaveChanges để có adminWallet.Id trước khi tạo Transaction
+                await _mainUow.SaveChangesAsync();
+                Console.WriteLine($"RefundEscrowInTransactionAsync: Đã tạo admin wallet mới với Balance=0, Id={adminWallet.Id}");
+            }
+
+            var studentWallet = await _mainUow.Wallets.GetByUserIdAsync(esc.StudentUserId, ct);
+            if (studentWallet == null)
+            {
+                Console.WriteLine($"RefundEscrowInTransactionAsync: Student wallet chưa tồn tại, đang tạo mới với UserId={esc.StudentUserId}");
+                studentWallet = new Wallet
+                {
+                    UserId = esc.StudentUserId,
+                    Balance = 0,
+                    Currency = "VND",
+                    IsFrozen = false
+                };
+                await _mainUow.Wallets.AddAsync(studentWallet, ct);
+                // Cần SaveChanges để có studentWallet.Id trước khi tạo Transaction
+                await _mainUow.SaveChangesAsync();
+                Console.WriteLine($"RefundEscrowInTransactionAsync: Đã tạo student wallet mới với Balance=0, Id={studentWallet.Id}");
+            }
+
+            Console.WriteLine($"RefundEscrowInTransactionAsync: Kiểm tra số dư - Admin balance: {adminWallet.Balance:N0}, Cần refund: {refundAmount:N0}");
+            if (adminWallet.Balance < refundAmount)
+            {
+                Console.WriteLine($"RefundEscrowInTransactionAsync: ❌ Số dư admin không đủ. Số dư: {adminWallet.Balance:N0}, Cần: {refundAmount:N0}");
+                return false;
+            }
+
+            // Transfer money
+            Console.WriteLine($"RefundEscrowInTransactionAsync: Bắt đầu chuyển tiền - Admin: {adminWallet.Balance:N0} → {adminWallet.Balance - refundAmount:N0}, Student: {studentWallet.Balance:N0} → {studentWallet.Balance + refundAmount:N0}");
+            adminWallet.Balance -= refundAmount;
+            studentWallet.Balance += refundAmount;
+
+            await _mainUow.Wallets.Update(adminWallet);
+            await _mainUow.Wallets.Update(studentWallet);
+
+            // Create transactions
+            await _mainUow.Transactions.AddAsync(new Transaction
+            {
+                WalletId = adminWallet.Id,
+                Type = TransactionType.RefundOut,
+                Status = TransactionStatus.Succeeded,
+                Amount = -refundAmount,
+                Note = esc.Status == EscrowStatus.Held 
+                    ? $"Refund escrow {esc.Id}" 
+                    : $"Partial refund escrow {esc.Id} (phần còn lại)",
+                CounterpartyUserId = esc.StudentUserId
+            }, ct);
+
+            await _mainUow.Transactions.AddAsync(new Transaction
+            {
+                WalletId = studentWallet.Id,
+                Type = TransactionType.RefundIn,
+                Status = TransactionStatus.Succeeded,
+                Amount = refundAmount,
+                Note = esc.Status == EscrowStatus.Held 
+                    ? $"Refund received for escrow {esc.Id}" 
+                    : $"Partial refund received for escrow {esc.Id} (phần còn lại)",
+                CounterpartyUserId = adminUserId
+            }, ct);
+
+            // Update escrow
+            esc.RefundedAmount = esc.RefundedAmount + refundAmount;
+            if (esc.RefundedAmount + esc.ReleasedAmount >= esc.GrossAmount)
+            {
+                // Đã refund/release hết → chuyển sang Refunded
+                esc.Status = EscrowStatus.Refunded;
+                esc.RefundedAt = DateTimeHelper.VietnamNow;
+            }
+            // Nếu chưa hết, giữ nguyên status PartiallyReleased
+            await _mainUow.Escrows.UpdateAsync(esc);
+
+            // KHÔNG gọi SaveChanges ở đây - để CancelClassByAdminAsync gọi một lần ở cuối transaction
+            // Tất cả thay đổi (wallet balance, transactions, escrow) đều được track bởi Entity Framework
+            // và sẽ được lưu khi transaction commit
+
+            Console.WriteLine($"RefundEscrowInTransactionAsync: ✅ Đã chuẩn bị refund escrow {esc.Id}, số tiền: {refundAmount:N0} VND cho student {esc.StudentUserId}");
+            Console.WriteLine($"RefundEscrowInTransactionAsync: Admin wallet balance (sẽ giảm): {adminWallet.Balance + refundAmount:N0} → {adminWallet.Balance:N0}");
+            Console.WriteLine($"RefundEscrowInTransactionAsync: Student wallet balance (sẽ tăng): {studentWallet.Balance - refundAmount:N0} → {studentWallet.Balance:N0}");
+            return true;
+        }
 
         /// <summary>
         /// Helper: Refund tutor deposit

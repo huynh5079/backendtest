@@ -82,6 +82,10 @@ namespace TPEdu_API.Controllers
             return Ok(result);
         }
 
+        /// <summary>
+        /// Rút tiền từ ví của chính mình
+        /// Cho phép tất cả các role rút tiền
+        /// </summary>
         [HttpPost("withdraw")]
         public async Task<IActionResult> Withdraw([FromBody] DepositWithdrawDto dto)
         {
