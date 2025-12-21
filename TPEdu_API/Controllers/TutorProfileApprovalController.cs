@@ -50,7 +50,14 @@ namespace TPEdu_API.Controllers
                 isBanned = x.IsBanned,
                 createDate = x.CreateDate
             });
-            return Ok(ApiResponse<object>.Ok(data, "lấy danh sách thành công"));
+            return Ok(ApiResponse<object>.Ok(new 
+            { 
+                items = data, 
+                page = rs.PageNumber, 
+                size = rs.PageSize, 
+                total = rs.TotalCount,
+                totalPages = rs.TotalPages
+            }, "lấy danh sách thành công"));
         }
 
         // GET tpedu/v1/admin/tutor/detail/:id

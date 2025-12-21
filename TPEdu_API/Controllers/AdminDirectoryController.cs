@@ -50,7 +50,14 @@ namespace TPEdu_API.Controllers
                 isBanned = x.IsBanned,
                 createDate = x.CreateDate
             });
-            return Ok(ApiResponse<object>.Ok(data, "lấy danh sách thành công"));
+            return Ok(ApiResponse<object>.Ok(new
+            {
+                items = data,
+                page = rs.Page,
+                size = rs.PageSize,
+                total = rs.TotalCount,
+                totalPages = (int)Math.Ceiling((double)rs.TotalCount / rs.PageSize)
+            }, "lấy danh sách thành công"));
         }
 
         // GET tpedu/v1/admin/student/detail/:id
@@ -79,7 +86,14 @@ namespace TPEdu_API.Controllers
                 isBanned = x.IsBanned,
                 createDate = x.CreateDate
             });
-            return Ok(ApiResponse<object>.Ok(data, "lấy danh sách thành công"));
+            return Ok(ApiResponse<object>.Ok(new
+            {
+                items = data,
+                page = rs.Page,
+                size = rs.PageSize,
+                total = rs.TotalCount,
+                totalPages = (int)Math.Ceiling((double)rs.TotalCount / rs.PageSize)
+            }, "lấy danh sách thành công"));
         }
 
         // GET tpedu/v1/admin/parent/detail/:id

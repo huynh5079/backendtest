@@ -46,24 +46,28 @@ namespace TPEdu_API.Controllers
         }
 
         [HttpPut("update/student")]
-        public async Task<IActionResult> UpdateStudent([FromBody] UpdateStudentProfileRequest req)
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(200_000_000)]
+        public async Task<IActionResult> UpdateStudent([FromForm] UpdateStudentProfileRequest req, CancellationToken ct)
         {
             if (!ModelState.IsValid)
                 throw new ArgumentException("dữ liệu cập nhật không hợp lệ");
 
             var uid = User.RequireUserId();
-            await _svc.UpdateStudentAsync(uid, req);
+            await _svc.UpdateStudentAsync(uid, req, ct);
             return Ok(ApiResponse<object>.Ok(new { }, "cập nhật thành công"));
         }
 
         [HttpPut("update/parent")]
-        public async Task<IActionResult> UpdateParent([FromBody] UpdateParentProfileRequest req)
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(200_000_000)]
+        public async Task<IActionResult> UpdateParent([FromForm] UpdateParentProfileRequest req, CancellationToken ct)
         {
             if (!ModelState.IsValid)
                 throw new ArgumentException("dữ liệu cập nhật không hợp lệ");
 
             var uid = User.RequireUserId();
-            await _svc.UpdateParentAsync(uid, req);
+            await _svc.UpdateParentAsync(uid, req, ct);
             return Ok(ApiResponse<object>.Ok(new { }, "cập nhật thành công"));
         }
 

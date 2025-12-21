@@ -152,7 +152,7 @@ namespace BusinessLayer.Service
             return dto;
         }
 
-        public async Task UpdateStudentAsync(string userId, UpdateStudentProfileRequest dto)
+        public async Task UpdateStudentAsync(string userId, UpdateStudentProfileRequest dto, CancellationToken ct = default)
         {
             var user = await _uow.Users.GetByIdAsync(userId) ?? throw new InvalidOperationException("User không tồn tại");
             if (user.RoleName != nameof(RoleEnum.Student))
@@ -172,6 +172,13 @@ namespace BusinessLayer.Service
                 user.DateOfBirth = dto.DateOfBirth;
             }
 
+            // avatar (optional)
+            if (dto.AvatarFile is { Length: > 0 })
+            {
+                var ups = await _storage.UploadManyAsync(new[] { dto.AvatarFile }, UploadContext.Avatar, userId, ct);
+                user.AvatarUrl = ups.First().Url;
+            }
+
             await _uow.Users.UpdateAsync(user);
 
             var sp = await _uow.StudentProfiles.GetByUserIdAsync(userId) ?? new StudentProfile { UserId = userId };
@@ -186,7 +193,7 @@ namespace BusinessLayer.Service
             await _uow.SaveChangesAsync();
         }
 
-        public async Task UpdateParentAsync(string userId, UpdateParentProfileRequest dto)
+        public async Task UpdateParentAsync(string userId, UpdateParentProfileRequest dto, CancellationToken ct = default)
         {
             var user = await _uow.Users.GetByIdAsync(userId) ?? throw new InvalidOperationException("User không tồn tại");
             if (user.RoleName != nameof(RoleEnum.Parent))
@@ -204,6 +211,13 @@ namespace BusinessLayer.Service
             {
                 AgeUtil.ValidateDob(dto.DateOfBirth);
                 user.DateOfBirth = dto.DateOfBirth;
+            }
+
+            // avatar (optional)
+            if (dto.AvatarFile is { Length: > 0 })
+            {
+                var ups = await _storage.UploadManyAsync(new[] { dto.AvatarFile }, UploadContext.Avatar, userId, ct);
+                user.AvatarUrl = ups.First().Url;
             }
 
             await _uow.Users.UpdateAsync(user);
