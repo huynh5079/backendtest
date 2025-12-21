@@ -15,6 +15,7 @@ namespace BusinessLayer.Service.Interface.IScheduleService
         Task<ClassDto?> GetClassByIdAsync(string classId);
         Task<IEnumerable<ClassDto>> GetAvailableClassesAsync(); // Lấy các lớp Pending/Active
         Task<PaginationResult<ClassDto>> SearchAndFilterAvailableAsync(ClassSearchFilterDto filter);
+        Task<IEnumerable<ClassDto>> GetPublicClassesByTutorAsync(string tutorId);
 
         // === Tutor (Class management) ===
         Task<ClassDto> CreateRecurringClassScheduleAsync(string tutorId, CreateClassDto createDto);

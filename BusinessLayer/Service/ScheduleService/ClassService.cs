@@ -99,6 +99,18 @@ namespace BusinessLayer.Service.ScheduleService
             return new PaginationResult<ClassDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
         }
 
+        public async Task<IEnumerable<ClassDto>> GetPublicClassesByTutorAsync(string tutorId)
+        {
+            var classes = await _context.Classes
+                .Include(c => c.Tutor)
+                    .ThenInclude(t => t.User)
+                .Include(c => c.ClassSchedules)
+                .Where(c => c.TutorId == tutorId && c.Status == ClassStatus.Pending)
+                .ToListAsync();
+
+            return classes.Select(c => MapToClassDto(c));
+        }
+
         #endregion
 
         #region Tutor Actions
