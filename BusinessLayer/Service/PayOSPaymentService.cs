@@ -152,21 +152,29 @@ public class PayOSPaymentService : IPayOSPaymentService
 
         // Use named HttpClient "PayOS" configured in Program.cs with SSL bypass
         // Named clients from IHttpClientFactory are managed and don't need disposal
+        // IMPORTANT: Do NOT use DefaultRequestHeaders.Add() for PayOS headers
+        // HttpClient is reused, DefaultRequestHeaders will accumulate and create duplicate headers
+        // PayOS will receive multiple x-signature headers → code 20: invalid request
         var httpClient = _httpClientFactory.CreateClient("PayOS");
         Console.WriteLine("[CreatePaymentAsync] ✅ Using named HttpClient 'PayOS'");
         
         // PayOS v2 requires signature in HTTP header x-signature, NOT in JSON body
-        httpClient.DefaultRequestHeaders.Add("x-client-id", _options.ClientId);
-        httpClient.DefaultRequestHeaders.Add("x-api-key", _options.ApiKey);
-        httpClient.DefaultRequestHeaders.Add("x-signature", signature);
-        httpClient.DefaultRequestHeaders.Add("User-Agent", "TPEdu-API/1.0");
+        // Use HttpRequestMessage.Headers (per-request) instead of DefaultRequestHeaders (shared)
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, _options.EndpointCreate);
+        
+        // Add headers to THIS request only (not shared across requests)
+        httpRequest.Headers.Add("x-client-id", _options.ClientId);
+        httpRequest.Headers.Add("x-api-key", _options.ApiKey);
+        httpRequest.Headers.Add("x-signature", signature);
+        httpRequest.Headers.Add("User-Agent", "TPEdu-API/1.0");
+        
+        httpRequest.Content = new StringContent(
+            JsonSerializer.Serialize(payOSRequest, _jsonOptions),
+            Encoding.UTF8,
+            "application/json"
+        );
         
         Console.WriteLine($"[CreatePaymentAsync] 🔐 x-signature header = [{signature}]");
-        
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, _options.EndpointCreate)
-        {
-            Content = new StringContent(JsonSerializer.Serialize(payOSRequest, _jsonOptions), Encoding.UTF8, "application/json")
-        };
 
         Console.WriteLine($"[CreatePaymentAsync] 🌐 Sending request to: {_options.EndpointCreate}");
         using var response = await httpClient.SendAsync(httpRequest, ct);
