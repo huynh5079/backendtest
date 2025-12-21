@@ -125,9 +125,11 @@ builder.Services.AddScoped<IQuizFileParserService, QuizFileParserService>();
 builder.Services.AddScoped<IMaterialContentValidatorService, MaterialContentValidatorService>();
 builder.Services.AddScoped<IQuizService, QuizService>();
 builder.Services.AddScoped<CloudinaryStorageService>();
+builder.Services.AddScoped<IAutoReportService, AutoReportService>();
 
 // Background Services
 builder.Services.AddHostedService<ClassStatusCheckBackgroundService>();
+builder.Services.AddHostedService<TPEdu_API.BackgroundServices.AutoReportBackgroundService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<INotificationHubService, NotificationHubService>();
 builder.Services.AddSingleton<TPEdu_API.Services.ChatConnectionManager>();
@@ -213,6 +215,8 @@ builder.Services.Configure<OtpOptions>(builder.Configuration.GetSection("Otp"));
 builder.Services.Configure<SystemWalletOptions>(builder.Configuration.GetSection("SystemWallet"));
 builder.Services.Configure<MomoOptions>(builder.Configuration.GetSection("Momo"));
 builder.Services.Configure<CommissionOptions>(builder.Configuration.GetSection("Commission"));
+builder.Services.Configure<AutoReportSettings>(builder.Configuration.GetSection("AutoReportSettings"));
+builder.Services.Configure<FrontendSettings>(builder.Configuration.GetSection("FrontendSettings"));
 
 builder.Services.AddHttpClient();
 

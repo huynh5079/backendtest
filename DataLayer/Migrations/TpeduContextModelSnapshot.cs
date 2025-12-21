@@ -1230,6 +1230,13 @@ namespace DataLayer.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
+                    b.Property<DateTime?>("StudentRespondedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("StudentResponse")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<string>("TargetLessonId")
                         .HasColumnType("nvarchar(450)");
 
