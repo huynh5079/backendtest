@@ -608,9 +608,21 @@ public class PayOSPaymentService : IPayOSPaymentService
         // 2. Trim whitespace and newlines
         // 3. Ensure URLs match exactly with appsettings
         var normalizedDescription = RemoveVietnameseAccents(descriptionText.Trim());
-        // Remove any newlines, tabs, or extra spaces from URLs
-        var normalizedCancelUrl = _options.CancelUrl.Trim().Replace("\n", "").Replace("\r", "").Replace("\t", "");
-        var normalizedReturnUrl = _options.ReturnUrl.Trim().Replace("\n", "").Replace("\r", "").Replace("\t", "");
+        // Normalize URLs: trim, remove newlines/tabs, replace backslashes, remove trailing slashes
+        // PayOS is very strict - URLs must match exactly
+        var normalizedCancelUrl = _options.CancelUrl.Trim()
+            .Replace("\n", "")
+            .Replace("\r", "")
+            .Replace("\t", "")
+            .Replace("\\", "/") // Replace backslashes with forward slashes
+            .TrimEnd('/'); // Remove trailing slash
+        
+        var normalizedReturnUrl = _options.ReturnUrl.Trim()
+            .Replace("\n", "")
+            .Replace("\r", "")
+            .Replace("\t", "")
+            .Replace("\\", "/") // Replace backslashes with forward slashes
+            .TrimEnd('/'); // Remove trailing slash
         
         // Build signature string for PayOS
         // PayOS signature format: key=value&key=value&... (alphabetical order)
