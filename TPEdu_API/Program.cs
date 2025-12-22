@@ -251,15 +251,22 @@ builder.Services.AddHttpClient("PayOS", client =>
     if (builder.Environment.IsDevelopment())
     {
         // DEVELOPMENT: Bypass SSL validation for local testing
+        // Additional settings to handle TLS handshake issues
         var handler = new HttpClientHandler
         {
             SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
             ServerCertificateCustomValidationCallback =
                 HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
             AutomaticDecompression = System.Net.DecompressionMethods.All,
-            UseProxy = true
+            UseProxy = false, // Disable proxy to avoid interference
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 5,
+            CheckCertificateRevocationList = false // Disable CRL check for local testing
         };
         Console.WriteLine("[Program.cs] ✅ Development: HttpClient 'PayOS' configured with SSL bypass");
+        Console.WriteLine("[Program.cs] ✅   - SslProtocols: Tls12 | Tls13");
+        Console.WriteLine("[Program.cs] ✅   - SSL validation: BYPASSED");
+        Console.WriteLine("[Program.cs] ✅   - UseProxy: false (disabled)");
         return handler;
     }
     else
