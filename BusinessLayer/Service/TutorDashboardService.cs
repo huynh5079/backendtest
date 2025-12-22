@@ -5,6 +5,7 @@ using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
 using Microsoft.EntityFrameworkCore;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -75,6 +76,120 @@ namespace BusinessLayer.Service
             };
         }
 
+        /// <summary>
+        /// Lấy thống kê thu nhập theo từng tháng trong năm
+        /// </summary>
+        public async Task<YearlyIncomeDto> GetYearlyIncomeAsync(string tutorUserId, int year)
+        {
+            var wallet = await _uow.Wallets.GetByUserIdAsync(tutorUserId);
+            
+            var result = new YearlyIncomeDto
+            {
+                Year = year,
+                MonthlyData = new List<MonthlyStatDto>()
+            };
+
+            if (wallet == null)
+            {
+                // Trả về 12 tháng với amount = 0
+                for (int m = 1; m <= 12; m++)
+                    result.MonthlyData.Add(new MonthlyStatDto { Month = m, Amount = 0 });
+                return result;
+            }
+
+            // Lấy tất cả transaction PayoutIn trong năm
+            var startOfYear = new DateTime(year, 1, 1);
+            var endOfYear = new DateTime(year, 12, 31, 23, 59, 59);
+
+            var transactions = await _uow.Transactions.GetAllAsync(
+                t => t.WalletId == wallet.Id 
+                    && t.Type == TransactionType.PayoutIn
+                    && t.Status == TransactionStatus.Succeeded
+                    && t.CreatedAt >= startOfYear
+                    && t.CreatedAt <= endOfYear);
+
+            // Group theo tháng
+            var monthlyGroups = transactions
+                .GroupBy(t => t.CreatedAt.Month)
+                .ToDictionary(g => g.Key, g => g.Sum(t => t.Amount));
+
+            // Tạo dữ liệu 12 tháng
+            for (int m = 1; m <= 12; m++)
+            {
+                result.MonthlyData.Add(new MonthlyStatDto
+                {
+                    Month = m,
+                    Amount = monthlyGroups.ContainsKey(m) ? monthlyGroups[m] : 0
+                });
+            }
+
+            result.TotalIncome = result.MonthlyData.Sum(x => x.Amount);
+            return result;
+        }
+
+        /// <summary>
+        /// Lấy thống kê buổi học theo từng tháng trong năm
+        /// </summary>
+        public async Task<YearlyLessonsDto> GetYearlyLessonsAsync(string tutorUserId, int year)
+        {
+            var tutorProfile = await _uow.TutorProfiles.GetByUserIdAsync(tutorUserId);
+            
+            var result = new YearlyLessonsDto
+            {
+                Year = year,
+                MonthlyData = new List<MonthlyLessonStatDto>()
+            };
+
+            if (tutorProfile == null)
+            {
+                // Trả về 12 tháng với count = 0
+                for (int m = 1; m <= 12; m++)
+                    result.MonthlyData.Add(new MonthlyLessonStatDto { Month = m, LessonCount = 0 });
+                return result;
+            }
+
+            var tutorProfileId = tutorProfile.Id;
+
+            // Lấy các lớp của tutor
+            var classes = await _uow.Classes.GetAllAsync(c => c.TutorId == tutorProfileId);
+            var classIds = classes.Select(c => c.Id).ToList();
+
+            if (!classIds.Any())
+            {
+                for (int m = 1; m <= 12; m++)
+                    result.MonthlyData.Add(new MonthlyLessonStatDto { Month = m, LessonCount = 0 });
+                return result;
+            }
+
+            // Lấy tất cả lesson trong năm
+            var startOfYear = new DateTime(year, 1, 1);
+            var endOfYear = new DateTime(year, 12, 31, 23, 59, 59);
+
+            var lessons = await _uow.Lessons.GetAllAsync(
+                l => classIds.Contains(l.ClassId!) 
+                    && l.CreatedAt >= startOfYear
+                    && l.CreatedAt <= endOfYear
+                    && l.Status != LessonStatus.CANCELLED);
+
+            // Group theo tháng
+            var monthlyGroups = lessons
+                .GroupBy(l => l.CreatedAt.Month)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            // Tạo dữ liệu 12 tháng
+            for (int m = 1; m <= 12; m++)
+            {
+                result.MonthlyData.Add(new MonthlyLessonStatDto
+                {
+                    Month = m,
+                    LessonCount = monthlyGroups.ContainsKey(m) ? monthlyGroups[m] : 0
+                });
+            }
+
+            result.TotalLessons = result.MonthlyData.Sum(x => x.LessonCount);
+            return result;
+        }
+
         private async Task<decimal> GetMonthlyIncomeAsync(string tutorUserId, DateTime startOfMonth)
         {
             // Lấy wallet của tutor
@@ -128,3 +243,4 @@ namespace BusinessLayer.Service
         }
     }
 }
+

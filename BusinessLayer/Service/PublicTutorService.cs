@@ -101,17 +101,28 @@ namespace BusinessLayer.Service
         {
             var topTutors = await _uow.TutorProfiles.GetTopRatedAsync(count);
             
-            return topTutors.Select(tp => new PublicTutorListItemDto
+            var result = new List<PublicTutorListItemDto>();
+            
+            foreach (var tp in topTutors)
             {
-                TutorId = tp.UserId!,
-                Username = tp.User?.UserName,
-                Email = tp.User?.Email ?? "",
-                TeachingSubjects = tp.TeachingSubjects,
-                TeachingLevel = tp.TeachingLevel,
-                CreateDate = tp.User!.CreatedAt,
-                AvatarUrl = tp.User!.AvatarUrl,
-                Rating = tp.Rating
-            }).ToList();
+                // Lấy số lượng feedback cho mỗi tutor
+                var (_, feedbackCount) = await _uow.Feedbacks.CalcTutorRatingAsync(tp.UserId!);
+                
+                result.Add(new PublicTutorListItemDto
+                {
+                    TutorId = tp.UserId!,
+                    Username = tp.User?.UserName,
+                    Email = tp.User?.Email ?? "",
+                    TeachingSubjects = tp.TeachingSubjects,
+                    TeachingLevel = tp.TeachingLevel,
+                    CreateDate = tp.User!.CreatedAt,
+                    AvatarUrl = tp.User!.AvatarUrl,
+                    Rating = tp.Rating,
+                    FeedbackCount = feedbackCount
+                });
+            }
+            
+            return result;
         }
     }
 }
