@@ -162,5 +162,24 @@ namespace DataLayer.Repositories
                        .Where(t => t.UserId == userId)
                        .Select(t => t.Id)
                        .FirstOrDefaultAsync();
+
+        /// <summary>
+        /// Lấy top N tutors có rating cao nhất (đã approved và active)
+        /// </summary>
+        public async Task<IReadOnlyList<TutorProfile>> GetTopRatedAsync(int count)
+        {
+            return await _dbSet
+                .Include(t => t.User)
+                .Where(t => t.ReviewStatus == ReviewStatus.Approved
+                            && t.User != null
+                            && t.User.Status == AccountStatus.Active
+                            && !t.User.IsBanned
+                            && t.Rating != null)
+                .OrderByDescending(t => t.Rating)
+                .ThenByDescending(t => t.User!.CreatedAt)
+                .Take(count)
+                .ToListAsync();
+        }
     }
 }
+

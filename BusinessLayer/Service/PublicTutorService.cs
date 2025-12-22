@@ -26,7 +26,8 @@ namespace BusinessLayer.Service
                 TeachingSubjects = tp.TeachingSubjects,
                 TeachingLevel = tp.TeachingLevel,
                 CreateDate = tp.User!.CreatedAt,
-                AvatarUrl = tp.User!.AvatarUrl
+                AvatarUrl = tp.User!.AvatarUrl,
+                Rating = tp.Rating
             }).ToList();
 
             return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
@@ -55,7 +56,8 @@ namespace BusinessLayer.Service
                 TeachingSubjects = tp.TeachingSubjects,
                 TeachingLevel = tp.TeachingLevel,
                 CreateDate = tp.User!.CreatedAt,
-                AvatarUrl = tp.User!.AvatarUrl
+                AvatarUrl = tp.User!.AvatarUrl,
+                Rating = tp.Rating
             }).ToList();
 
             return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
@@ -91,5 +93,26 @@ namespace BusinessLayer.Service
                 CreateDate = u.CreatedAt
             };
         }
+
+        /// <summary>
+        /// Lấy top N tutors có rating cao nhất
+        /// </summary>
+        public async Task<IReadOnlyList<PublicTutorListItemDto>> GetTopRatedTutorsAsync(int count = 3)
+        {
+            var topTutors = await _uow.TutorProfiles.GetTopRatedAsync(count);
+            
+            return topTutors.Select(tp => new PublicTutorListItemDto
+            {
+                TutorId = tp.UserId!,
+                Username = tp.User?.UserName,
+                Email = tp.User?.Email ?? "",
+                TeachingSubjects = tp.TeachingSubjects,
+                TeachingLevel = tp.TeachingLevel,
+                CreateDate = tp.User!.CreatedAt,
+                AvatarUrl = tp.User!.AvatarUrl,
+                Rating = tp.Rating
+            }).ToList();
+        }
     }
 }
+

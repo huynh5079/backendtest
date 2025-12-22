@@ -15,7 +15,9 @@ namespace BusinessLayer.DTOs.Admin.Tutors
         public string TeachingLevel { get; set; }
         public DateTime CreateDate { get; set; }
         public string? AvatarUrl { get; set; } // cho UI tiện hiển thị
+        public double? Rating { get; set; } // rating để hiển thị top tutors
     }
+
 
     public class PublicTutorDetailDto
     {
