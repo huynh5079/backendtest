@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace BusinessLayer.DTOs.Tutor
 {
@@ -48,4 +49,43 @@ namespace BusinessLayer.DTOs.Tutor
         /// </summary>
         public int NewStudentsThisMonth { get; set; }
     }
+
+    /// <summary>
+    /// Thống kê thu nhập theo tháng
+    /// </summary>
+    public class MonthlyStatDto
+    {
+        public int Month { get; set; }
+        public decimal Amount { get; set; }
+    }
+
+    /// <summary>
+    /// Thống kê thu nhập trong năm (12 tháng)
+    /// </summary>
+    public class YearlyIncomeDto
+    {
+        public int Year { get; set; }
+        public decimal TotalIncome { get; set; }
+        public List<MonthlyStatDto> MonthlyData { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Thống kê buổi học theo tháng
+    /// </summary>
+    public class MonthlyLessonStatDto
+    {
+        public int Month { get; set; }
+        public int LessonCount { get; set; }
+    }
+
+    /// <summary>
+    /// Thống kê buổi học trong năm (12 tháng)
+    /// </summary>
+    public class YearlyLessonsDto
+    {
+        public int Year { get; set; }
+        public int TotalLessons { get; set; }
+        public List<MonthlyLessonStatDto> MonthlyData { get; set; } = new();
+    }
 }
+

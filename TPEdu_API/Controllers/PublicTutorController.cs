@@ -145,6 +145,7 @@ namespace TPEdu_API.Controllers
                 teachingSubjects = x.TeachingSubjects,
                 teachingLevel = x.TeachingLevel,
                 rating = x.Rating,
+                feedbackCount = x.FeedbackCount,
                 avatarUrl = x.AvatarUrl
             });
 

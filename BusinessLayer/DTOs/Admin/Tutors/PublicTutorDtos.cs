@@ -16,6 +16,7 @@ namespace BusinessLayer.DTOs.Admin.Tutors
         public DateTime CreateDate { get; set; }
         public string? AvatarUrl { get; set; } // cho UI tiện hiển thị
         public double? Rating { get; set; } // rating để hiển thị top tutors
+        public int FeedbackCount { get; set; } // tổng số đánh giá
     }
 
 
