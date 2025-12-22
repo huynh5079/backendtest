@@ -243,7 +243,7 @@ builder.Services.Configure<FrontendSettings>(builder.Configuration.GetSection("F
 builder.Services.AddHttpClient();
 
 // Configure HttpClient for PayOS
-// Development: bypass SSL cert validation for local testing
+// Development: Use WinHttpHandler (Windows native HTTP stack) for better SSL compatibility
 // Production: use proper SSL validation (cloud platform handles TLS)
 builder.Services.AddHttpClient("PayOS", client =>
 {
@@ -255,34 +255,36 @@ builder.Services.AddHttpClient("PayOS", client =>
 {
     if (builder.Environment.IsDevelopment())
     {
-        // DEVELOPMENT: Bypass SSL validation for local testing
-        // Use TLS 1.2 only (PayOS may not support TLS 1.3)
-        var handler = new HttpClientHandler
+        // DEVELOPMENT: Use WinHttpHandler for Windows native HTTP stack
+        // WinHttpHandler uses Windows HTTP Services (WinHTTP) which has better SSL compatibility
+        var handler = new System.Net.Http.WinHttpHandler
         {
-            SslProtocols = SslProtocols.Tls12, // Only TLS 1.2, not TLS 1.3
-            ServerCertificateCustomValidationCallback =
-                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
+            // WinHTTP handles TLS automatically based on Windows settings
             AutomaticDecompression = System.Net.DecompressionMethods.All,
-            UseProxy = false, // Disable proxy to avoid interference
-            AllowAutoRedirect = true,
-            MaxAutomaticRedirections = 5,
-            CheckCertificateRevocationList = false // Disable CRL check for local testing
+            WindowsProxyUsePolicy = System.Net.Http.WindowsProxyUsePolicy.DoNotUseProxy, // Disable proxy
+            ServerCertificateValidationCallback = (request, cert, chain, errors) => true, // Bypass SSL for dev
+            ReceiveHeadersTimeout = TimeSpan.FromSeconds(30),
+            ReceiveDataTimeout = TimeSpan.FromSeconds(60),
+            SendTimeout = TimeSpan.FromSeconds(30)
         };
-        Console.WriteLine("[Program.cs] ✅ Development: HttpClient 'PayOS' configured with SSL bypass");
-        Console.WriteLine("[Program.cs] ✅   - SslProtocols: Tls12 (only)");
+        Console.WriteLine("[Program.cs] ✅ Development: HttpClient 'PayOS' configured with WinHttpHandler");
+        Console.WriteLine("[Program.cs] ✅   - Using Windows native HTTP stack (WinHTTP)");
         Console.WriteLine("[Program.cs] ✅   - SSL validation: BYPASSED");
-        Console.WriteLine("[Program.cs] ✅   - UseProxy: false (disabled)");
+        Console.WriteLine("[Program.cs] ✅   - Proxy: DISABLED");
         return handler;
     }
     else
     {
-        // PRODUCTION: Use proper SSL validation
-        var handler = new HttpClientHandler
+        // PRODUCTION: Use SocketsHttpHandler with proper SSL validation
+        var handler = new SocketsHttpHandler
         {
-            SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
-            AutomaticDecompression = System.Net.DecompressionMethods.All
-            // Note: ServerCertificateCustomValidationCallback is NOT set in production
-            // This ensures proper SSL certificate validation
+            SslOptions = new System.Net.Security.SslClientAuthenticationOptions
+            {
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
+            },
+            AutomaticDecompression = System.Net.DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2)
         };
         Console.WriteLine("[Program.cs] ✅ Production: HttpClient 'PayOS' configured with proper SSL validation");
         return handler;

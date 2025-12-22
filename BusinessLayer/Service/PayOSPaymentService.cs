@@ -606,8 +606,10 @@ public class PayOSPaymentService : IPayOSPaymentService
         // CRITICAL: PayOS is very strict - any character mismatch will cause code 20
         // 1. Remove Vietnamese accents (PayOS recommendation: avoid UTF-8 in HMAC)
         // 2. Trim whitespace and newlines
-        // 3. Ensure URLs match exactly with appsettings (DO NOT remove trailing slash if it exists in appsettings)
-        var normalizedDescription = RemoveVietnameseAccents(descriptionText).Trim(); 
+        // 3. Replace spaces with underscores (PayOS may have issues with spaces)
+        // 4. Ensure URLs match exactly with appsettings (DO NOT remove trailing slash if it exists in appsettings)
+        var normalizedDescription = RemoveVietnameseAccents(descriptionText).Trim()
+            .Replace(" ", "_"); // Replace spaces with underscores for signature 
         
         // Normalize URLs: trim, remove newlines/tabs, replace backslashes
         // PayOS is very strict - URLs must match exactly
@@ -662,23 +664,22 @@ public class PayOSPaymentService : IPayOSPaymentService
             Console.WriteLine($"[BuildCreateRequest] 🔐 Computed signature (hex) = [{signature}]");
         }
 
-        // Build request body - DO NOT include signature in body
-        // PayOS v2 requires signature in HTTP header x-signature, NOT in JSON body
-        // IMPORTANT: Do NOT include expiredAt - PayOS backend rejects this field for some merchant accounts (code 20)
+        // Build request body - INCLUDE signature in body
+        // PayOS v2 requires signature in BOTH HTTP header AND JSON body (per official docs)
+        // See: https://payos.vn/docs/api/#tao-link-thanh-toan
         var request = new
         {
             orderCode = orderCode,
             amount = amount,
             description = normalizedDescription,
             cancelUrl = normalizedCancelUrl,
-            returnUrl = normalizedReturnUrl
-            // NOTE: signature is NOT in body, it goes in x-signature header
-            // NOTE: expiredAt is NOT included - PayOS rejects this field (code 20: invalid request)
+            returnUrl = normalizedReturnUrl,
+            signature = signature // CRITICAL: signature MUST be in body per PayOS docs
         };
         
         // Log JSON body that will be sent to PayOS (Debug level only)
         var requestJson = JsonSerializer.Serialize(request, _jsonOptions);
-        _logger.LogDebug("[BuildCreateRequest] JSON body to PayOS (no signature): {RequestJson}", requestJson);
+        _logger.LogDebug("[BuildCreateRequest] JSON body to PayOS (with signature): {RequestJson}", requestJson);
 
         return (request, signature);
     }
