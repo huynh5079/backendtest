@@ -124,6 +124,7 @@ builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IAdminDirectoryService, AdminDirectoryService>();
 builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
 builder.Services.AddScoped<IPublicTutorService, PublicTutorService>();
+builder.Services.AddScoped<ITutorDashboardService, TutorDashboardService>();
 builder.Services.AddScoped<IParentChildrenService, ParentChildrenService>();
 builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 builder.Services.AddScoped<IWalletService, WalletService>();
