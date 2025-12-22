@@ -183,9 +183,28 @@ namespace TPEdu_API.Controllers
         [Authorize(Roles = "Tutor")]
         public async Task<IActionResult> DeleteClass(string id)
         {
-            var tutorUserId = User.RequireUserId();
-            await _classService.DeleteClassAsync(tutorUserId, id);
-            return Ok(ApiResponse<object>.Ok(null, "Xóa lớp học thành công."));
+            try
+            {
+                var tutorUserId = User.RequireUserId();
+                await _classService.DeleteClassAsync(tutorUserId, id);
+                return Ok(ApiResponse<object>.Ok(null, "Xóa lớp học thành công."));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
         }
         #endregion
 
@@ -197,9 +216,28 @@ namespace TPEdu_API.Controllers
         [Authorize(Roles = "Tutor")]
         public async Task<IActionResult> CompleteClass(string id)
         {
-            var tutorUserId = User.RequireUserId();
-            await _classService.CompleteClassAsync(tutorUserId, id);
-            return Ok(ApiResponse<object>.Ok(null, "Đã hoàn thành lớp học và giải ngân escrow thành công."));
+            try
+            {
+                var tutorUserId = User.RequireUserId();
+                await _classService.CompleteClassAsync(tutorUserId, id);
+                return Ok(ApiResponse<object>.Ok(null, "Đã hoàn thành lớp học và giải ngân escrow thành công."));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
         }
 
         /// <summary>
@@ -211,9 +249,28 @@ namespace TPEdu_API.Controllers
         [Authorize(Roles = "Tutor")]
         public async Task<IActionResult> CancelClassByTutor(string id, [FromBody] CancelClassByTutorRequestDto? request = null)
         {
-            var tutorUserId = User.RequireUserId();
-            var result = await _classService.CancelClassByTutorAsync(tutorUserId, id, request?.Reason);
-            return Ok(ApiResponse<CancelClassResponseDto>.Ok(result, result.Message));
+            try
+            {
+                var tutorUserId = User.RequireUserId();
+                var result = await _classService.CancelClassByTutorAsync(tutorUserId, id, request?.Reason);
+                return Ok(ApiResponse<CancelClassResponseDto>.Ok(result, result.Message));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
         }
         #endregion
     }

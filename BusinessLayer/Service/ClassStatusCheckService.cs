@@ -110,11 +110,10 @@ namespace BusinessLayer.Service
                 }
                 else
                 {
-                    // If not linked, cancel only if no students enrolled
-                    if (cls.CurrentStudentCount == 0)
-                    {
-                        shouldCancel = true;
-                    }
+                    // KHÔNG tự động hủy lớp chỉ vì CurrentStudentCount == 0
+                    // Lớp vẫn ở trạng thái Pending để học sinh có thể đăng ký
+                    // Chỉ tutor hoặc admin mới có thể hủy lớp
+                    // Không set shouldCancel = true
                 }
 
                 if (shouldCancel)

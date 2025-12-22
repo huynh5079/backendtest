@@ -268,8 +268,11 @@ public class ClassRequestService : IClassRequestService
         if (!studentProfileIds.Any())
             return new List<ClassRequestResponseDto>(); // return empty
 
+        // Lấy tất cả ClassRequest của học sinh (trừ những request đã bị xóa)
+        // Bao gồm: Pending, Matched, Cancelled (để học sinh có thể xem lịch sử)
         var requests = await _uow.ClassRequests.GetAllAsync(
-            filter: cr => studentProfileIds.Contains(cr.StudentId!) && cr.DeletedAt == null,
+            filter: cr => studentProfileIds.Contains(cr.StudentId!) 
+                       && cr.DeletedAt == null,
             includes: q => q.Include(cr => cr.Student).ThenInclude(s => s.User)
                             .Include(cr => cr.Tutor).ThenInclude(t => t.User)
                             .Include(cr => cr.ClassRequestSchedules)
@@ -551,57 +554,179 @@ public class ClassRequestService : IClassRequestService
             var tutor = await _context.TutorProfiles
                 .FirstOrDefaultAsync(t => t.UserId == userId);
 
-            if (tutor == null || tutor.ReviewStatus != ReviewStatus.Approved)
+            if (tutor == null)
+            {
+                Console.WriteLine($"[GetMarketplaceForTutor] Tutor not found for userId: {userId}");
                 return (Enumerable.Empty<ClassRequestResponseDto>(), 0);
+            }
 
-            // Standardize tutor's subjects and levels
-            var tutorSubjects = tutor.TeachingSubjects?.Split(',')
+            if (tutor.ReviewStatus != ReviewStatus.Approved)
+            {
+                Console.WriteLine($"[GetMarketplaceForTutor] Tutor not approved. ReviewStatus: {tutor.ReviewStatus}, userId: {userId}");
+                return (Enumerable.Empty<ClassRequestResponseDto>(), 0);
+            }
+
+            // Chỉ hiển thị các request Pending (chưa được xử lý) và chưa có tutor (marketplace)
+            // Filter theo TeachingSubjects và TeachingLevel của tutor để chỉ hiển thị request phù hợp
+            
+            // Query với điều kiện: Status = Pending
+            // Lưu ý: ClassRequestStatus.Pending = 0 (enum value đầu tiên)
+            // EF Core config: HasConversion<string>() - convert enum sang string khi lưu/đọc
+            // Khi enum = Pending (0), EF Core convert thành string "Pending"
+            // Nhưng database có thể đang lưu "0" (số) thay vì "Pending" (string)
+            // Query tất cả rồi filter trong memory để handle cả hai format
+            var allRequests = await _context.ClassRequests
+                .Where(cr => cr.DeletedAt == null && cr.TutorId == null)
+                .Include(cr => cr.Student).ThenInclude(s => s.User)
+                .Include(cr => cr.ClassRequestSchedules)
+                .ToListAsync();
+
+            // Parse TeachingSubjects và TeachingLevel của tutor (lưu dưới dạng string phân tách bằng dấu phẩy)
+            var tutorSubjects = tutor.TeachingSubjects?
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => s.Trim().ToLower())
-                .Where(s => !string.IsNullOrEmpty(s)).ToList() ?? new List<string>();
+                .Where(s => !string.IsNullOrEmpty(s))
+                .ToList() ?? new List<string>();
 
-            var tutorLevels = tutor.TeachingLevel?.Split(',')
+            var tutorLevels = tutor.TeachingLevel?
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(l => l.Trim().ToLower())
-                .Where(l => !string.IsNullOrEmpty(l)).ToList() ?? new List<string>();
+                .Where(l => !string.IsNullOrEmpty(l))
+                .ToList() ?? new List<string>();
 
-            var allowedGrades = new List<string>();
-            IQueryable<ClassRequest> query = _context.ClassRequests
-                .Where(cr => cr.DeletedAt == null
-                          && cr.TutorId == null);
-            //&& cr.Status == ClassRequestStatus.Pending); // Error status??? Can't fix, move status filter to FE
-
-            // Filter by status and grade levels
-            if (tutorSubjects.Any())
+            Console.WriteLine($"[GetMarketplaceForTutor] Tutor TeachingSubjects (raw): '{tutor.TeachingSubjects}'");
+            Console.WriteLine($"[GetMarketplaceForTutor] Tutor subjects (parsed): {string.Join(", ", tutorSubjects)}");
+            Console.WriteLine($"[GetMarketplaceForTutor] Tutor TeachingLevel (raw): '{tutor.TeachingLevel}'");
+            Console.WriteLine($"[GetMarketplaceForTutor] Tutor levels (parsed): {string.Join(", ", tutorLevels)}");
+            
+            // Nếu tutor không có TeachingSubjects, không filter (hiển thị tất cả)
+            // Nhưng nếu có thì PHẢI filter
+            if (string.IsNullOrWhiteSpace(tutor.TeachingSubjects))
             {
-                query = query.Where(cr => cr.Subject != null && tutorSubjects.Contains(cr.Subject.ToLower()));
+                Console.WriteLine($"[GetMarketplaceForTutor] WARNING: Tutor has no TeachingSubjects set! Will show ALL requests.");
             }
 
-            if (allowedGrades.Any())
-            {
-                query = query.Where(cr => cr.EducationLevel != null && allowedGrades.Contains(cr.EducationLevel));
-            }
+            // Filter Pending status và match với tutor's subjects/levels
+            var pendingRequests = allRequests
+                .Where(cr => {
+                    // Check enum value (EF Core đã convert từ database)
+                    bool isPending = cr.Status == ClassRequestStatus.Pending;
+                    
+                    // Check raw string value từ database (nếu EF Core chưa convert đúng)
+                    if (!isPending)
+                    {
+                        try
+                        {
+                            var entry = _context.Entry(cr);
+                            var rawStatus = entry.Property("Status").CurrentValue?.ToString();
+                            // Pending = 0, nên check cả "0" và "Pending"
+                            isPending = rawStatus == "0" || rawStatus == "Pending" || rawStatus == ((int)ClassRequestStatus.Pending).ToString();
+                        }
+                        catch
+                        {
+                            return false;
+                        }
+                    }
+
+                    if (!isPending) return false;
+
+                    // Filter theo TeachingSubjects (nếu tutor có)
+                    if (tutorSubjects.Any())
+                    {
+                        var requestSubject = cr.Subject?.Trim().ToLower();
+                        if (string.IsNullOrEmpty(requestSubject))
+                        {
+                            Console.WriteLine($"[GetMarketplaceForTutor] Request {cr.Id} has no Subject, skipping");
+                            return false; // Request không có Subject
+                        }
+
+                        // Check exact match hoặc contains match
+                        bool subjectMatch = tutorSubjects.Any(ts => 
+                            ts.Equals(requestSubject, StringComparison.OrdinalIgnoreCase) ||
+                            requestSubject.Contains(ts, StringComparison.OrdinalIgnoreCase) ||
+                            ts.Contains(requestSubject, StringComparison.OrdinalIgnoreCase)
+                        );
+
+                        if (!subjectMatch)
+                        {
+                            Console.WriteLine($"[GetMarketplaceForTutor] Request {cr.Id} Subject '{cr.Subject}' does not match tutor subjects '{string.Join(", ", tutorSubjects)}', skipping");
+                            return false; // Không match subject
+                        }
+
+                        Console.WriteLine($"[GetMarketplaceForTutor] Request {cr.Id} Subject '{cr.Subject}' matches tutor subjects");
+                    }
+                    else
+                    {
+                        // Nếu tutor không có TeachingSubjects, hiển thị tất cả (không filter)
+                        Console.WriteLine($"[GetMarketplaceForTutor] Tutor has no TeachingSubjects, showing all requests");
+                    }
+
+                    // Filter theo TeachingLevel (nếu tutor có)
+                    if (tutorLevels.Any())
+                    {
+                        var requestLevel = cr.EducationLevel?.Trim().ToLower();
+                        if (string.IsNullOrEmpty(requestLevel))
+                        {
+                            return false; // Request không có EducationLevel
+                        }
+
+                        // Check xem requestLevel có chứa bất kỳ tutorLevel nào không
+                        // Ví dụ: "Lớp 1" match với "Tiểu học", "Lớp 7" match với "Trung học cơ sở"
+                        bool levelMatch = tutorLevels.Any(tutorLevel => 
+                            requestLevel.Contains(tutorLevel) || tutorLevel.Contains(requestLevel) ||
+                            // Match exact: "Lớp 1", "Lớp 2", "Lớp 3", "Lớp 4", "Lớp 5" -> "Tiểu học"
+                            // "Lớp 6", "Lớp 7", "Lớp 8", "Lớp 9" -> "Trung học cơ sở"
+                            // "Lớp 10", "Lớp 11", "Lớp 12" -> "Trung học phổ thông"
+                            (tutorLevel.Contains("tiểu học") && requestLevel.StartsWith("lớp ") && 
+                             int.TryParse(requestLevel.Replace("lớp ", ""), out int grade) && grade >= 1 && grade <= 5) ||
+                            (tutorLevel.Contains("trung học cơ sở") && requestLevel.StartsWith("lớp ") && 
+                             int.TryParse(requestLevel.Replace("lớp ", ""), out int grade2) && grade2 >= 6 && grade2 <= 9) ||
+                            (tutorLevel.Contains("trung học phổ thông") && requestLevel.StartsWith("lớp ") && 
+                             int.TryParse(requestLevel.Replace("lớp ", ""), out int grade3) && grade3 >= 10 && grade3 <= 12)
+                        );
+
+                        if (!levelMatch)
+                        {
+                            return false; // Không match level
+                        }
+                    }
+
+                    return true;
+                })
+                .AsQueryable();
+
+            // TODO: Có thể thêm filter theo TeachingSubjects và TeachingLevel sau
+            // Hiện tại hiển thị tất cả request Pending để tutor có thể xem và ứng tuyển
 
             // Filter from params
             if (!string.IsNullOrEmpty(subject))
-                query = query.Where(cr => cr.Subject.Contains(subject));
+                pendingRequests = pendingRequests.Where(cr => cr.Subject != null && cr.Subject.Contains(subject));
 
             if (!string.IsNullOrEmpty(educationLevel))
-                query = query.Where(cr => cr.EducationLevel.Contains(educationLevel));
+                pendingRequests = pendingRequests.Where(cr => cr.EducationLevel != null && cr.EducationLevel.Contains(educationLevel));
 
             // Paginate
-            var totalCount = await query.CountAsync();
-            var pagedData = await query
-                .Include(cr => cr.Student).ThenInclude(s => s.User)
-                .Include(cr => cr.ClassRequestSchedules)
+            var totalCount = pendingRequests.Count();
+            Console.WriteLine($"[GetMarketplaceForTutor] Found {totalCount} pending requests for tutor userId: {userId}");
+            
+            var pagedData = pendingRequests
                 .OrderByDescending(cr => cr.CreatedAt)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
-                .ToListAsync();
+                .ToList();
 
+            Console.WriteLine($"[GetMarketplaceForTutor] Returning {pagedData.Count} requests (page: {page}, pageSize: {pageSize})");
             return (pagedData.Select(MapToResponseDto), totalCount);
         }
         catch (Exception ex)
         {
-            // Exception handling
+            // Exception handling - log chi tiết để debug
+            Console.WriteLine($"[GetMarketplaceForTutor] ERROR: {ex.Message}");
+            Console.WriteLine($"[GetMarketplaceForTutor] StackTrace: {ex.StackTrace}");
+            if (ex.InnerException != null)
+            {
+                Console.WriteLine($"[GetMarketplaceForTutor] InnerException: {ex.InnerException.Message}");
+            }
             throw new InvalidOperationException($"Lỗi Marketplace: {ex.Message}");
         }
     }

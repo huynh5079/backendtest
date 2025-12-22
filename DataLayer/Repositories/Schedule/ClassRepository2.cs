@@ -48,7 +48,9 @@ namespace DataLayer.Repositories.Schedule
                 .Include(c => c.Tutor)
                     .ThenInclude(t => t!.User)
                 .Include(c => c.ClassSchedules)
-                .Where(c => c.Status == ClassStatus.Pending && c.CurrentStudentCount < c.StudentLimit);
+                .Where(c => c.Status == ClassStatus.Pending 
+                         && c.DeletedAt == null
+                         && c.CurrentStudentCount < c.StudentLimit);
 
             // Search by keyword
             if (!string.IsNullOrWhiteSpace(keyword))

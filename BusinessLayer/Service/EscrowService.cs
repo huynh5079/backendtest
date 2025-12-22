@@ -92,8 +92,6 @@ namespace BusinessLayer.Service
 
         public async Task<OperationResult> PayEscrowAsync(string actorUserId, PayEscrowRequest req, CancellationToken ct = default)
         {
-            using var tx = await _uow.BeginTransactionAsync();
-
             // 1) Lấy Class entity từ DB - KHÔNG TIN client
             var classEntity = await _uow.Classes.GetByIdAsync(req.ClassId);
             if (classEntity == null)
@@ -156,33 +154,15 @@ namespace BusinessLayer.Service
             }
 
             // 3) Tính GrossAmount = phần học phí của học sinh này
-            // Với lớp group: Class.Price / số học sinh
-            // Với lớp 1-1: Class.Price
+            // Logic: Mỗi học sinh trả TOÀN BỘ giá lớp học (Class.Price), không chia đều
+            // Ví dụ: Lớp 1,100,000 VND → Mỗi học sinh trả 1,100,000 VND
             if (classEntity.Price == null || classEntity.Price <= 0)
             {
                 return new OperationResult { Status = "Fail", Message = "Lớp học chưa có giá hoặc giá không hợp lệ." };
             }
 
-            decimal grossAmount;
-            bool isOneToOne = classEntity.StudentLimit == 1;
-
-            if (isOneToOne)
-            {
-                // Lớp 1-1: học sinh trả toàn bộ
-                grossAmount = classEntity.Price.Value;
-            }
-            else
-            {
-                // Lớp group: chia đều cho số học sinh tối đa (StudentLimit)
-                // Mỗi học sinh trả: Class.Price / StudentLimit
-                if (classEntity.StudentLimit <= 0)
-                {
-                    return new OperationResult { Status = "Fail", Message = "Lớp học chưa có số lượng học sinh tối đa." };
-                }
-
-                // Chia đều: Class.Price / StudentLimit
-                grossAmount = Math.Round(classEntity.Price.Value / classEntity.StudentLimit, 2, MidpointRounding.AwayFromZero);
-            }
+            // Mỗi học sinh trả toàn bộ giá lớp học (cả lớp 1-1 và group)
+            decimal grossAmount = classEntity.Price.Value;
 
             // 4) Tính commission rate tự động từ DB - KHÔNG TIN commissionRate từ client
             decimal commissionRate = await _commissionService.CalculateCommissionRateAsync(classEntity, null, ct);
@@ -305,8 +285,6 @@ namespace BusinessLayer.Service
                 Console.WriteLine($"[PayEscrowAsync] Stack trace: {notifEx.StackTrace}");
             }
 
-            await tx.CommitAsync();
-
             // Tính toán các giá trị để trả về
             decimal commissionAmount = Math.Round(grossAmount * commissionRate, 2, MidpointRounding.AwayFromZero);
             decimal netAmount = grossAmount - commissionAmount;
@@ -357,8 +335,6 @@ namespace BusinessLayer.Service
 
             Console.WriteLine($"RefundAsync: Bắt đầu refund escrow {esc.Id}, số tiền: {esc.GrossAmount:N0} VND cho student {esc.StudentUserId}");
             
-            using var tx = await _uow.BeginTransactionAsync();
-
             // Rút từ ví hệ thống – nơi đang giữ escrow
             var adminWallet = await GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
             var payerWallet = await GetOrCreateWalletAsync(esc.StudentUserId, ct);
@@ -415,8 +391,6 @@ namespace BusinessLayer.Service
 
             // Gửi real-time notification sau khi save
             await _notificationService.SendRealTimeNotificationAsync(esc.StudentUserId, notification, ct);
-
-            await tx.CommitAsync();
             Console.WriteLine($"RefundAsync: Đã hoàn tiền thành công escrow {esc.Id}, số tiền: {esc.GrossAmount:N0} VND cho student {esc.StudentUserId}");
             return new OperationResult { Status = "Ok", Message = $"Đã hoàn tiền {esc.GrossAmount:N0} VND thành công" };
         }
@@ -480,8 +454,6 @@ namespace BusinessLayer.Service
             var existingDeposit = await _uow.TutorDepositEscrows.GetByClassIdAsync(req.ClassId, ct);
             if (existingDeposit != null && existingDeposit.Status == TutorDepositStatus.Held)
                 return new OperationResult { Status = "Fail", Message = "Đã đặt cọc cho lớp học này rồi." };
-
-            using var tx = await _uow.BeginTransactionAsync();
 
             // 2) Tính số tiền cọc = % tổng học phí của lớp
             // Với lớp group: tính deposit dựa trên tổng học phí (Class.Price), không phải từng escrow
@@ -557,7 +529,6 @@ namespace BusinessLayer.Service
             }
 
             await _uow.SaveChangesAsync(); // Save để có transaction.Id
-            await tx.CommitAsync();
 
             // 9) Gửi notification cho TUTOR khi đặt cọc thành công
             // Dùng WalletWithdraw type vì đây là trừ tiền từ ví
@@ -599,8 +570,6 @@ namespace BusinessLayer.Service
             var esc = await _uow.Escrows.GetByIdAsync(req.EscrowId, ct);
             if (esc == null) return new OperationResult { Status = "Fail", Message = "Escrow không tồn tại" };
             if (esc.Status != EscrowStatus.Held) return new OperationResult { Status = "Fail", Message = "Escrow không ở trạng thái Held" };
-
-            using var tx = await _uow.BeginTransactionAsync();
 
             // TutorUserId đã required trong Escrow, không cần check null
             if (string.IsNullOrWhiteSpace(esc.TutorUserId))
@@ -733,8 +702,6 @@ namespace BusinessLayer.Service
                 await _notificationService.SendRealTimeNotificationAsync(esc.TutorUserId, notification, ct);
             }
 
-            await tx.CommitAsync();
-
             var message = shouldRefundDeposit
                 ? $"Đã giải ngân {net:N0} VND học phí + hoàn {depositAmount:N0} VND cọc. Commission: {commission:N0} VND."
                 : $"Đã giải ngân {net:N0} VND học phí. Commission: {commission:N0} VND.";
@@ -756,8 +723,6 @@ namespace BusinessLayer.Service
             var classEntity = await _uow.Classes.GetByIdAsync(tutorDeposit.ClassId);
             if (classEntity == null)
                 return new OperationResult { Status = "Fail", Message = "Không tìm thấy lớp học liên quan." };
-
-            using var tx = await _uow.BeginTransactionAsync();
 
             var adminWallet = await GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
             var depositAmount = tutorDeposit.DepositAmount;
@@ -833,7 +798,6 @@ namespace BusinessLayer.Service
 
             await _uow.TutorDepositEscrows.UpdateAsync(tutorDeposit);
             await _uow.SaveChangesAsync();
-            await tx.CommitAsync();
 
             // Gửi notification cho tutor khi deposit bị forfeited
             if (!string.IsNullOrEmpty(tutorDeposit.TutorUserId))
@@ -871,8 +835,6 @@ namespace BusinessLayer.Service
 
             if (req.ReleasePercentage <= 0 || req.ReleasePercentage > 1)
                 return new OperationResult { Status = "Fail", Message = "ReleasePercentage phải trong khoảng (0, 1]" };
-
-            using var tx = await _uow.BeginTransactionAsync();
 
             var adminWallet = await GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
             var tutorWallet = await GetOrCreateWalletAsync(esc.TutorUserId, ct);
@@ -938,8 +900,6 @@ namespace BusinessLayer.Service
                 CounterpartyUserId = esc.TutorUserId
             }, ct);
 
-            await tx.CommitAsync();
-
             // Notification cho tutor
             var notification = await _notificationService.CreateEscrowNotificationAsync(
                 esc.TutorUserId,
@@ -969,8 +929,6 @@ namespace BusinessLayer.Service
 
             if (req.RefundPercentage <= 0 || req.RefundPercentage > 1)
                 return new OperationResult { Status = "Fail", Message = "RefundPercentage phải trong khoảng (0, 1]" };
-
-            using var tx = await _uow.BeginTransactionAsync();
 
             var adminWallet = await GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
             var studentWallet = await GetOrCreateWalletAsync(esc.StudentUserId, ct);
@@ -1017,8 +975,6 @@ namespace BusinessLayer.Service
             }
             await _uow.Escrows.UpdateAsync(esc);
             await _uow.SaveChangesAsync();
-
-            await tx.CommitAsync();
 
             // Notification cho student
             var notification = await _notificationService.CreateEscrowNotificationAsync(
