@@ -161,19 +161,23 @@ namespace BusinessLayer.Service
                 return result;
             }
 
-            // Lấy tất cả lesson trong năm
+            // Lấy tất cả lesson trong năm với ScheduleEntry để có StartTime thực sự
             var startOfYear = new DateTime(year, 1, 1);
             var endOfYear = new DateTime(year, 12, 31, 23, 59, 59);
 
+            // Lấy lessons với ScheduleEntries để có ngày thực sự diễn ra
             var lessons = await _uow.Lessons.GetAllAsync(
                 l => classIds.Contains(l.ClassId!) 
-                    && l.CreatedAt >= startOfYear
-                    && l.CreatedAt <= endOfYear
-                    && l.Status != LessonStatus.CANCELLED);
+                    && l.Status != LessonStatus.CANCELLED,
+                includes: q => q.Include(l => l.ScheduleEntries));
 
-            // Group theo tháng
+            // Lọc theo ScheduleEntry.StartTime trong năm và group theo tháng
             var monthlyGroups = lessons
-                .GroupBy(l => l.CreatedAt.Month)
+                .SelectMany(l => l.ScheduleEntries
+                    .Where(se => se.DeletedAt == null 
+                        && se.StartTime >= startOfYear 
+                        && se.StartTime <= endOfYear))
+                .GroupBy(se => se.StartTime.Month)
                 .ToDictionary(g => g.Key, g => g.Count());
 
             // Tạo dữ liệu 12 tháng
@@ -214,14 +218,18 @@ namespace BusinessLayer.Service
 
             if (!classIds.Any()) return 0;
 
-            // Đếm số lesson trong khoảng thời gian (qua ScheduleEntry vì Lesson không có StartTime)
+            // Đếm số lesson trong khoảng thời gian dựa trên ScheduleEntry.StartTime
             var lessons = await _uow.Lessons.GetAllAsync(
                 l => classIds.Contains(l.ClassId!) 
-                    && l.CreatedAt >= from 
-                    && l.CreatedAt <= to
-                    && l.Status != LessonStatus.CANCELLED);
+                    && l.Status != LessonStatus.CANCELLED,
+                includes: q => q.Include(l => l.ScheduleEntries));
 
-            return lessons.Count();
+            // Đếm các schedule entries nằm trong khoảng thời gian
+            return lessons
+                .SelectMany(l => l.ScheduleEntries)
+                .Count(se => se.DeletedAt == null 
+                    && se.StartTime >= from 
+                    && se.StartTime <= to);
         }
 
         private async Task<int> GetNewStudentsThisMonthAsync(string tutorProfileId, DateTime startOfMonth)
