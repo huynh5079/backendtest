@@ -33,8 +33,11 @@ var builder = WebApplication.CreateBuilder(args);
 // In Production, TLS is handled by the cloud platform
 if (builder.Environment.IsDevelopment())
 {
+    // Force TLS 1.2 only (PayOS may not support TLS 1.3)
     ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+    ServicePointManager.DefaultConnectionLimit = 100;
     Console.WriteLine("[Program.cs] 🔧 Development: ServicePointManager.SecurityProtocol = Tls12");
+    Console.WriteLine("[Program.cs] 🔧 Development: DefaultConnectionLimit = 100");
 }
 
 // Log environment to ensure correct appsettings file is loaded
@@ -246,15 +249,17 @@ builder.Services.AddHttpClient("PayOS", client =>
 {
     // Configure timeout
     client.Timeout = TimeSpan.FromSeconds(60);
+    // Add User-Agent to avoid being blocked
+    client.DefaultRequestHeaders.Add("User-Agent", "TPEdu-API/1.0");
 }).ConfigurePrimaryHttpMessageHandler(() =>
 {
     if (builder.Environment.IsDevelopment())
     {
         // DEVELOPMENT: Bypass SSL validation for local testing
-        // Additional settings to handle TLS handshake issues
+        // Use TLS 1.2 only (PayOS may not support TLS 1.3)
         var handler = new HttpClientHandler
         {
-            SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+            SslProtocols = SslProtocols.Tls12, // Only TLS 1.2, not TLS 1.3
             ServerCertificateCustomValidationCallback =
                 HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
             AutomaticDecompression = System.Net.DecompressionMethods.All,
@@ -264,7 +269,7 @@ builder.Services.AddHttpClient("PayOS", client =>
             CheckCertificateRevocationList = false // Disable CRL check for local testing
         };
         Console.WriteLine("[Program.cs] ✅ Development: HttpClient 'PayOS' configured with SSL bypass");
-        Console.WriteLine("[Program.cs] ✅   - SslProtocols: Tls12 | Tls13");
+        Console.WriteLine("[Program.cs] ✅   - SslProtocols: Tls12 (only)");
         Console.WriteLine("[Program.cs] ✅   - SSL validation: BYPASSED");
         Console.WriteLine("[Program.cs] ✅   - UseProxy: false (disabled)");
         return handler;
@@ -414,6 +419,28 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseExceptionHandler();
+
+// Log all incoming requests for debugging
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/tpedu/v1/payments/payos"))
+    {
+        Console.WriteLine($"[Middleware] 🔍 Request: {context.Request.Method} {context.Request.Path}");
+        Console.WriteLine($"[Middleware] 🔍 Query: {context.Request.QueryString}");
+        Console.WriteLine($"[Middleware] 🔍 Headers: Authorization={context.Request.Headers.ContainsKey("Authorization")}");
+        if (context.Request.Headers.ContainsKey("Authorization"))
+        {
+            var authHeader = context.Request.Headers["Authorization"].ToString();
+            Console.WriteLine($"[Middleware] 🔍 Authorization Header: {authHeader.Substring(0, Math.Min(50, authHeader.Length))}...");
+        }
+    }
+    await next();
+    // Log response status after processing
+    if (context.Request.Path.StartsWithSegments("/tpedu/v1/payments/payos"))
+    {
+        Console.WriteLine($"[Middleware] ✅ Response Status: {context.Response.StatusCode}");
+    }
+});
 
 app.UseHttpsRedirection();
 
