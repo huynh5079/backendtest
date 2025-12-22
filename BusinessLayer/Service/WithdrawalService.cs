@@ -61,47 +61,89 @@ public class WithdrawalService : IWithdrawalService
         if (wallet.Balance < dto.Amount)
             return new OperationResult { Status = "Fail", Message = $"Số dư không đủ. Số dư hiện tại: {wallet.Balance:N0} VND, Số tiền muốn rút: {dto.Amount:N0} VND" };
 
-        // Create withdrawal request
-        var request = new WithdrawalRequest
-        {
-            Id = Guid.NewGuid().ToString(),
-            UserId = userId,
-            Amount = dto.Amount,
-            Method = dto.Method,
-            Status = WithdrawalStatus.Pending,
-            RecipientInfo = dto.RecipientInfo.Trim(),
-            RecipientName = dto.RecipientName?.Trim(),
-            Note = dto.Note?.Trim(),
-            CreatedAt = DateTimeHelper.VietnamNow,
-            UpdatedAt = DateTimeHelper.VietnamNow
-        };
-
-        _context.WithdrawalRequests.Add(request);
-        await _context.SaveChangesAsync(ct);
-
-        // Send notification to user
+        // Use transaction to ensure atomicity
+        using var tx = await _context.Database.BeginTransactionAsync(ct);
         try
         {
-            await _notificationService.CreateAccountNotificationAsync(
-                userId,
-                NotificationType.WalletWithdraw,
-                $"Yêu cầu rút tiền {dto.Amount:N0} VND đã được tạo và đang chờ admin duyệt.",
-                request.Id,
-                ct);
+            // Create withdrawal request for history
+            var request = new WithdrawalRequest
+            {
+                Id = Guid.NewGuid().ToString(),
+                UserId = userId,
+                Amount = dto.Amount,
+                Method = dto.Method,
+                Status = WithdrawalStatus.Completed, // Immediately completed
+                RecipientInfo = dto.RecipientInfo.Trim(),
+                RecipientName = dto.RecipientName?.Trim(),
+                Note = dto.Note?.Trim(),
+                ProcessedAt = DateTimeHelper.VietnamNow, // Processed immediately
+                CreatedAt = DateTimeHelper.VietnamNow,
+                UpdatedAt = DateTimeHelper.VietnamNow
+            };
+
+            _context.WithdrawalRequests.Add(request);
+
+            // Deduct wallet balance immediately
+            var trackedWallet = await _context.Wallets.FindAsync(new object[] { wallet.Id }, ct);
+            if (trackedWallet == null)
+            {
+                await tx.RollbackAsync(ct);
+                return new OperationResult { Status = "Fail", Message = "Không tìm thấy ví người dùng" };
+            }
+
+            trackedWallet.Balance -= dto.Amount;
+            _context.Wallets.Update(trackedWallet);
+
+            // Create transaction record
+            var transaction = new Transaction
+            {
+                Id = Guid.NewGuid().ToString(),
+                WalletId = wallet.Id,
+                Type = TransactionType.Debit,
+                Status = TransactionStatus.Succeeded,
+                Amount = dto.Amount,
+                Note = $"Rút tiền qua {dto.Method} - {dto.RecipientInfo.Trim()}",
+                CreatedAt = DateTimeHelper.VietnamNow,
+                UpdatedAt = DateTimeHelper.VietnamNow
+            };
+            await _context.Transactions.AddAsync(transaction, ct);
+
+            // Update withdrawal request with transaction ID
+            request.TransactionId = transaction.Id;
+
             await _context.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            // Send notification to user
+            try
+            {
+                await _notificationService.CreateAccountNotificationAsync(
+                    userId,
+                    NotificationType.WalletWithdraw,
+                    $"Rút tiền thành công {dto.Amount:N0} VND về {dto.Method} ({dto.RecipientInfo.Trim()}).",
+                    request.Id,
+                    ct);
+                await _context.SaveChangesAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                // Log nhưng không fail request
+                Console.WriteLine($"Error sending notification: {ex.Message}");
+            }
+
+            return new OperationResult 
+            { 
+                Status = "Ok", 
+                Message = $"Rút tiền thành công {dto.Amount:N0} VND về {dto.Method}.",
+                Data = new { RequestId = request.Id, TransactionId = transaction.Id }
+            };
         }
         catch (Exception ex)
         {
-            // Log nhưng không fail request
-            Console.WriteLine($"Error sending notification: {ex.Message}");
+            await tx.RollbackAsync(ct);
+            Console.WriteLine($"Error processing withdrawal: {ex.Message}");
+            return new OperationResult { Status = "Fail", Message = $"Lỗi xử lý rút tiền: {ex.Message}" };
         }
-
-        return new OperationResult 
-        { 
-            Status = "Ok", 
-            Message = "Yêu cầu rút tiền đã được tạo thành công. Admin sẽ xem xét và xử lý trong thời gian sớm nhất.",
-            Data = new { RequestId = request.Id }
-        };
     }
 
     public async Task<(IEnumerable<WithdrawalRequestDto> items, int total)> GetMyWithdrawalRequestsAsync(
