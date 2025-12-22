@@ -604,25 +604,26 @@ public class PayOSPaymentService : IPayOSPaymentService
         
         // Normalize data before building signature
         // CRITICAL: PayOS is very strict - any character mismatch will cause code 20
-        // 1. Remove Vietnamese accents to avoid encoding issues
+        // 1. Remove Vietnamese accents (PayOS recommendation: avoid UTF-8 in HMAC)
         // 2. Trim whitespace and newlines
-        // 3. Ensure URLs match exactly with appsettings
-        var normalizedDescription = RemoveVietnameseAccents(descriptionText.Trim());
-        // Normalize URLs: trim, remove newlines/tabs, replace backslashes, remove trailing slashes
+        // 3. Ensure URLs match exactly with appsettings (DO NOT remove trailing slash if it exists in appsettings)
+        var normalizedDescription = RemoveVietnameseAccents(descriptionText).Trim(); 
+        
+        // Normalize URLs: trim, remove newlines/tabs, replace backslashes
         // PayOS is very strict - URLs must match exactly
         var normalizedCancelUrl = _options.CancelUrl.Trim()
             .Replace("\n", "")
             .Replace("\r", "")
             .Replace("\t", "")
-            .Replace("\\", "/") // Replace backslashes with forward slashes
-            .TrimEnd('/'); // Remove trailing slash
+            .Replace("\\", "/"); // Replace backslashes with forward slashes
+            //.TrimEnd('/'); // REMOVED: Do not remove trailing slash, must match PayOS dashboard exactly
         
         var normalizedReturnUrl = _options.ReturnUrl.Trim()
             .Replace("\n", "")
             .Replace("\r", "")
             .Replace("\t", "")
-            .Replace("\\", "/") // Replace backslashes with forward slashes
-            .TrimEnd('/'); // Remove trailing slash
+            .Replace("\\", "/"); // Replace backslashes with forward slashes
+            //.TrimEnd('/'); // REMOVED: Do not remove trailing slash, must match PayOS dashboard exactly
         
         // Build signature string for PayOS
         // PayOS signature format: key=value&key=value&... (alphabetical order)
