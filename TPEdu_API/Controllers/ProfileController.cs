@@ -83,5 +83,18 @@ namespace TPEdu_API.Controllers
             await _svc.UpdateTutorAsync(uid, req, ct);
             return Ok(ApiResponse<object>.Ok(new { }, "cập nhật thành công"));
         }
+
+        [HttpPut("avatar")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(20_000_000)] // 20MB limit
+        public async Task<IActionResult> UpdateAvatar([FromForm] UpdateAvatarRequest req, CancellationToken ct)
+        {
+            if (req.Avatar == null)
+                throw new ArgumentException("File avatar là bắt buộc.");
+
+            var uid = User.RequireUserId();
+            var newAvatarUrl = await _svc.UpdateAvatarAsync(uid, req.Avatar, ct);
+            return Ok(ApiResponse<object>.Ok(new { avatarUrl = newAvatarUrl }, "Cập nhật avatar thành công"));
+        }
     }
 }

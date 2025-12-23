@@ -59,6 +59,34 @@ namespace BusinessLayer.Helper
                 _ => $"{Base}?seed={userId}"
             };
         }
+
+        /// <summary>
+        /// Validate avatar file (type and size)
+        /// </summary>
+        /// <param name="file">Avatar file to validate</param>
+        /// <exception cref="ArgumentException">Thrown when file is invalid</exception>
+        public static void ValidateAvatarFile(Microsoft.AspNetCore.Http.IFormFile file)
+        {
+            if (file == null || file.Length == 0)
+                throw new ArgumentException("File avatar không được để trống.");
+
+            // Check file size (20MB max)
+            const long maxSize = 20_000_000; // 20MB
+            if (file.Length > maxSize)
+                throw new ArgumentException($"File avatar quá lớn. Kích thước tối đa: {maxSize / 1_000_000}MB.");
+
+            // Check file type
+            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            
+            if (!allowedExtensions.Contains(extension))
+                throw new ArgumentException($"Định dạng file không hợp lệ. Chỉ chấp nhận: {string.Join(", ", allowedExtensions)}");
+
+            // Check MIME type
+            var allowedMimeTypes = new[] { "image/jpeg", "image/png", "image/webp" };
+            if (!allowedMimeTypes.Contains(file.ContentType.ToLowerInvariant()))
+                throw new ArgumentException("Loại file không hợp lệ. Chỉ chấp nhận file ảnh (JPG, PNG, WEBP).");
+        }
     }
 }
 

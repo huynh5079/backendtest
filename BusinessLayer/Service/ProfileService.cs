@@ -6,6 +6,7 @@ using BusinessLayer.Utils;
 using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -283,6 +284,27 @@ namespace BusinessLayer.Service
             }
 
             await _uow.SaveChangesAsync();
+        }
+
+        public async Task<string> UpdateAvatarAsync(string userId, IFormFile avatarFile, CancellationToken ct = default)
+        {
+            // Validate avatar file
+            Helper.AvatarHelper.ValidateAvatarFile(avatarFile);
+
+            // Get user
+            var user = await _uow.Users.GetByIdAsync(userId) 
+                ?? throw new KeyNotFoundException("Không tìm thấy user.");
+
+            // Upload avatar
+            var uploads = await _storage.UploadManyAsync(new[] { avatarFile }, UploadContext.Avatar, userId, ct);
+            var newAvatarUrl = uploads.First().Url;
+
+            // Update user avatar URL
+            user.AvatarUrl = newAvatarUrl;
+            await _uow.Users.UpdateAsync(user);
+            await _uow.SaveChangesAsync();
+
+            return newAvatarUrl;
         }
     }
 }

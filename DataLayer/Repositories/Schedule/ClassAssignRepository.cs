@@ -135,5 +135,16 @@ namespace DataLayer.Repositories.Schedule
             return await query.OrderByDescending(ca => ca.EnrolledAt ?? ca.CreatedAt)
                              .ToListAsync();
         }
+
+        public async Task<List<string>> GetStudentIdsInClassAsync(string classId)
+        {
+            return await _dbSet
+                .AsNoTracking()
+                .Where(ca => ca.ClassId == classId 
+                    && ca.StudentId != null 
+                    && ca.ApprovalStatus == ApprovalStatus.Approved)
+                .Select(ca => ca.StudentId!)
+                .ToListAsync();
+        }
     }
 }

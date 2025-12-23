@@ -30,7 +30,6 @@ namespace BusinessLayer.Validators
 Analyze this educational video for:
 1. Inappropriate content (nudity, violence, hate symbols, drugs, alcohol)
 2. Subject match - Expected: ""{expectedSubject}""
-3. Education level - Expected: ""{expectedEducationLevel}""
 
 IMPORTANT: Respond in VIETNAMESE language for all text fields.
 
@@ -40,8 +39,6 @@ OUTPUT JSON ONLY:
   ""reason"": ""<lý do cụ thể bằng TIẾNG VIỆT nếu không phù hợp, null nếu phù hợp>"",
   ""isSubjectMismatch"": <true|false>,
   ""detectedSubject"": ""<môn học phát hiện bằng TIẾNG VIỆT>"",
-  ""isEducationLevelMismatch"": <true|false>,
-  ""detectedLevel"": ""<cấp độ học vấn phát hiện bằng TIẾNG VIỆT>"",
   ""isEducational"": <true|false>,
   ""contentSummary"": ""<mô tả ngắn gọn nội dung video bằng TIẾNG VIỆT>""
 }}";
@@ -106,17 +103,7 @@ OUTPUT JSON ONLY:
                         };
                     }
 
-                    // Check education level mismatch
-                    if (aiResponse.IsEducationLevelMismatch)
-                    {
-                        return new ValidationResult
-                        {
-                            IsValid = false,
-                            Issue = ValidationIssue.EducationLevelMismatch,
-                            ErrorMessage = $"Video không phù hợp cấp độ. Cấp độ mong đợi: {expectedEducationLevel}, phát hiện: {aiResponse.DetectedLevel}"
-                        };
-                    }
-
+                    // Education level validation REMOVED - teachers can upload materials from any grade level
                     return new ValidationResult { IsValid = true };
                 }
                 finally
