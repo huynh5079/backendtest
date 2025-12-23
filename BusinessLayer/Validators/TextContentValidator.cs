@@ -129,13 +129,10 @@ QUIZ CONTENT:
 Analyze this educational document for:
 1. Inappropriate content (violence, offensive language, sexual content, hate speech, drugs)
 2. Subject match - Expected: ""{expectedSubject}""
-3. Education level match - Expected: ""{expectedEducationLevel}""
 
 RULES:
 - Flag if content is NOT about the expected subject (be flexible, related topics are OK)
-- Flag if difficulty level doesn't match education level
-- Consider context (e.g., ""review basics"" in advanced class is OK)
-- Vietnamese education levels: ""Lớp 1"" to ""Lớp 12""
+- Consider educational context appropriately
 
 IMPORTANT: Respond in VIETNAMESE language for all text fields.
 
@@ -146,9 +143,6 @@ OUTPUT JSON ONLY:
   ""isSubjectMismatch"": <true|false>,
   ""detectedSubject"": ""<môn học phát hiện bằng TIẾNG VIỆT>"",
   ""subjectMismatchReason"": ""<lý do không khớp bằng TIẾNG VIỆT nếu có, null nếu không>"",
-  ""isEducationLevelMismatch"": <true|false>,
-  ""detectedLevel"": ""<cấp độ học vấn phát hiện bằng TIẾNG VIỆT>"",
-  ""levelMismatchReason"": ""<lý do không khớp bằng TIẾNG VIỆT nếu có, null nếu không>"",
   ""isEducational"": <true|false>,
   ""contentSummary"": ""<tóm tắt ngắn gọn bằng TIẾNG VIỆT (1-2 câu)>""
 }}
@@ -197,17 +191,7 @@ DOCUMENT CONTENT:
                     };
                 }
 
-                // Check education level mismatch
-                if (aiResponse.IsEducationLevelMismatch)
-                {
-                    return new ValidationResult
-                    {
-                        IsValid = false,
-                        Issue = ValidationIssue.EducationLevelMismatch,
-                        ErrorMessage = $"Nội dung không phù hợp cấp độ. Cấp độ mong đợi: {expectedEducationLevel}, phát hiện: {aiResponse.DetectedLevel}. {aiResponse.LevelMismatchReason}"
-                    };
-                }
-
+                // Education level validation REMOVED - teachers can upload materials from any grade level
                 return new ValidationResult { IsValid = true };
             }
             catch (Exception ex)

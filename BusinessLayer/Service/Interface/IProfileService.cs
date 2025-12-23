@@ -1,4 +1,5 @@
 ﻿using BusinessLayer.DTOs.Profile;
+using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,5 +16,6 @@ namespace BusinessLayer.Service.Interface
         Task UpdateStudentAsync(string userId, UpdateStudentProfileRequest dto, CancellationToken ct = default);
         Task UpdateParentAsync(string userId, UpdateParentProfileRequest dto, CancellationToken ct = default);
         Task UpdateTutorAsync(string userId, UpdateTutorProfileRequest dto, CancellationToken ct = default);
+        Task<string> UpdateAvatarAsync(string userId, IFormFile avatarFile, CancellationToken ct = default);
     }
 }

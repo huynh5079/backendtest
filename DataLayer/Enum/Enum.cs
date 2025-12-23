@@ -320,8 +320,7 @@ namespace DataLayer.Enum
         InappropriateImage,
         InappropriateVideo,
         InappropriateDocument,
-        UnsupportedFileType,
-        EducationLevelMismatch
+        UnsupportedFileType
     }
 
     public enum StudentResponseAction
