@@ -392,7 +392,9 @@ namespace BusinessLayer.Service.ScheduleService
                 try
                 {
                     var targetClass = await _uow.Classes.GetAsync(
-                        filter: c => c.Id == classId && c.TutorId == tutorProfileId
+                        filter: c => c.Id == classId && c.TutorId == tutorProfileId,
+                        includes: q => q.Include(c => c.ClassSchedules)
+                                        .Include(c => c.Lessons)
                     );
 
                     if (targetClass == null)
@@ -413,13 +415,50 @@ namespace BusinessLayer.Service.ScheduleService
                             throw new InvalidOperationException("Không thể xóa lớp học đã có học sinh đăng ký. Vui lòng hủy lớp học thay vì xóa.");
                     }
 
-                    // Đơn giản hóa: Chỉ ẩn lớp đi (soft delete) bằng DeletedAt
-                    // Không xóa thật sự để tránh foreign key constraint và giữ lại dữ liệu để audit
-                    targetClass.DeletedAt = DateTimeHelper.VietnamNow;
-                    targetClass.UpdatedAt = DateTimeHelper.VietnamNow;
+                    var now = DateTimeHelper.VietnamNow;
+
+                    // Soft delete Class
+                    targetClass.DeletedAt = now;
+                    targetClass.UpdatedAt = now;
+
+                    // Hard delete ClassSchedules
+                    if (targetClass.ClassSchedules != null && targetClass.ClassSchedules.Any())
+                    {
+                        _context.ClassSchedules.RemoveRange(targetClass.ClassSchedules);
+                    }
+
+                    // Soft delete Lessons 
+                    List<string> lessonIds = new List<string>(); // Lưu lại ID để tìm ScheduleEntry
+                    if (targetClass.Lessons != null)
+                    {
+                        foreach (var lesson in targetClass.Lessons)
+                        {
+                            if (lesson.DeletedAt == null)
+                            {
+                                lesson.DeletedAt = now;
+                                lesson.UpdatedAt = now;
+                                lessonIds.Add(lesson.Id); // Thu thập ID
+                            }
+                        }
+                    }
+
+                    // Soft delete ScheduleEntries of lessons
+                    if (lessonIds.Any())
+                    {
+                        var relatedScheduleEntries = await _context.ScheduleEntries
+                            .Where(se => lessonIds.Contains(se.LessonId) && se.DeletedAt == null)
+                            .ToListAsync();
+
+                        foreach (var entry in relatedScheduleEntries)
+                        {
+                            entry.DeletedAt = now;
+                            entry.UpdatedAt = now;
+                        }
+                    }
 
                     // 3. Save
-                    await _uow.SaveChangesAsync(); // call uow save changes
+                    await _uow.Classes.UpdateAsync(targetClass);
+                    await _uow.SaveChangesAsync();
                     await transaction.CommitAsync();
                 }
                 catch (Exception)
