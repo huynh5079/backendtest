@@ -238,18 +238,65 @@ namespace BusinessLayer.Service
                 ? ((double)(transactionsThisMonth - transactionsLastMonth) / transactionsLastMonth) * 100 
                 : (transactionsThisMonth > 0 ? 100 : 0);
 
-            // Calculate revenue (from admin wallet)
-            var allWallets = await _uow.Wallets.GetAllAsync();
-            var adminWalletEntity = allWallets.FirstOrDefault(w => w.UserId == null); // System wallet
-            var totalRevenue = adminWalletEntity?.Balance ?? 0;
-
-            // Revenue this month and last month (from transactions)
+            // DOANH THU HỆ THỐNG = Tổng từ 3 nguồn:
+            // 1. Hoa hồng (Commission): Khi học sinh thanh toán học phí và hoàn thành buổi học
+            //    - TransactionType.Commission
+            //    - Được tạo khi release escrow (EscrowService.ReleaseEscrowAsync)
+            // 2. Phí tạo lớp từ gia sư: Khi gia sư tạo lớp mới
+            //    - TransactionType.PayoutIn với note chứa "Phí tạo lớp"
+            //    - Được tạo khi tutor tạo lớp (ClassService.CreateRecurringClassScheduleAsync)
+            // 3. Phí tạo request từ học sinh: Khi học sinh tạo yêu cầu tìm gia sư
+            //    - TransactionType.PayoutIn với note chứa "Phí tạo yêu cầu"
+            //    - Được tạo khi student tạo request (ClassRequestService.CreateClassRequestAsync)
+            
+            // Tính tổng doanh thu từ tất cả transactions thành công
+            var totalRevenue = allTransactions
+                .Where(t => t.Status == TransactionStatus.Succeeded 
+                    && (t.Type == TransactionType.Commission || 
+                        (t.Type == TransactionType.PayoutIn && 
+                         t.Note != null && (t.Note.Contains("Phí tạo lớp") || t.Note.Contains("Phí tạo yêu cầu")))))
+                .Sum(t => (decimal?)t.Amount) ?? 0;
             var revenueThisMonth = allTransactions
-                .Where(t => t.CreatedAt >= thisMonthStart && t.Status == TransactionStatus.Succeeded && t.Type == TransactionType.Commission)
+                .Where(t => t.CreatedAt >= thisMonthStart 
+                    && t.Status == TransactionStatus.Succeeded 
+                    && (t.Type == TransactionType.Commission || 
+                        (t.Type == TransactionType.PayoutIn && 
+                         (t.Note != null && (t.Note.Contains("Phí tạo lớp") || t.Note.Contains("Phí tạo yêu cầu"))))))
                 .Sum(t => (decimal?)t.Amount) ?? 0;
 
             var revenueLastMonth = allTransactions
-                .Where(t => t.CreatedAt >= lastMonthStart && t.CreatedAt < thisMonthStart && t.Status == TransactionStatus.Succeeded && t.Type == TransactionType.Commission)
+                .Where(t => t.CreatedAt >= lastMonthStart 
+                    && t.CreatedAt < thisMonthStart 
+                    && t.Status == TransactionStatus.Succeeded 
+                    && (t.Type == TransactionType.Commission || 
+                        (t.Type == TransactionType.PayoutIn && 
+                         (t.Note != null && (t.Note.Contains("Phí tạo lớp") || t.Note.Contains("Phí tạo yêu cầu"))))))
+                .Sum(t => (decimal?)t.Amount) ?? 0;
+
+            // Chi tiết doanh thu theo nguồn (tháng này)
+            // 1. Hoa hồng: Commission từ các lớp học đã hoàn thành
+            var commissionThisMonth = allTransactions
+                .Where(t => t.CreatedAt >= thisMonthStart 
+                    && t.Status == TransactionStatus.Succeeded 
+                    && t.Type == TransactionType.Commission)
+                .Sum(t => (decimal?)t.Amount) ?? 0;
+
+            // 2. Phí tạo lớp: Từ gia sư khi tạo lớp mới (50,000 VND/lớp)
+            var classCreationFeeThisMonth = allTransactions
+                .Where(t => t.CreatedAt >= thisMonthStart 
+                    && t.Status == TransactionStatus.Succeeded 
+                    && t.Type == TransactionType.PayoutIn
+                    && t.Note != null 
+                    && t.Note.Contains("Phí tạo lớp"))
+                .Sum(t => (decimal?)t.Amount) ?? 0;
+
+            // 3. Phí tạo request: Từ học sinh khi tạo yêu cầu tìm gia sư (30,000 VND/request)
+            var requestCreationFeeThisMonth = allTransactions
+                .Where(t => t.CreatedAt >= thisMonthStart 
+                    && t.Status == TransactionStatus.Succeeded 
+                    && t.Type == TransactionType.PayoutIn
+                    && t.Note != null 
+                    && t.Note.Contains("Phí tạo yêu cầu"))
                 .Sum(t => (decimal?)t.Amount) ?? 0;
 
             var revenueGrowth = revenueLastMonth > 0 
@@ -287,7 +334,13 @@ namespace BusinessLayer.Service
                     total = totalRevenue,
                     thisMonth = revenueThisMonth,
                     lastMonth = revenueLastMonth,
-                    growth = Math.Round(revenueGrowth, 1)
+                    growth = Math.Round(revenueGrowth, 1),
+                    breakdown = new
+                    {
+                        commission = commissionThisMonth,
+                        classCreationFee = classCreationFeeThisMonth,
+                        requestCreationFee = requestCreationFeeThisMonth
+                    }
                 }
             };
         }
