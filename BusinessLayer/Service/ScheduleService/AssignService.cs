@@ -30,6 +30,7 @@ namespace BusinessLayer.Service.ScheduleService
         private readonly IScheduleGenerationService _scheduleGenerationService;
         private readonly IEscrowService _escrowService;
         private readonly INotificationService _notificationService;
+        private readonly IConversationService _conversationService;
         private readonly IParentProfileRepository _parentRepo;
         private readonly IWalletService _walletService;
         private readonly SystemWalletOptions _systemWalletOptions;
@@ -44,6 +45,7 @@ namespace BusinessLayer.Service.ScheduleService
             IScheduleGenerationService scheduleGenerationService,
             IEscrowService escrowService,
             INotificationService notificationService,
+            IConversationService conversationService,
             IParentProfileRepository parentRepo,
             IWalletService walletService,
             IOptions<SystemWalletOptions> systemWalletOptions)
@@ -55,7 +57,8 @@ namespace BusinessLayer.Service.ScheduleService
             _tutorProfileService = tutorProfileService;
             _scheduleGenerationService = scheduleGenerationService;
             _escrowService = escrowService;
-            _notificationService = notificationService; 
+            _notificationService = notificationService;
+            _conversationService = conversationService;
             _parentRepo = parentRepo;
             _walletService = walletService;
             _systemWalletOptions = systemWalletOptions.Value;
@@ -147,33 +150,41 @@ namespace BusinessLayer.Service.ScheduleService
 
             var studentUserId = studentProfile.UserId;
 
-            // Gọi PayEscrowAsync để tạo escrow record, chuyển tiền vào ví admin và cập nhật PaymentStatus = Paid
-            // PayEscrowAsync sẽ tự quản lý transaction riêng của nó
-            // Truyền ClassAssignId để tránh query lại và tracking conflict
-            var payEscrowResult = await _escrowService.PayEscrowAsync(payerUserId, new PayEscrowRequest
+            // Offline class: không thu học phí/escrow, đánh dấu Paid ngay
+            if (classEntity.Mode == ClassMode.Offline)
             {
-                ClassId = dto.ClassId,
-                PayerStudentUserId = studentUserId, // UserId của học sinh (để PayEscrowAsync tìm đúng StudentProfileId)
-                ClassAssignId = newAssign.Id // Truyền ClassAssignId để dùng trực tiếp entity đã được track
-            });
+                newAssign.PaymentStatus = PaymentStatus.Paid;
+                await _uow.ClassAssigns.UpdateAsync(newAssign);
+                await _uow.SaveChangesAsync();
+            }
+            else
+            {
+                // Online class: thực hiện thanh toán escrow
+                var payEscrowResult = await _escrowService.PayEscrowAsync(payerUserId, new PayEscrowRequest
+                {
+                    ClassId = dto.ClassId,
+                    PayerStudentUserId = studentUserId, // UserId của học sinh (để PayEscrowAsync tìm đúng StudentProfileId)
+                    ClassAssignId = newAssign.Id // Truyền ClassAssignId để dùng trực tiếp entity đã được track
+                });
 
-            if (payEscrowResult.Status != "Ok")
-            {
-                // Nếu PayEscrowAsync thất bại
-                if (isReusingExisting)
+                if (payEscrowResult.Status != "Ok")
                 {
-                    // Nếu là reuse ClassAssign cũ → reset về Refunded (không xóa vì có foreign key với Escrow)
-                    newAssign.PaymentStatus = PaymentStatus.Refunded;
-                    await _uow.ClassAssigns.UpdateAsync(newAssign);
-                    await _uow.SaveChangesAsync();
+                    // Nếu PayEscrowAsync thất bại
+                    if (isReusingExisting)
+                    {
+                        // Nếu là reuse ClassAssign cũ → reset về Refunded (không xóa vì có foreign key với Escrow)
+                        newAssign.PaymentStatus = PaymentStatus.Refunded;
+                        await _uow.ClassAssigns.UpdateAsync(newAssign);
+                        await _uow.SaveChangesAsync();
+                    }
+                    else
+                    {
+                        // Nếu là ClassAssign mới → xóa
+                        _context.ClassAssigns.Remove(newAssign);
+                        await _uow.SaveChangesAsync();
+                    }
+                    throw new InvalidOperationException($"Thanh toán escrow thất bại: {payEscrowResult.Message}");
                 }
-                else
-                {
-                    // Nếu là ClassAssign mới → xóa
-                    _context.ClassAssigns.Remove(newAssign);
-                    await _uow.SaveChangesAsync();
-                }
-                throw new InvalidOperationException($"Thanh toán escrow thất bại: {payEscrowResult.Message}");
             }
 
             // Logic cập nhật Class status
@@ -190,8 +201,11 @@ namespace BusinessLayer.Service.ScheduleService
                     if (classEntity == null)
                         throw new KeyNotFoundException("Lớp học không tồn tại.");
 
-                    // update Class
-                    classEntity.CurrentStudentCount++;
+                    // Tính lại CurrentStudentCount dựa trên số ClassAssign thực tế có PaymentStatus = Paid
+                    // (offline được set Paid ngay, online set Paid sau escrow)
+                    var actualPaidCount = await _context.ClassAssigns
+                        .CountAsync(ca => ca.ClassId == dto.ClassId && ca.PaymentStatus == PaymentStatus.Paid);
+                    classEntity.CurrentStudentCount = actualPaidCount;
 
                     // if class is now full or 1-on-1, set to Ongoing
                     if (classEntity.CurrentStudentCount >= classEntity.StudentLimit || classEntity.StudentLimit == 1)
@@ -247,6 +261,85 @@ namespace BusinessLayer.Service.ScheduleService
                                 $"Phụ huynh đã đăng ký thành công lớp {classEntity.Title} cho bạn.",
                                 classEntity.Id);
                             await _uow.SaveChangesAsync();
+                        }
+                    }
+
+                    // Tạo conversation và gửi notification về match/tạo nhóm
+                    var tutorProfile = await _mainUow.TutorProfiles.GetByIdAsync(classEntity.TutorId);
+                    var tutorUserId = tutorProfile?.UserId;
+                    var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(targetStudentId);
+                    var studentUserId = studentProfile?.UserId;
+
+                    if (!string.IsNullOrEmpty(tutorUserId) && !string.IsNullOrEmpty(studentUserId))
+                    {
+                        // Nếu là lớp 1-1 (StudentLimit = 1) → tạo conversation 1-1
+                        if (classEntity.StudentLimit == 1)
+                        {
+                            try
+                            {
+                                await _conversationService.GetOrCreateOneToOneConversationAsync(tutorUserId, studentUserId);
+                                
+                                // Gửi notification cho tutor
+                                var tutorNotification = await _notificationService.CreateAccountNotificationAsync(
+                                    tutorUserId,
+                                    NotificationType.ClassEnrollmentSuccess,
+                                    $"Học sinh đã đăng ký vào lớp {classEntity.Title}. Bạn đã được match với học sinh.",
+                                    classEntity.Id);
+                                await _notificationService.SendRealTimeNotificationAsync(tutorUserId, tutorNotification);
+
+                                // Gửi notification cho student
+                                var studentNotif = await _notificationService.CreateAccountNotificationAsync(
+                                    studentUserId,
+                                    NotificationType.ClassEnrollmentSuccess,
+                                    $"Bạn đã được match với gia sư cho lớp {classEntity.Title}. Hãy bắt đầu trò chuyện!",
+                                    classEntity.Id);
+                                await _notificationService.SendRealTimeNotificationAsync(studentUserId, studentNotif);
+                            }
+                            catch (Exception convEx)
+                            {
+                                Console.WriteLine($"Tạo conversation 1-1 thất bại: {convEx.Message}");
+                            }
+                        }
+                        // Nếu là lớp group (StudentLimit > 1) → tạo hoặc thêm vào group conversation
+                        else if (classEntity.StudentLimit > 1)
+                        {
+                            try
+                            {
+                                // Tạo hoặc lấy group conversation, tự động thêm student vào
+                                await _conversationService.GetOrCreateClassConversationAsync(classEntity.Id, studentUserId);
+                                
+                                // Gửi notification cho tutor (chỉ khi học sinh đầu tiên vào)
+                                if (classEntity.CurrentStudentCount == 1)
+                                {
+                                    var tutorNotification = await _notificationService.CreateAccountNotificationAsync(
+                                        tutorUserId,
+                                        NotificationType.ClassEnrollmentSuccess,
+                                        $"Nhóm lớp {classEntity.Title} đã được tạo. Học sinh đầu tiên đã tham gia.",
+                                        classEntity.Id);
+                                    await _notificationService.SendRealTimeNotificationAsync(tutorUserId, tutorNotification);
+                                }
+                                else
+                                {
+                                    var tutorNotification = await _notificationService.CreateAccountNotificationAsync(
+                                        tutorUserId,
+                                        NotificationType.ClassEnrollmentSuccess,
+                                        $"Có học sinh mới tham gia vào nhóm lớp {classEntity.Title}.",
+                                        classEntity.Id);
+                                    await _notificationService.SendRealTimeNotificationAsync(tutorUserId, tutorNotification);
+                                }
+
+                                // Gửi notification cho student
+                                var studentNotif = await _notificationService.CreateAccountNotificationAsync(
+                                    studentUserId,
+                                    NotificationType.ClassEnrollmentSuccess,
+                                    $"Bạn đã tham gia vào nhóm lớp {classEntity.Title}. Hãy bắt đầu trò chuyện với gia sư và các học sinh khác!",
+                                    classEntity.Id);
+                                await _notificationService.SendRealTimeNotificationAsync(studentUserId, studentNotif);
+                            }
+                            catch (Exception convEx)
+                            {
+                                Console.WriteLine($"Tạo group conversation thất bại: {convEx.Message}");
+                            }
                         }
                     }
                 }
@@ -487,17 +580,11 @@ namespace BusinessLayer.Service.ScheduleService
                 // Nếu không refund (lớp đã bắt đầu), giữ nguyên PaymentStatus
                 await _uow.ClassAssigns.UpdateAsync(assignment);
 
-                // update Class, decrease student count
-                if (targetClass.CurrentStudentCount > 0)
-                {
-                    targetClass.CurrentStudentCount--;
-                }
-                else
-                {
-                    // If CurrentStudentCount is already 0
-                    // Change to 0 to avoid negative values
-                    targetClass.CurrentStudentCount = 0;
-                }
+                // Tính lại CurrentStudentCount dựa trên số ClassAssign thực tế có PaymentStatus = Paid
+                // Đảm bảo tính chính xác, tránh lỗi khi có học sinh rút hoặc có vấn đề với transaction
+                var actualPaidCount = await _context.ClassAssigns
+                    .CountAsync(ca => ca.ClassId == classId && ca.PaymentStatus == PaymentStatus.Paid);
+                targetClass.CurrentStudentCount = actualPaidCount;
                 
                 // KHÔNG set Status = Cancelled khi học sinh rút
                 // Lớp vẫn ở trạng thái Pending để các học sinh khác có thể đăng ký
@@ -538,6 +625,34 @@ namespace BusinessLayer.Service.ScheduleService
             {
                 await tx.RollbackAsync();
                 throw;
+            }
+
+            // Xóa participant khỏi conversation sau khi rút khỏi lớp
+            try
+            {
+                var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(targetStudentId);
+                if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
+                {
+                    // Lấy class để kiểm tra xem là lớp 1-1 hay group
+                    var classEntity = await _uow.Classes.GetByIdAsync(classId);
+                    if (classEntity != null)
+                    {
+                        // Nếu là lớp group, chỉ xóa participant
+                        if (classEntity.StudentLimit > 1)
+                        {
+                            await _conversationService.RemoveParticipantFromClassConversationAsync(classId, studentProfile.UserId);
+                        }
+                        // Nếu là lớp 1-1, xóa toàn bộ conversation
+                        else if (classEntity.StudentLimit == 1)
+                        {
+                            await _conversationService.DeleteClassConversationAsync(classId);
+                        }
+                    }
+                }
+            }
+            catch (Exception convEx)
+            {
+                Console.WriteLine($"WithdrawFromClassAsync: Lỗi khi xóa conversation/participant: {convEx.Message}");
             }
 
             return true;
@@ -693,16 +808,26 @@ namespace BusinessLayer.Service.ScheduleService
             // Gọi PayEscrowAsync để tạo escrow record, chuyển tiền vào ví admin và cập nhật PaymentStatus = Paid
             // PayEscrowAsync sẽ tự quản lý transaction riêng của nó
             // Truyền ClassAssignId để tránh query lại và tracking conflict
-            var payEscrowResult = await _escrowService.PayEscrowAsync(actorUserId, new PayEscrowRequest
+            // Offline class: không thu học phí/escrow, đánh dấu Paid ngay
+            if (classEntity.Mode == ClassMode.Offline)
             {
-                ClassId = classId,
-                PayerStudentUserId = studentUserId, // UserId của học sinh (để PayEscrowAsync tìm đúng StudentProfileId)
-                ClassAssignId = targetAssign.Id // Truyền ClassAssignId để dùng trực tiếp entity đã được track
-            });
+                targetAssign.PaymentStatus = PaymentStatus.Paid;
+                await _uow.ClassAssigns.UpdateAsync(targetAssign);
+                await _uow.SaveChangesAsync();
+            }
+            else
+            {
+                var payEscrowResult = await _escrowService.PayEscrowAsync(actorUserId, new PayEscrowRequest
+                {
+                    ClassId = classId,
+                    PayerStudentUserId = studentUserId, // UserId của học sinh (để PayEscrowAsync tìm đúng StudentProfileId)
+                    ClassAssignId = targetAssign.Id // Truyền ClassAssignId để dùng trực tiếp entity đã được track
+                });
 
-            if (payEscrowResult.Status != "Ok")
-            {
-                throw new InvalidOperationException($"Thanh toán escrow thất bại: {payEscrowResult.Message}");
+                if (payEscrowResult.Status != "Ok")
+                {
+                    throw new InvalidOperationException($"Thanh toán escrow thất bại: {payEscrowResult.Message}");
+                }
             }
 
             // Cập nhật Class status sang Ongoing (1-1 class từ Request -> paid -> set Ongoing)
@@ -737,6 +862,89 @@ namespace BusinessLayer.Service.ScheduleService
                            $"Thanh toán thành công. Lớp học {classEntity.Title} đã chính thức bắt đầu.",
                            classEntity.Id);
                         await _uow.SaveChangesAsync();
+
+                        // Tạo conversation và gửi notification về match/tạo nhóm
+                        var tutorProfile = await _mainUow.TutorProfiles.GetByIdAsync(classEntity.TutorId);
+                        var tutorUserId = tutorProfile?.UserId;
+                        var targetAssign = assigns.FirstOrDefault();
+                        if (targetAssign != null)
+                        {
+                            var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(targetAssign.StudentId);
+                            var studentUserId = studentProfile?.UserId;
+
+                            if (!string.IsNullOrEmpty(tutorUserId) && !string.IsNullOrEmpty(studentUserId))
+                            {
+                                // Nếu là lớp 1-1 (StudentLimit = 1) → tạo conversation 1-1
+                                if (classEntity.StudentLimit == 1)
+                                {
+                                    try
+                                    {
+                                        await _conversationService.GetOrCreateOneToOneConversationAsync(tutorUserId, studentUserId);
+                                        
+                                        // Gửi notification cho tutor
+                                        var tutorNotification = await _notificationService.CreateAccountNotificationAsync(
+                                            tutorUserId,
+                                            NotificationType.ClassEnrollmentSuccess,
+                                            $"Học sinh đã thanh toán cho lớp {classEntity.Title}. Bạn đã được match với học sinh.",
+                                            classEntity.Id);
+                                        await _notificationService.SendRealTimeNotificationAsync(tutorUserId, tutorNotification);
+
+                                        // Gửi notification cho student
+                                        var studentNotif = await _notificationService.CreateAccountNotificationAsync(
+                                            studentUserId,
+                                            NotificationType.ClassEnrollmentSuccess,
+                                            $"Bạn đã được match với gia sư cho lớp {classEntity.Title}. Hãy bắt đầu trò chuyện!",
+                                            classEntity.Id);
+                                        await _notificationService.SendRealTimeNotificationAsync(studentUserId, studentNotif);
+                                    }
+                                    catch (Exception convEx)
+                                    {
+                                        Console.WriteLine($"Tạo conversation 1-1 thất bại: {convEx.Message}");
+                                    }
+                                }
+                                // Nếu là lớp group (StudentLimit > 1) → tạo hoặc thêm vào group conversation
+                                else if (classEntity.StudentLimit > 1)
+                                {
+                                    try
+                                    {
+                                        // Tạo hoặc lấy group conversation, tự động thêm student vào
+                                        await _conversationService.GetOrCreateClassConversationAsync(classEntity.Id, studentUserId);
+                                        
+                                        // Gửi notification cho tutor (chỉ khi học sinh đầu tiên vào)
+                                        if (classEntity.CurrentStudentCount == 1)
+                                        {
+                                            var tutorNotification = await _notificationService.CreateAccountNotificationAsync(
+                                                tutorUserId,
+                                                NotificationType.ClassEnrollmentSuccess,
+                                                $"Nhóm lớp {classEntity.Title} đã được tạo. Học sinh đầu tiên đã tham gia.",
+                                                classEntity.Id);
+                                            await _notificationService.SendRealTimeNotificationAsync(tutorUserId, tutorNotification);
+                                        }
+                                        else
+                                        {
+                                            var tutorNotification = await _notificationService.CreateAccountNotificationAsync(
+                                                tutorUserId,
+                                                NotificationType.ClassEnrollmentSuccess,
+                                                $"Có học sinh mới tham gia vào nhóm lớp {classEntity.Title}.",
+                                                classEntity.Id);
+                                            await _notificationService.SendRealTimeNotificationAsync(tutorUserId, tutorNotification);
+                                        }
+
+                                        // Gửi notification cho student
+                                        var studentNotif = await _notificationService.CreateAccountNotificationAsync(
+                                            studentUserId,
+                                            NotificationType.ClassEnrollmentSuccess,
+                                            $"Bạn đã tham gia vào nhóm lớp {classEntity.Title}. Hãy bắt đầu trò chuyện với gia sư và các học sinh khác!",
+                                            classEntity.Id);
+                                        await _notificationService.SendRealTimeNotificationAsync(studentUserId, studentNotif);
+                                    }
+                                    catch (Exception convEx)
+                                    {
+                                        Console.WriteLine($"Tạo group conversation thất bại: {convEx.Message}");
+                                    }
+                                }
+                            }
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -805,6 +1013,7 @@ namespace BusinessLayer.Service.ScheduleService
             return classAssigns.Select(ca => new StudentEnrollmentDto
             {
                 StudentId = ca.StudentId ?? string.Empty,
+                StudentUserId = ca.Student?.UserId,
                 StudentName = ca.Student?.User?.UserName ?? "N/A",
                 StudentEmail = ca.Student?.User?.Email,
                 StudentAvatarUrl = ca.Student?.User?.AvatarUrl,
@@ -829,6 +1038,7 @@ namespace BusinessLayer.Service.ScheduleService
             return classAssigns.Select(ca => new StudentEnrollmentDto
             {
                 StudentId = ca.StudentId ?? string.Empty,
+                StudentUserId = ca.Student?.UserId,
                 StudentName = ca.Student?.User?.UserName ?? "N/A",
                 StudentEmail = ca.Student?.User?.Email,
                 StudentAvatarUrl = ca.Student?.User?.AvatarUrl,

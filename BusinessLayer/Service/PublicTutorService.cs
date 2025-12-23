@@ -27,7 +27,8 @@ namespace BusinessLayer.Service
                 TeachingLevel = tp.TeachingLevel,
                 CreateDate = tp.User!.CreatedAt,
                 AvatarUrl = tp.User!.AvatarUrl,
-                Rating = tp.Rating
+                Rating = tp.Rating,
+                Address = tp.User!.Address // Địa chỉ gia sư
             }).ToList();
 
             return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
@@ -57,7 +58,8 @@ namespace BusinessLayer.Service
                 TeachingLevel = tp.TeachingLevel,
                 CreateDate = tp.User!.CreatedAt,
                 AvatarUrl = tp.User!.AvatarUrl,
-                Rating = tp.Rating
+                Rating = tp.Rating,
+                Address = tp.User!.Address // Địa chỉ gia sư
             }).ToList();
 
             return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
@@ -79,6 +81,7 @@ namespace BusinessLayer.Service
 
                 Gender = u.Gender?.ToString().ToLowerInvariant(),
                 DateOfBirth = u.DateOfBirth,
+                Address = u.Address, // Địa chỉ gia sư để học sinh xem khi đặt
 
                 EducationLevel = tp.EducationLevel,
                 University = tp.University,
@@ -118,7 +121,8 @@ namespace BusinessLayer.Service
                     CreateDate = tp.User!.CreatedAt,
                     AvatarUrl = tp.User!.AvatarUrl,
                     Rating = tp.Rating,
-                    FeedbackCount = feedbackCount
+                    FeedbackCount = feedbackCount,
+                    Address = tp.User!.Address // Địa chỉ gia sư
                 });
             }
             

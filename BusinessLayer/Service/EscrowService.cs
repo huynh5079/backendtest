@@ -436,6 +436,10 @@ namespace BusinessLayer.Service
             if (classEntity == null)
                 return new OperationResult { Status = "Fail", Message = "Không tìm thấy lớp học." };
 
+            // Lớp offline không cần đặt cọc, chỉ cần phí kết nối
+            if (classEntity.Mode == ClassMode.Offline)
+                return new OperationResult { Status = "Fail", Message = "Lớp học offline không cần đặt cọc. Chỉ cần thanh toán phí kết nối khi chấp nhận lớp." };
+
             // Kiểm tra có escrow nào cho lớp này chưa (có thể có nhiều escrow nếu lớp group)
             var escrows = await _uow.Escrows.GetAllAsync(
                 filter: e => e.ClassId == req.ClassId && e.Status == EscrowStatus.Held);
@@ -576,9 +580,9 @@ namespace BusinessLayer.Service
                 return new OperationResult { Status = "Fail", Message = "Escrow chưa gắn tutor" };
 
             // Tìm TutorDepositEscrow theo ClassId (vì deposit gắn với Class, không phải từng Escrow)
+            // LƯU Ý: Deposit là tùy chọn - một số lớp có thể không có deposit (chỉ trả phí tạo lớp)
             var tutorDeposit = await _uow.TutorDepositEscrows.GetByClassIdAsync(esc.ClassId, ct);
-            if (tutorDeposit == null || tutorDeposit.Status != TutorDepositStatus.Held)
-                return new OperationResult { Status = "Fail", Message = "Không tìm thấy tiền cọc hoặc đã được xử lý." };
+            bool hasDeposit = tutorDeposit != null && tutorDeposit.Status == TutorDepositStatus.Held;
 
             var adminWallet = await GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId, ct);
             var tutorWallet = await GetOrCreateWalletAsync(esc.TutorUserId, ct);
@@ -615,12 +619,11 @@ namespace BusinessLayer.Service
             }, ct);
 
             // Bước 3: Hoàn cọc cho tutor (chỉ 1 lần cho cả lớp, không phải từng escrow)
-            // Kiểm tra xem đã hoàn cọc chưa bằng cách check status của tutorDeposit
-            bool shouldRefundDeposit = tutorDeposit.Status == TutorDepositStatus.Held;
-            var depositAmount = tutorDeposit.DepositAmount;
-
-            if (shouldRefundDeposit)
+            // Chỉ hoàn cọc nếu có deposit và deposit status = Held
+            if (hasDeposit && tutorDeposit != null)
             {
+                var depositAmount = tutorDeposit.DepositAmount;
+                
                 if (adminWallet.Balance < depositAmount)
                     return new OperationResult { Status = "Fail", Message = "Số dư admin không đủ để hoàn cọc" };
 
@@ -674,10 +677,10 @@ namespace BusinessLayer.Service
             await _uow.Escrows.UpdateAsync(esc);
             await _uow.SaveChangesAsync();
 
-            // Gửi notification cho tutor (chỉ khi hoàn cọc lần đầu)
-            if (shouldRefundDeposit)
+            // Gửi notification cho tutor
+            if (hasDeposit && tutorDeposit != null)
             {
-                var totalReceived = net + depositAmount;
+                var totalReceived = net + tutorDeposit.DepositAmount;
                 var notification = await _notificationService.CreateEscrowNotificationAsync(
                     esc.TutorUserId,
                     NotificationType.PayoutReceived,
@@ -702,8 +705,8 @@ namespace BusinessLayer.Service
                 await _notificationService.SendRealTimeNotificationAsync(esc.TutorUserId, notification, ct);
             }
 
-            var message = shouldRefundDeposit
-                ? $"Đã giải ngân {net:N0} VND học phí + hoàn {depositAmount:N0} VND cọc. Commission: {commission:N0} VND."
+            var message = hasDeposit && tutorDeposit != null
+                ? $"Đã giải ngân {net:N0} VND học phí + hoàn {tutorDeposit.DepositAmount:N0} VND cọc. Commission: {commission:N0} VND."
                 : $"Đã giải ngân {net:N0} VND học phí. Commission: {commission:N0} VND.";
             return new OperationResult { Status = "Ok", Message = message };
         }
