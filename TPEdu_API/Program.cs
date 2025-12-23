@@ -58,6 +58,10 @@ builder.Services.AddControllers()
         // Allow API read string ("Monday", "Tuesday") 
         // Change to enum DayOfWeek (1, 2)
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        
+        // Add DateOnly converters for proper JSON serialization
+        options.JsonSerializerOptions.Converters.Add(new TPEdu_API.Common.Converters.DateOnlyJsonConverter());
+        options.JsonSerializerOptions.Converters.Add(new TPEdu_API.Common.Converters.NullableDateOnlyJsonConverter());
     });
 
 // Configure Form Options for file uploads

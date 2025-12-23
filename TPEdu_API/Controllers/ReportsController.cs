@@ -80,6 +80,64 @@ namespace TPEdu_API.Controllers
             }
         }
 
+        // Report a user (tutor dạy tệ, student gây rối)
+        [HttpPost("users/{targetUserId}/report")]
+        [Authorize]
+        public async Task<IActionResult> ReportUser(string targetUserId, [FromBody] ReportCreateRequest req)
+        {
+            try
+            {
+                var uid = User.RequireUserId();
+                var id = await _svc.ReportUserAsync(uid, targetUserId, req.Reason);
+                return CreatedAtAction(nameof(GetDetailForAdmin), new { id }, new { id });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
+
+        // Report a lesson (buổi học có vấn đề)
+        [HttpPost("lessons/{lessonId}/report")]
+        [Authorize]
+        public async Task<IActionResult> ReportLesson(string lessonId, [FromBody] ReportCreateRequest req)
+        {
+            try
+            {
+                var uid = User.RequireUserId();
+                var id = await _svc.ReportLessonAsync(uid, lessonId, req.Reason);
+                return CreatedAtAction(nameof(GetDetailForAdmin), new { id }, new { id });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
+
         // Tutor – list report gửi cho mình
         [HttpGet("tutor")]
         [Authorize(Roles = "Tutor")]

@@ -46,9 +46,7 @@ namespace TPEdu_API.Controllers
         }
 
         [HttpPut("update/student")]
-        [Consumes("multipart/form-data")]
-        [RequestSizeLimit(200_000_000)]
-        public async Task<IActionResult> UpdateStudent([FromForm] UpdateStudentProfileRequest req, CancellationToken ct)
+        public async Task<IActionResult> UpdateStudent([FromBody] UpdateStudentProfileRequest req, CancellationToken ct)
         {
             if (!ModelState.IsValid)
                 throw new ArgumentException("dữ liệu cập nhật không hợp lệ");
@@ -59,9 +57,7 @@ namespace TPEdu_API.Controllers
         }
 
         [HttpPut("update/parent")]
-        [Consumes("multipart/form-data")]
-        [RequestSizeLimit(200_000_000)]
-        public async Task<IActionResult> UpdateParent([FromForm] UpdateParentProfileRequest req, CancellationToken ct)
+        public async Task<IActionResult> UpdateParent([FromBody] UpdateParentProfileRequest req, CancellationToken ct)
         {
             if (!ModelState.IsValid)
                 throw new ArgumentException("dữ liệu cập nhật không hợp lệ");
@@ -72,9 +68,7 @@ namespace TPEdu_API.Controllers
         }
 
         [HttpPut("update/tutor")]
-        [Consumes("multipart/form-data")]
-        [RequestSizeLimit(200_000_000)]
-        public async Task<IActionResult> UpdateTutor([FromForm] UpdateTutorProfileRequest req, CancellationToken ct)
+        public async Task<IActionResult> UpdateTutor([FromBody] UpdateTutorProfileRequest req, CancellationToken ct)
         {
             if (!ModelState.IsValid)
                 throw new ArgumentException("dữ liệu cập nhật không hợp lệ");
