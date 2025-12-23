@@ -55,7 +55,9 @@ namespace BusinessLayer.Service
             Status = r.Status,
             CreatedAt = r.CreatedAt,
             ReporterEmail = r.Reporter?.Email,
+            ReporterUsername = r.Reporter?.UserName,
             TargetUserEmail = r.TargetUser?.Email,
+            TargetUsername = r.TargetUser?.UserName,
             LessonTitle = r.TargetLesson?.Title,
             MediaFileName = r.TargetMedia?.FileName
         };
@@ -211,6 +213,230 @@ namespace BusinessLayer.Service
             await _uow.Reports.UpdateAsync(r);
             await _uow.SaveChangesAsync();
             return true;
+        }
+
+        public async Task<string> ReportUserAsync(string reporterUserId, string targetUserId, string reason)
+        {
+            // 1. Validate không tự report bản thân
+            if (reporterUserId == targetUserId)
+                throw new InvalidOperationException("Bạn không thể báo cáo chính mình.");
+
+            // 2. Check rate limit (max 5 user reports/day)
+            var since = DateTimeHelper.GetVietnamTime().AddDays(-1);
+            var userReportCount = await _uow.Reports.GetAllAsync(
+                filter: r => r.ReporterId == reporterUserId 
+                    && r.TargetUserId != null 
+                    && r.CreatedAt >= since 
+                    && r.DeletedAt == null
+            );
+            if (userReportCount.Count() >= 5)
+                throw new InvalidOperationException("Bạn đã đạt giới hạn 5 báo cáo người dùng mỗi ngày.");
+
+            // 3. Validate target user exists
+            var targetUser = await _uow.Users.GetByIdAsync(targetUserId)
+                ?? throw new KeyNotFoundException("Không tìm thấy người dùng được báo cáo.");
+
+            // 4. Validate reporter và target cùng ít nhất 1 lớp
+            var reporter = await _uow.Users.GetByIdAsync(reporterUserId)
+                ?? throw new KeyNotFoundException("Không tìm thấy thông tin người báo cáo.");
+
+            bool hasSharedClass = false;
+
+            // Check if both are in same class (student-student or student-tutor)
+            if (reporter.RoleName == "Student")
+            {
+                var reporterStudentId = await _uow.StudentProfiles.GetIdByUserIdAsync(reporterUserId);
+                if (reporterStudentId != null)
+                {
+                    // Get all class IDs where reporter is approved
+                    var reporterClassAssigns = await _uow.ClassAssigns.GetAllAsync(
+                        filter: ca => ca.StudentId == reporterStudentId && ca.ApprovalStatus == ApprovalStatus.Approved && ca.DeletedAt == null
+                    );
+                    var reporterClassIds = reporterClassAssigns.Select(ca => ca.ClassId).ToList();
+
+                    if (targetUser.RoleName == "Tutor")
+                    {
+                        var targetTutorId = await _uow.TutorProfiles.GetIdByUserIdAsync(targetUserId);
+                        if (targetTutorId != null)
+                        {
+                            // Check if any of reporter's classes have this tutor
+                            var classes = await _uow.Classes.GetAllAsync(
+                                filter: c => reporterClassIds.Contains(c.Id) && c.TutorId == targetTutorId && c.DeletedAt == null
+                            );
+                            hasSharedClass = classes.Any();
+                        }
+                    }
+                    else if (targetUser.RoleName == "Student")
+                    {
+                        var targetStudentId = await _uow.StudentProfiles.GetIdByUserIdAsync(targetUserId);
+                        if (targetStudentId != null)
+                        {
+                            // Get all class IDs where target is approved
+                            var targetClassAssigns = await _uow.ClassAssigns.GetAllAsync(
+                                filter: ca => ca.StudentId == targetStudentId && ca.ApprovalStatus == ApprovalStatus.Approved && ca.DeletedAt == null
+                            );
+                            var targetClassIds = targetClassAssigns.Select(ca => ca.ClassId).ToList();
+                            
+                            // Check if they share any class
+                            hasSharedClass = reporterClassIds.Any(id => targetClassIds.Contains(id));
+                        }
+                    }
+                }
+            }
+            else if (reporter.RoleName == "Tutor")
+            {
+                var reporterTutorId = await _uow.TutorProfiles.GetIdByUserIdAsync(reporterUserId);
+                if (reporterTutorId != null)
+                {
+                    if (targetUser.RoleName == "Student")
+                    {
+                        var targetStudentId = await _uow.StudentProfiles.GetIdByUserIdAsync(targetUserId);
+                        if (targetStudentId != null)
+                        {
+                            // Get all class IDs where target student is approved
+                            var targetClassAssigns = await _uow.ClassAssigns.GetAllAsync(
+                                filter: ca => ca.StudentId == targetStudentId && ca.ApprovalStatus == ApprovalStatus.Approved && ca.DeletedAt == null
+                            );
+                            var targetClassIds = targetClassAssigns.Select(ca => ca.ClassId).ToList();
+
+                            // Check if tutor teaches any of these classes
+                            var classes = await _uow.Classes.GetAllAsync(
+                                filter: c => targetClassIds.Contains(c.Id) && c.TutorId == reporterTutorId && c.DeletedAt == null
+                            );
+                            hasSharedClass = classes.Any();
+                        }
+                    }
+                }
+            }
+
+            if (!hasSharedClass)
+                throw new UnauthorizedAccessException("Bạn chỉ có thể báo cáo người dùng cùng lớp với bạn.");
+
+            // 5. Create report
+            var report = new Report
+            {
+                Id = Guid.NewGuid().ToString(),
+                ReporterId = reporterUserId,
+                TargetUserId = targetUserId,
+                TargetLessonId = null,
+                TargetMediaId = null,
+                Description = $"[User:{targetUser.Email}] {reason}",
+                Status = ReportStatus.Pending,
+                CreatedAt = DateTimeHelper.GetVietnamTime()
+            };
+
+            await _uow.Reports.CreateAsync(report);
+            await _uow.SaveChangesAsync();
+
+            // 6. Notify Admin
+            try
+            {
+                var adminRole = await _uow.Roles.GetAsync(r => r.RoleName == RoleEnum.Admin);
+                if (adminRole != null)
+                {
+                    var adminUsers = await _uow.Users.GetAllAsync(filter: u => u.RoleId == adminRole.Id && u.DeletedAt == null);
+                    foreach (var admin in adminUsers)
+                    {
+                        await _notificationService.CreateSystemAnnouncementNotificationAsync(
+                            admin.Id,
+                            "Báo cáo người dùng mới",
+                            $"{reporter.Email} đã báo cáo {targetUser.Email}: {reason}",
+                            report.Id
+                        );
+                    }
+                }
+            }
+            catch { /* Log but don't fail */ }
+
+            return report.Id;
+        }
+
+        public async Task<string> ReportLessonAsync(string reporterUserId, string lessonId, string reason)
+        {
+            // 1. Check rate limit (max 3 lesson reports/day)
+            var since = DateTimeHelper.GetVietnamTime().AddDays(-1);
+            var lessonReportCount = await _uow.Reports.GetAllAsync(
+                filter: r => r.ReporterId == reporterUserId 
+                    && r.TargetLessonId != null 
+                    && r.CreatedAt >= since 
+                    && r.DeletedAt == null
+            );
+            if (lessonReportCount.Count() >= 3)
+                throw new InvalidOperationException("Bạn đã đạt giới hạn 3 báo cáo buổi học mỗi ngày.");
+
+            // 2. Validate lesson exists
+            var (lesson, cls) = await _uow.Lessons.GetWithClassAsync(lessonId);
+
+            // 3. Validate reporter enrolled in class
+            var reporter = await _uow.Users.GetByIdAsync(reporterUserId)
+                ?? throw new KeyNotFoundException("Không tìm thấy thông tin người báo cáo.");
+
+            bool isEnrolled = false;
+            if (reporter.RoleName == "Student")
+            {
+                var studentProfileId = await _uow.StudentProfiles.GetIdByUserIdAsync(reporterUserId);
+                if (studentProfileId != null)
+                {
+                    isEnrolled = await _uow.ClassAssigns.IsApprovedAsync(cls.Id, studentProfileId);
+                }
+            }
+            else if (reporter.RoleName == "Tutor")
+            {
+                var tutorProfileId = await _uow.TutorProfiles.GetIdByUserIdAsync(reporterUserId);
+                isEnrolled = cls.TutorId == tutorProfileId;
+            }
+
+            if (!isEnrolled)
+                throw new UnauthorizedAccessException("Bạn không thuộc lớp này.");
+
+            // 4. Check duplicate (không report cùng lesson trong 48h)
+            var since48h = DateTimeHelper.GetVietnamTime().AddHours(-48);
+            var hasDuplicate = await _uow.Reports.GetAllAsync(
+                filter: r => r.ReporterId == reporterUserId 
+                    && r.TargetLessonId == lessonId 
+                    && r.CreatedAt >= since48h 
+                    && r.DeletedAt == null
+            );
+            if (hasDuplicate.Any())
+                throw new InvalidOperationException("Bạn đã báo cáo buổi học này trong vòng 48 giờ qua.");
+
+            // 5. Create report
+            var report = new Report
+            {
+                Id = Guid.NewGuid().ToString(),
+                ReporterId = reporterUserId,
+                TargetUserId = null,
+                TargetLessonId = lessonId,
+                TargetMediaId = null,
+                Description = $"[Lesson:{lesson.Title}] {reason}",
+                Status = ReportStatus.Pending,
+                CreatedAt = DateTimeHelper.GetVietnamTime()
+            };
+
+            await _uow.Reports.CreateAsync(report);
+            await _uow.SaveChangesAsync();
+
+            // 6. Notify Admin
+            try
+            {
+                var adminRole = await _uow.Roles.GetAsync(r => r.RoleName == RoleEnum.Admin);
+                if (adminRole != null)
+                {
+                    var adminUsers = await _uow.Users.GetAllAsync(filter: u => u.RoleId == adminRole.Id && u.DeletedAt == null);
+                    foreach (var admin in adminUsers)
+                    {
+                        await _notificationService.CreateSystemAnnouncementNotificationAsync(
+                            admin.Id,
+                            "Báo cáo buổi học mới",
+                            $"{reporter.Email} đã báo cáo buổi học '{lesson.Title}': {reason}",
+                            report.Id
+                        );
+                    }
+                }
+            }
+            catch { /* Log but don't fail */ }
+
+            return report.Id;
         }
 
         // Helper methods for validation

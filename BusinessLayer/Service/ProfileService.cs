@@ -173,13 +173,6 @@ namespace BusinessLayer.Service
                 user.DateOfBirth = dto.DateOfBirth;
             }
 
-            // avatar (optional)
-            if (dto.AvatarFile is { Length: > 0 })
-            {
-                var ups = await _storage.UploadManyAsync(new[] { dto.AvatarFile }, UploadContext.Avatar, userId, ct);
-                user.AvatarUrl = ups.First().Url;
-            }
-
             await _uow.Users.UpdateAsync(user);
 
             var sp = await _uow.StudentProfiles.GetByUserIdAsync(userId) ?? new StudentProfile { UserId = userId };
@@ -214,23 +207,7 @@ namespace BusinessLayer.Service
                 user.DateOfBirth = dto.DateOfBirth;
             }
 
-            // avatar (optional)
-            if (dto.AvatarFile is { Length: > 0 })
-            {
-                var ups = await _storage.UploadManyAsync(new[] { dto.AvatarFile }, UploadContext.Avatar, userId, ct);
-                user.AvatarUrl = ups.First().Url;
-            }
-
             await _uow.Users.UpdateAsync(user);
-
-            var pp = await _uow.ParentProfiles.GetByUserIdAsync(userId) ?? new ParentProfile { UserId = userId };
-            if (dto.Relationship != null) pp.Relationship = dto.Relationship;
-
-            if (string.IsNullOrEmpty(pp.Id))
-                await _uow.ParentProfiles.CreateAsync(pp);
-            else
-                await _uow.ParentProfiles.UpdateAsync(pp);
-
             await _uow.SaveChangesAsync();
         }
 
@@ -254,12 +231,6 @@ namespace BusinessLayer.Service
                 user.DateOfBirth = dto.DateOfBirth;
             }
 
-            // avatar (optional)
-            if (dto.AvatarFile is { Length: > 0 })
-            {
-                var ups = await _storage.UploadManyAsync(new[] { dto.AvatarFile }, UploadContext.Avatar, userId, ct);
-                user.AvatarUrl = ups.First().Url;
-            }
             await _uow.Users.UpdateAsync(user);
 
             var tp = await _uow.TutorProfiles.GetByUserIdAsync(userId) ?? new TutorProfile { UserId = userId };

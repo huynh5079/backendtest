@@ -1,4 +1,4 @@
-﻿using BusinessLayer.DTOs.Admin.Tutors;
+using BusinessLayer.DTOs.Admin.Tutors;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Repositories.Abstraction;
@@ -18,19 +18,26 @@ namespace BusinessLayer.Service
         public async Task<PaginationResult<PublicTutorListItemDto>> GetApprovedTutorsPagedAsync(int page, int pageSize = 6)
         {
             var rs = await _uow.TutorProfiles.GetApprovedPagedAsync(page, pageSize);
-            var mapped = rs.Data.Select(tp => new PublicTutorListItemDto
+            
+            var mapped = new List<PublicTutorListItemDto>();
+            foreach (var tp in rs.Data)
             {
-                TutorId = tp.UserId!,
-                Username = tp.User?.UserName,
-                Email = tp.User?.Email ?? "",
-                TeachingSubjects = tp.TeachingSubjects,
-                TeachingLevel = tp.TeachingLevel,
-                CreateDate = tp.User!.CreatedAt,
-                AvatarUrl = tp.User!.AvatarUrl,
-                Rating = tp.Rating,
-                Address = tp.User!.Address // Địa chỉ gia sư
-            }).ToList();
-
+                // Tính rating và feedbackCount động cho mỗi tutor
+                var (calculatedRating, feedbackCount) = await _uow.Feedbacks.CalcTutorRatingAsync(tp.UserId!);
+                
+                mapped.Add(new PublicTutorListItemDto
+                {
+                    TutorId = tp.UserId!,
+                    Username = tp.User?.UserName,
+                    Email = tp.User?.Email ?? "",
+                    TeachingSubjects = tp.TeachingSubjects,
+                    TeachingLevel = tp.TeachingLevel,
+                    CreateDate = tp.User!.CreatedAt,
+                    AvatarUrl = tp.User!.AvatarUrl,
+                    Rating = calculatedRating > 0 ? calculatedRating : null, // Dùng rating tính được, null nếu chưa có feedback
+                    FeedbackCount = feedbackCount
+                });
+            }
             return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
         }
 
@@ -49,19 +56,25 @@ namespace BusinessLayer.Service
                 filter.Page,
                 filter.PageSize);
 
-            var mapped = rs.Data.Select(tp => new PublicTutorListItemDto
+            var mapped = new List<PublicTutorListItemDto>();
+            foreach (var tp in rs.Data)
             {
-                TutorId = tp.UserId!,
-                Username = tp.User?.UserName,
-                Email = tp.User?.Email ?? "",
-                TeachingSubjects = tp.TeachingSubjects,
-                TeachingLevel = tp.TeachingLevel,
-                CreateDate = tp.User!.CreatedAt,
-                AvatarUrl = tp.User!.AvatarUrl,
-                Rating = tp.Rating,
-                Address = tp.User!.Address // Địa chỉ gia sư
-            }).ToList();
-
+                // Tính rating và feedbackCount động cho mỗi tutor
+                var (calculatedRating, feedbackCount) = await _uow.Feedbacks.CalcTutorRatingAsync(tp.UserId!);
+                
+                mapped.Add(new PublicTutorListItemDto
+                {
+                    TutorId = tp.UserId!,
+                    Username = tp.User?.UserName,
+                    Email = tp.User?.Email ?? "",
+                    TeachingSubjects = tp.TeachingSubjects,
+                    TeachingLevel = tp.TeachingLevel,
+                    CreateDate = tp.User!.CreatedAt,
+                    AvatarUrl = tp.User!.AvatarUrl,
+                    Rating = calculatedRating > 0 ? calculatedRating : null, // Dùng rating tính được
+                    FeedbackCount = feedbackCount
+                });
+            }
             return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
         }
 
@@ -108,8 +121,8 @@ namespace BusinessLayer.Service
             
             foreach (var tp in topTutors)
             {
-                // Lấy số lượng feedback cho mỗi tutor
-                var (_, feedbackCount) = await _uow.Feedbacks.CalcTutorRatingAsync(tp.UserId!);
+                // Tính rating và feedbackCount động cho mỗi tutor
+                var (calculatedRating, feedbackCount) = await _uow.Feedbacks.CalcTutorRatingAsync(tp.UserId!);
                 
                 result.Add(new PublicTutorListItemDto
                 {
@@ -120,9 +133,8 @@ namespace BusinessLayer.Service
                     TeachingLevel = tp.TeachingLevel,
                     CreateDate = tp.User!.CreatedAt,
                     AvatarUrl = tp.User!.AvatarUrl,
-                    Rating = tp.Rating,
-                    FeedbackCount = feedbackCount,
-                    Address = tp.User!.Address // Địa chỉ gia sư
+                    Rating = calculatedRating > 0 ? calculatedRating : null,
+                    FeedbackCount = feedbackCount
                 });
             }
             

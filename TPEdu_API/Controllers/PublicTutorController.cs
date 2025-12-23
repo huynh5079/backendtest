@@ -1,4 +1,4 @@
-﻿using BusinessLayer.DTOs.API;
+using BusinessLayer.DTOs.API;
 using BusinessLayer.DTOs.Admin.Tutors;
 using BusinessLayer.Service.Interface;
 using DataLayer.Enum;
@@ -84,7 +84,7 @@ namespace TPEdu_API.Controllers
                     createDate = x.CreateDate,
                     avatarUrl = x.AvatarUrl,
                     rating = x.Rating,
-                    address = x.Address
+                    feedbackCount = x.FeedbackCount
                 });
 
                 return Ok(ApiResponse<object>.Ok(new { items = data, page = rs.PageNumber, size = rs.PageSize, total = rs.TotalCount }, "lấy danh sách thành công"));
@@ -106,7 +106,7 @@ namespace TPEdu_API.Controllers
                     createDate = x.CreateDate,
                     avatarUrl = x.AvatarUrl,
                     rating = x.Rating,
-                    address = x.Address
+                    feedbackCount = x.FeedbackCount
                 });
 
                 return Ok(ApiResponse<object>.Ok(new { items = data, page = rs.PageNumber, size = rs.PageSize, total = rs.TotalCount }, "lấy danh sách thành công"));

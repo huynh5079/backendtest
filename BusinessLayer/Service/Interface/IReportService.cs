@@ -28,6 +28,12 @@ namespace BusinessLayer.Service.Interface
         // Cancel report (soft delete)
         Task<bool> CancelReportAsync(string actorUserId, string id, bool isAdmin);
 
+        // Report User (tutor dạy tệ, student gây rối)
+        Task<string> ReportUserAsync(string reporterUserId, string targetUserId, string reason);
+
+        // Report Lesson (buổi học có vấn đề)
+        Task<string> ReportLessonAsync(string reporterUserId, string lessonId, string reason);
+
         /// <summary>
         /// Record student's response to auto-absence report
         /// </summary>

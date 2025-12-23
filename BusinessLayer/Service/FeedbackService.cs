@@ -172,8 +172,8 @@ namespace BusinessLayer.Service
             await _uow.Feedbacks.UpdateAsync(fb);
             await _uow.SaveChangesAsync();
 
-            // ✅ Chỉ lesson feedback (fb.LessonId != null) mới kéo theo tính lại rating tổng
-            if (!string.IsNullOrEmpty(fb.ToUserId) && fb.LessonId != null)
+            // Recalculate tutor rating after any feedback update
+            if (!string.IsNullOrEmpty(fb.ToUserId))
             {
                 await RecalculateTutorRatingAsync(fb.ToUserId!);
             }

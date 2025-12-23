@@ -30,6 +30,7 @@ namespace BusinessLayer.Reports
     {
         public string? ReporterEmail { get; set; }
         public string? TargetUserEmail { get; set; }
+        public string? TargetUsername { get; set; }
         public string? LessonTitle { get; set; }
         public string? MediaFileName { get; set; }
     }
