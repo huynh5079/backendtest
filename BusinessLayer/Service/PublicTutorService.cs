@@ -1,4 +1,4 @@
-﻿using BusinessLayer.DTOs.Admin.Tutors;
+using BusinessLayer.DTOs.Admin.Tutors;
 using BusinessLayer.Service.Interface;
 using DataLayer.Entities;
 using DataLayer.Repositories.Abstraction;
@@ -38,7 +38,6 @@ namespace BusinessLayer.Service
                     FeedbackCount = feedbackCount
                 });
             }
-
             return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
         }
 
@@ -76,7 +75,6 @@ namespace BusinessLayer.Service
                     FeedbackCount = feedbackCount
                 });
             }
-
             return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
         }
 
@@ -96,6 +94,7 @@ namespace BusinessLayer.Service
 
                 Gender = u.Gender?.ToString().ToLowerInvariant(),
                 DateOfBirth = u.DateOfBirth,
+                Address = u.Address, // Địa chỉ gia sư để học sinh xem khi đặt
 
                 EducationLevel = tp.EducationLevel,
                 University = tp.University,

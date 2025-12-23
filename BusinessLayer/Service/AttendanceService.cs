@@ -83,6 +83,12 @@ namespace BusinessLayer.Service
 
             await _uow.SaveChangesAsync();
 
+            // Tự động chuyển Lesson.Status = COMPLETED nếu đã điểm danh đủ học sinh
+            if (lesson.ClassId != null)
+            {
+                await TryCompleteLessonAsync(lesson.ClassId, req.LessonId);
+            }
+
             // Gửi notification cho student khi attendance được mark
             if (!string.IsNullOrEmpty(student.UserId))
             {
@@ -191,6 +197,12 @@ namespace BusinessLayer.Service
             }
 
             await _uow.SaveChangesAsync();
+
+            // Tự động chuyển Lesson.Status = COMPLETED nếu đã điểm danh đủ học sinh
+            if (lesson.ClassId != null)
+            {
+                await TryCompleteLessonAsync(lesson.ClassId, lessonId);
+            }
 
             // Gửi notification cho từng student khi attendance được mark
             if (result.Count > 0)
@@ -868,6 +880,48 @@ namespace BusinessLayer.Service
                 AttendanceRate = Math.Round(attendanceRate, 2),
                 Lessons = lessonRecords
             };
+        }
+
+        /// <summary>
+        /// Tự động chuyển Lesson.Status = COMPLETED nếu đã điểm danh đủ học sinh trong lớp
+        /// </summary>
+        private async Task TryCompleteLessonAsync(string classId, string lessonId)
+        {
+            try
+            {
+                // Lấy lesson
+                var lesson = await _scheduleUow.Lessons.GetByIdAsync(lessonId);
+                if (lesson == null || lesson.Status == LessonStatus.COMPLETED)
+                    return; // Đã completed rồi hoặc không tồn tại
+
+                // Lấy danh sách học sinh trong lớp (có PaymentStatus = Paid)
+                var studentsInClass = await _uow.ClassAssigns.GetAllAsync(
+                    filter: ca => ca.ClassId == classId && ca.PaymentStatus == PaymentStatus.Paid
+                );
+                var studentIds = studentsInClass.Select(ca => ca.StudentId).ToList();
+
+                if (!studentIds.Any())
+                    return; // Không có học sinh nào
+
+                // Đếm số học sinh đã được điểm danh (có Attendance record)
+                var markedCount = await _uow.Attendances.GetAllAsync(
+                    filter: a => a.LessonId == lessonId && studentIds.Contains(a.StudentId)
+                );
+                var markedStudentIds = markedCount.Select(a => a.StudentId).Distinct().ToList();
+
+                // Nếu tất cả học sinh đã được điểm danh → chuyển Lesson.Status = COMPLETED
+                if (markedStudentIds.Count == studentIds.Count)
+                {
+                    lesson.Status = LessonStatus.COMPLETED;
+                    await _scheduleUow.Lessons.UpdateAsync(lesson);
+                    await _scheduleUow.SaveChangesAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Log lỗi nhưng không throw để không ảnh hưởng đến flow điểm danh
+                System.Diagnostics.Debug.WriteLine($"TryCompleteLessonAsync error: {ex.Message}");
+            }
         }
     }
 }
