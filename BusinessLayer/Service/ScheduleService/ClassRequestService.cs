@@ -1,6 +1,7 @@
 using BusinessLayer.DTOs.Schedule.ClassRequest;
 using BusinessLayer.DTOs.Schedule.TutorApplication;
 using BusinessLayer.Helper;
+using BusinessLayer.Options;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using DataLayer.Entities;
@@ -10,6 +11,7 @@ using DataLayer.Repositories.Abstraction.Schedule;
 using DataLayer.Repositories.GenericType;
 using DataLayer.Repositories.GenericType.Abstraction;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using System;
 using System.Linq;
 using System.Linq.Expressions;
@@ -26,6 +28,7 @@ public class ClassRequestService : IClassRequestService
     private readonly IParentProfileRepository _parentRepo;
     private readonly IScheduleGenerationService _scheduleGenerationService;
     private readonly INotificationService _notificationService;
+    private readonly SystemWalletOptions _systemWalletOptions;
 
     public ClassRequestService(
         IScheduleUnitOfWork uow,
@@ -35,7 +38,8 @@ public class ClassRequestService : IClassRequestService
         TpeduContext context,
         IParentProfileRepository parentRepo,
         IScheduleGenerationService scheduleGenerationService,
-        INotificationService notificationService)
+        INotificationService notificationService,
+        IOptions<SystemWalletOptions> systemWalletOptions)
     {
         _uow = uow;
         _mainUow = mainUow;
@@ -45,12 +49,65 @@ public class ClassRequestService : IClassRequestService
         _parentRepo = parentRepo;
         _scheduleGenerationService = scheduleGenerationService;
         _notificationService = notificationService;
+        _systemWalletOptions = systemWalletOptions.Value;
     }
 
     #region Student's Actions
     public async Task<ClassRequestResponseDto?> CreateClassRequestAsync(string actorUserId, string userRole, CreateClassRequestDto dto)
     {
         var targetStudentProfileId = await ResolveTargetStudentProfileIdAsync(actorUserId, userRole, dto.StudentUserId);
+
+        // Phí tạo request: 30,000 VND
+        const decimal REQUEST_CREATION_FEE = 30000m;
+
+        // Lấy studentUserId từ targetStudentProfileId
+        var studentProfile = await _mainUow.StudentProfiles.GetAsync(
+            filter: s => s.Id == targetStudentProfileId,
+            includes: q => q.Include(s => s.User));
+        if (studentProfile?.User == null || string.IsNullOrWhiteSpace(studentProfile.User.Id))
+        {
+            throw new UnauthorizedAccessException("Không tìm thấy thông tin học sinh.");
+        }
+        string studentUserId = studentProfile.User.Id;
+
+        // Đảm bảo wallets đã tồn tại
+        var studentWallet = await _mainUow.Wallets.GetByUserIdAsync(studentUserId);
+        if (studentWallet == null)
+        {
+            studentWallet = new Wallet
+            {
+                UserId = studentUserId,
+                Balance = 0,
+                Currency = "VND",
+                IsFrozen = false
+            };
+            await _mainUow.Wallets.AddAsync(studentWallet);
+            await _mainUow.SaveChangesAsync();
+        }
+
+        var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
+        if (adminWallet == null)
+        {
+            adminWallet = new Wallet
+            {
+                UserId = _systemWalletOptions.SystemWalletUserId,
+                Balance = 0,
+                Currency = "VND",
+                IsFrozen = false
+            };
+            await _mainUow.Wallets.AddAsync(adminWallet);
+            await _mainUow.SaveChangesAsync();
+        }
+
+        // Kiểm tra số dư ví học sinh để trả phí tạo request
+        if (studentWallet.IsFrozen)
+        {
+            throw new InvalidOperationException("Ví bị khóa, không thể tạo yêu cầu.");
+        }
+        if (studentWallet.Balance < REQUEST_CREATION_FEE)
+        {
+            throw new InvalidOperationException($"Số dư không đủ để tạo yêu cầu. Cần {REQUEST_CREATION_FEE:N0} VND, hiện có {studentWallet.Balance:N0} VND.");
+        }
 
         var executionStrategy = _context.Database.CreateExecutionStrategy();
         var newRequest = new ClassRequest();
@@ -92,8 +149,38 @@ public class ClassRequestService : IClassRequestService
 
                 await _context.ClassRequestSchedules.AddRangeAsync(newSchedules); // Unsave
 
+                // Thu phí tạo request: Trừ từ ví học sinh, cộng vào ví admin
+                studentWallet.Balance -= REQUEST_CREATION_FEE;
+                adminWallet.Balance += REQUEST_CREATION_FEE;
+
+                await _mainUow.Wallets.Update(studentWallet);
+                await _mainUow.Wallets.Update(adminWallet);
+
+                // Ghi transaction cho học sinh (trừ phí)
+                await _mainUow.Transactions.AddAsync(new Transaction
+                {
+                    WalletId = studentWallet.Id,
+                    Type = TransactionType.PayoutOut, // Phí tạo request
+                    Status = TransactionStatus.Succeeded,
+                    Amount = -REQUEST_CREATION_FEE,
+                    Note = $"Phí tạo yêu cầu lớp học {newRequest.Id}",
+                    CounterpartyUserId = _systemWalletOptions.SystemWalletUserId
+                });
+
+                // Ghi transaction cho admin (nhận phí - doanh thu hệ thống)
+                await _mainUow.Transactions.AddAsync(new Transaction
+                {
+                    WalletId = adminWallet.Id,
+                    Type = TransactionType.PayoutIn, // Doanh thu từ phí tạo request
+                    Status = TransactionStatus.Succeeded,
+                    Amount = REQUEST_CREATION_FEE,
+                    Note = $"Phí tạo yêu cầu từ học sinh {studentUserId} - Request {newRequest.Id}",
+                    CounterpartyUserId = studentUserId
+                });
+
                 // 3. Save
                 await _uow.SaveChangesAsync();
+                await _mainUow.SaveChangesAsync();
                 await transaction.CommitAsync();
 
                 // Gửi notification cho tutor nếu là direct request (có TutorId)
