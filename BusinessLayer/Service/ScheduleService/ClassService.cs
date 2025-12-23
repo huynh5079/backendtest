@@ -27,6 +27,7 @@ namespace BusinessLayer.Service.ScheduleService
         private readonly ITutorProfileService _tutorProfileService;
         private readonly IEscrowService _escrowService;
         private readonly INotificationService _notificationService;
+        private readonly IConversationService _conversationService;
         private readonly SystemWalletOptions _systemWalletOptions;
 
         public ClassService(
@@ -36,6 +37,7 @@ namespace BusinessLayer.Service.ScheduleService
             ITutorProfileService tutorProfileService,
             IEscrowService escrowService,
             INotificationService notificationService,
+            IConversationService conversationService,
             IOptions<SystemWalletOptions> systemWalletOptions)
         {
             _uow = uow;
@@ -44,6 +46,7 @@ namespace BusinessLayer.Service.ScheduleService
             _tutorProfileService = tutorProfileService;
             _escrowService = escrowService;
             _notificationService = notificationService;
+            _conversationService = conversationService;
             _systemWalletOptions = systemWalletOptions.Value;
         }
 
@@ -440,13 +443,7 @@ namespace BusinessLayer.Service.ScheduleService
             if (targetClass == null)
                 throw new KeyNotFoundException("Không tìm thấy lớp học hoặc bạn không có quyền.");
 
-            if (targetClass.Status == ClassStatus.Completed)
-                throw new InvalidOperationException("Lớp học đã được đánh dấu hoàn thành rồi.");
-
-            if (targetClass.Status != ClassStatus.Ongoing)
-                throw new InvalidOperationException($"Chỉ có thể hoàn thành lớp học đang ở trạng thái Ongoing.");
-
-            // Kiểm tra số buổi đã hoàn thành ≥ 80%
+            // Kiểm tra số buổi đã hoàn thành
             var completedLessons = await _context.Lessons
                 .Where(l => l.ClassId == classId && l.Status == LessonStatus.COMPLETED)
                 .CountAsync();
@@ -458,8 +455,45 @@ namespace BusinessLayer.Service.ScheduleService
             if (totalLessons == 0)
                 throw new InvalidOperationException("Lớp học chưa có buổi học nào. Không thể hoàn thành.");
 
+            // Kiểm tra xem escrow đã được giải ngân chưa
+            var allEscrows = await _mainUow.Escrows.GetAllAsync(
+                filter: e => e.ClassId == classId);
+            
+            bool allEscrowsReleased = false;
+            if (allEscrows.Any())
+            {
+                allEscrowsReleased = allEscrows.All(e => 
+                    e.Status == EscrowStatus.Released || e.Status == EscrowStatus.PartiallyReleased);
+            }
+
+            // Nếu escrow đã được giải ngân rồi → chỉ cần kiểm tra và cập nhật status
+            if (allEscrowsReleased)
+            {
+                // Nếu tất cả buổi học đã hoàn thành (100%) → tự động chuyển class status = Completed
+                if (totalLessons > 0 && completedLessons == totalLessons)
+                {
+                    if (targetClass.Status != ClassStatus.Completed)
+                    {
+                        targetClass.Status = ClassStatus.Completed;
+                        await _uow.Classes.UpdateAsync(targetClass);
+                        await _uow.SaveChangesAsync();
+                    }
+                    return true; // Đã hoàn thành cả escrow và lessons
+                }
+                else
+                {
+                    // Escrow đã giải ngân nhưng chưa học hết → lớp vẫn Ongoing
+                    throw new InvalidOperationException(
+                        "Escrow đã được giải ngân. Lớp học vẫn đang tiếp tục để hoàn thành các buổi học còn lại.");
+                }
+            }
+
+            if (targetClass.Status != ClassStatus.Ongoing)
+                throw new InvalidOperationException($"Chỉ có thể hoàn thành lớp học đang ở trạng thái Ongoing.");
+
+            // Kiểm tra số buổi đã hoàn thành ≥ 90% (để giải ngân escrow)
             decimal completionPercentage = (decimal)completedLessons / totalLessons;
-            const decimal REQUIRED_COMPLETION_PERCENTAGE = 0.8m; // 80%
+            const decimal REQUIRED_COMPLETION_PERCENTAGE = 0.9m; // 90%
 
             if (completionPercentage < REQUIRED_COMPLETION_PERCENTAGE)
             {
@@ -474,24 +508,13 @@ namespace BusinessLayer.Service.ScheduleService
                 filter: e => e.ClassId == classId && e.Status == EscrowStatus.Held);
 
             if (!escrows.Any())
-                throw new InvalidOperationException("Không tìm thấy escrow cho lớp học này. Vui lòng kiểm tra lại.");
-
-            // Kiểm tra xem có escrow nào đã được release chưa (duplicate prevention)
-            var alreadyReleasedEscrows = await _mainUow.Escrows.GetAllAsync(
-                filter: e => e.ClassId == classId && 
-                           (e.Status == EscrowStatus.Released || e.Status == EscrowStatus.PartiallyReleased));
-
-            if (alreadyReleasedEscrows.Any())
             {
-                throw new InvalidOperationException(
-                    "Không thể hoàn thành lớp học. Một số escrow đã được giải ngân trước đó. " +
-                    "Vui lòng liên hệ admin để kiểm tra.");
+                throw new InvalidOperationException("Không tìm thấy escrow cho lớp học này. Vui lòng kiểm tra lại.");
             }
 
-            // Cập nhật trạng thái lớp
-            targetClass.Status = ClassStatus.Completed;
-            await _uow.Classes.UpdateAsync(targetClass);
-            await _uow.SaveChangesAsync();
+            // LƯU Ý: KHÔNG đổi status sang Completed để học sinh vẫn có thể tiếp tục học các buổi còn lại
+            // Chỉ giải ngân escrow (hoàn thành khóa học về mặt thanh toán), nhưng lớp vẫn tiếp tục học
+            // Status vẫn giữ nguyên Ongoing để không block việc điểm danh và hoàn thành các buổi học còn lại
 
             // Giải ngân tất cả escrow: Hoàn cọc (1 lần) + Giải ngân học phí (từng escrow) + Commission
             // Lưu ý: Deposit chỉ hoàn 1 lần cho cả lớp, không phải từng escrow
@@ -515,11 +538,36 @@ namespace BusinessLayer.Service.ScheduleService
             
             if (errors.Any())
             {
-                // Rollback class status nếu có lỗi
-                targetClass.Status = ClassStatus.Ongoing;
+                // Không cần rollback status vì không đổi status
+                throw new InvalidOperationException($"Không thể giải ngân một số escrow: {string.Join("; ", errors)}");
+            }
+
+            // Sau khi giải ngân escrow thành công, kiểm tra xem tất cả buổi học đã hoàn thành chưa
+            // Nếu đã hoàn thành 100% → tự động chuyển class status = Completed
+            var allCompletedLessons = await _context.Lessons
+                .Where(l => l.ClassId == classId && l.Status == LessonStatus.COMPLETED)
+                .CountAsync();
+            
+            var totalLessonsAfterRelease = await _context.Lessons
+                .Where(l => l.ClassId == classId)
+                .CountAsync();
+
+            // Nếu tất cả buổi học đã hoàn thành (100%) → chuyển class status = Completed
+            if (totalLessonsAfterRelease > 0 && allCompletedLessons == totalLessonsAfterRelease)
+            {
+                targetClass.Status = ClassStatus.Completed;
                 await _uow.Classes.UpdateAsync(targetClass);
                 await _uow.SaveChangesAsync();
-                throw new InvalidOperationException($"Không thể giải ngân một số escrow: {string.Join("; ", errors)}");
+
+                // Xóa conversation của lớp khi hoàn thành
+                try
+                {
+                    await _conversationService.DeleteClassConversationAsync(classId);
+                }
+                catch (Exception convEx)
+                {
+                    Console.WriteLine($"CompleteClassAsync: Lỗi khi xóa conversation: {convEx.Message}");
+                }
             }
 
             return true;
@@ -812,6 +860,16 @@ namespace BusinessLayer.Service.ScheduleService
                     {
                         Console.WriteLine($"CancelClassByTutorAsync: Lỗi khi gửi notification hủy lớp cho student {studentUserId}: {notifEx.Message}");
                     }
+                }
+
+                // Xóa conversation của lớp khi hủy
+                try
+                {
+                    await _conversationService.DeleteClassConversationAsync(classId);
+                }
+                catch (Exception convEx)
+                {
+                    Console.WriteLine($"CancelClassByTutorAsync: Lỗi khi xóa conversation: {convEx.Message}");
                 }
 
                 return new CancelClassResponseDto
@@ -1422,6 +1480,16 @@ namespace BusinessLayer.Service.ScheduleService
                 }
             }
 
+            // Xóa conversation của lớp khi hủy
+            try
+            {
+                await _conversationService.DeleteClassConversationAsync(request.ClassId);
+            }
+            catch (Exception convEx)
+            {
+                Console.WriteLine($"CancelClassByAdminAsync: Lỗi khi xóa conversation: {convEx.Message}");
+            }
+
             return new CancelClassResponseDto
             {
                 ClassId = request.ClassId,
@@ -1542,11 +1610,11 @@ namespace BusinessLayer.Service.ScheduleService
                 classAssign.ApprovalStatus = ApprovalStatus.Pending; // Hoặc có thể thêm Rejected vào enum nếu cần
                 await _mainUow.ClassAssigns.UpdateAsync(classAssign);
 
-                // Giảm CurrentStudentCount
-                if (classEntity.CurrentStudentCount > 0)
-                {
-                    classEntity.CurrentStudentCount--;
-                }
+                // Tính lại CurrentStudentCount dựa trên số ClassAssign thực tế có PaymentStatus = Paid
+                // Đảm bảo tính chính xác, tránh lỗi khi có học sinh bị hủy hoặc có vấn đề với transaction
+                var actualPaidCount = await _context.ClassAssigns
+                    .CountAsync(ca => ca.ClassId == classId && ca.PaymentStatus == PaymentStatus.Paid);
+                classEntity.CurrentStudentCount = actualPaidCount;
                 await _uow.Classes.UpdateAsync(classEntity);
 
                 await _uow.SaveChangesAsync();
@@ -1565,6 +1633,16 @@ namespace BusinessLayer.Service.ScheduleService
                         classId);
                     await _uow.SaveChangesAsync();
                     await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, studentNotification);
+
+                    // Xóa participant khỏi conversation (không xóa conversation vì lớp vẫn còn học sinh khác)
+                    try
+                    {
+                        await _conversationService.RemoveParticipantFromClassConversationAsync(classId, studentProfile.UserId);
+                    }
+                    catch (Exception convEx)
+                    {
+                        Console.WriteLine($"CancelStudentEnrollmentAsync: Lỗi khi xóa participant khỏi conversation: {convEx.Message}");
+                    }
                 }
 
                 return new CancelClassResponseDto
@@ -2384,6 +2462,79 @@ namespace BusinessLayer.Service.ScheduleService
                 // return schedule rules
                 ScheduleRules = scheduleRules
             };
+        }
+
+        /// <summary>
+        /// Đồng bộ lại CurrentStudentCount cho một lớp dựa trên số ClassAssign thực tế có PaymentStatus = Paid
+        /// Dùng để sửa các lớp đã bị lệch CurrentStudentCount do logic cũ
+        /// </summary>
+        public async Task<bool> SyncCurrentStudentCountAsync(string classId)
+        {
+            var classEntity = await _uow.Classes.GetByIdAsync(classId);
+            if (classEntity == null)
+                throw new KeyNotFoundException("Không tìm thấy lớp học.");
+
+            // Tính lại CurrentStudentCount dựa trên số ClassAssign thực tế có PaymentStatus = Paid
+            var actualPaidCount = await _context.ClassAssigns
+                .CountAsync(ca => ca.ClassId == classId && ca.PaymentStatus == PaymentStatus.Paid);
+            
+            classEntity.CurrentStudentCount = actualPaidCount;
+            await _uow.Classes.UpdateAsync(classEntity);
+            await _uow.SaveChangesAsync();
+
+            return true;
+        }
+
+        /// <summary>
+        /// Đồng bộ lại trạng thái các buổi học đã điểm danh đủ nhưng chưa được chuyển sang COMPLETED
+        /// Trả về số buổi học đã được sync
+        /// </summary>
+        public async Task<int> SyncLessonStatusForClassAsync(string classId)
+        {
+            var classEntity = await _uow.Classes.GetByIdAsync(classId);
+            if (classEntity == null)
+                throw new KeyNotFoundException("Không tìm thấy lớp học.");
+
+            // Lấy danh sách học sinh trong lớp (có PaymentStatus = Paid)
+            var studentsInClass = await _context.ClassAssigns
+                .Where(ca => ca.ClassId == classId && ca.PaymentStatus == PaymentStatus.Paid)
+                .Select(ca => ca.StudentId)
+                .ToListAsync();
+
+            if (!studentsInClass.Any())
+                return 0; // Không có học sinh nào
+
+            // Lấy tất cả buổi học của lớp chưa được complete
+            var lessons = await _context.Lessons
+                .Where(l => l.ClassId == classId && l.Status != LessonStatus.COMPLETED)
+                .ToListAsync();
+
+            int completedCount = 0;
+
+            foreach (var lesson in lessons)
+            {
+                // Đếm số học sinh đã được điểm danh trong buổi học này
+                var markedCount = await _context.Attendances
+                    .Where(a => a.LessonId == lesson.Id && studentsInClass.Contains(a.StudentId))
+                    .Select(a => a.StudentId)
+                    .Distinct()
+                    .CountAsync();
+
+                // Nếu tất cả học sinh đã được điểm danh → chuyển Lesson.Status = COMPLETED
+                if (markedCount == studentsInClass.Count)
+                {
+                    lesson.Status = LessonStatus.COMPLETED;
+                    await _uow.Lessons.UpdateAsync(lesson);
+                    completedCount++;
+                }
+            }
+
+            if (completedCount > 0)
+            {
+                await _uow.SaveChangesAsync();
+            }
+
+            return completedCount;
         }
 
         #endregion

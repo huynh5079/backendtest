@@ -241,6 +241,30 @@ namespace TPEdu_API.Controllers
         }
 
         /// <summary>
+        /// [Tutor] Đồng bộ lại trạng thái các buổi học đã điểm danh đủ
+        /// </summary>
+        [HttpPost("{id}/sync-lesson-status")]
+        [Authorize(Roles = "Tutor")]
+        public async Task<IActionResult> SyncLessonStatus(string id)
+        {
+            try
+            {
+                var completedCount = await _classService.SyncLessonStatusForClassAsync(id);
+                return Ok(ApiResponse<object>.Ok(
+                    new { completedLessons = completedCount }, 
+                    $"Đã đồng bộ {completedCount} buổi học thành công."));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
+
+        /// <summary>
         /// [Tutor] Hủy lớp học sớm hoặc bỏ giữa chừng
         /// - Tutor cancel sớm (chưa dạy) → Refund full cho HS, Forfeit deposit
         /// - Tutor bỏ giữa chừng (đã dạy một phần) → Partial release, refund phần còn lại, Forfeit deposit

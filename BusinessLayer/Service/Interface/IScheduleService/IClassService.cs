@@ -34,5 +34,11 @@ namespace BusinessLayer.Service.Interface.IScheduleService
         // === Admin (Class cancellation) ===
         Task<CancelClassResponseDto> CancelClassByAdminAsync(string adminUserId, CancelClassRequestDto request); // Admin hủy lớp
         Task<CancelClassResponseDto> CancelStudentEnrollmentAsync(string adminUserId, string classId, string studentId, ClassCancelReason reason, string? note); // Admin hủy 1 học sinh khỏi lớp
+        
+        // === Admin (Sync CurrentStudentCount) ===
+        Task<bool> SyncCurrentStudentCountAsync(string classId); // Đồng bộ lại CurrentStudentCount cho một lớp
+        
+        // === Tutor/Admin (Sync Lesson Status) ===
+        Task<int> SyncLessonStatusForClassAsync(string classId); // Đồng bộ lại trạng thái các buổi học đã điểm danh đủ
     }
 }

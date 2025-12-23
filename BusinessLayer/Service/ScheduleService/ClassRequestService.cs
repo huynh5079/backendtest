@@ -59,6 +59,9 @@ public class ClassRequestService : IClassRequestService
 
         // Phí tạo request: 30,000 VND
         const decimal REQUEST_CREATION_FEE = 30000m;
+        
+        // Phí kết nối khi tutor chấp nhận offline request: 30,000 VND (giống phí tạo request)
+        const decimal CONNECTION_FEE = 30000m;
 
         // Lấy studentUserId từ targetStudentProfileId
         var studentProfile = await _mainUow.StudentProfiles.GetAsync(
@@ -195,10 +198,23 @@ public class ClassRequestService : IClassRequestService
                                 filter: s => s.Id == targetStudentProfileId,
                                 includes: q => q.Include(s => s.User));
                             var studentName = studentProfile?.User?.UserName ?? "một học sinh";
+                            
+                            // Tạo message notification
+                            string notificationMessage;
+                            if (dto.Mode == ClassMode.Offline && !string.IsNullOrEmpty(dto.Location))
+                            {
+                                // Nếu là offline, thêm địa chỉ học sinh vào notification
+                                notificationMessage = $"{studentName} đã gửi yêu cầu lớp học '{newRequest.Subject}' cho bạn (Offline). Địa chỉ: {dto.Location}. Vui lòng xem xét và phản hồi.";
+                            }
+                            else
+                            {
+                                notificationMessage = $"{studentName} đã gửi yêu cầu lớp học '{newRequest.Subject}' cho bạn. Vui lòng xem xét và phản hồi.";
+                            }
+                            
                             var notification = await _notificationService.CreateAccountNotificationAsync(
                                 tutorProfile.UserId,
                                 NotificationType.ClassRequestReceived,
-                                $"{studentName} đã gửi yêu cầu lớp học '{newRequest.Subject}' cho bạn. Vui lòng xem xét và phản hồi.",
+                                notificationMessage,
                                 newRequest.Id);
                             await _uow.SaveChangesAsync();
                             await _notificationService.SendRealTimeNotificationAsync(tutorProfile.UserId, notification);
@@ -367,7 +383,7 @@ public class ClassRequestService : IClassRequestService
 
         return requests
             .OrderByDescending(cr => cr.CreatedAt)
-            .Select(MapToResponseDto);
+            .Select(cr => MapToResponseDto(cr));
     }
 
     #endregion
@@ -388,7 +404,7 @@ public class ClassRequestService : IClassRequestService
 
         return requests
             .OrderByDescending(cr => cr.CreatedAt)
-            .Select(MapToResponseDto);
+            .Select(cr => MapToResponseDto(cr));
     }
 
     public async Task<AcceptRequestResponseDto?> RespondToDirectRequestAsync(string tutorUserId, string requestId, bool accept, string? meetingLink = null)
@@ -447,6 +463,80 @@ public class ClassRequestService : IClassRequestService
                     await CheckForDuplicateClassFromRequestAsync(tutorProfileId, request);
 
                     bool isOffline = request.Mode == ClassMode.Offline;
+
+                    // Nếu là offline, thu phí kết nối từ tutor
+                    if (isOffline)
+                    {
+                        const decimal CONNECTION_FEE = 50000m; // Phí kết nối: 50,000 VND
+                        
+                        // Đảm bảo wallets đã tồn tại
+                        var tutorWallet = await _mainUow.Wallets.GetByUserIdAsync(tutorUserId);
+                        if (tutorWallet == null)
+                        {
+                            tutorWallet = new Wallet
+                            {
+                                UserId = tutorUserId,
+                                Balance = 0,
+                                Currency = "VND",
+                                IsFrozen = false
+                            };
+                            await _mainUow.Wallets.AddAsync(tutorWallet);
+                            await _mainUow.SaveChangesAsync();
+                        }
+
+                        var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
+                        if (adminWallet == null)
+                        {
+                            adminWallet = new Wallet
+                            {
+                                UserId = _systemWalletOptions.SystemWalletUserId,
+                                Balance = 0,
+                                Currency = "VND",
+                                IsFrozen = false
+                            };
+                            await _mainUow.Wallets.AddAsync(adminWallet);
+                            await _mainUow.SaveChangesAsync();
+                        }
+
+                        // Kiểm tra số dư ví tutor
+                        if (tutorWallet.IsFrozen)
+                        {
+                            throw new InvalidOperationException("Ví bị khóa, không thể chấp nhận yêu cầu.");
+                        }
+                        if (tutorWallet.Balance < CONNECTION_FEE)
+                        {
+                            throw new InvalidOperationException($"Số dư không đủ để chấp nhận yêu cầu. Cần {CONNECTION_FEE:N0} VND phí kết nối, hiện có {tutorWallet.Balance:N0} VND.");
+                        }
+
+                        // Thu phí kết nối: Trừ từ ví tutor, cộng vào ví admin
+                        tutorWallet.Balance -= CONNECTION_FEE;
+                        adminWallet.Balance += CONNECTION_FEE;
+
+                        await _mainUow.Wallets.Update(tutorWallet);
+                        await _mainUow.Wallets.Update(adminWallet);
+
+                        // Ghi transaction cho tutor (trừ phí)
+                        await _mainUow.Transactions.AddAsync(new Transaction
+                        {
+                            WalletId = tutorWallet.Id,
+                            Type = TransactionType.PayoutOut, // Phí kết nối
+                            Status = TransactionStatus.Succeeded,
+                            Amount = -CONNECTION_FEE,
+                            Note = $"Phí kết nối cho yêu cầu lớp học {request.Id}",
+                            CounterpartyUserId = _systemWalletOptions.SystemWalletUserId
+                        });
+
+                        // Ghi transaction cho admin (nhận phí - doanh thu hệ thống)
+                        await _mainUow.Transactions.AddAsync(new Transaction
+                        {
+                            WalletId = adminWallet.Id,
+                            Type = TransactionType.PayoutIn, // Doanh thu từ phí kết nối
+                            Status = TransactionStatus.Succeeded,
+                            Amount = CONNECTION_FEE,
+                            Note = $"Phí kết nối từ gia sư {tutorUserId} - Request {request.Id}",
+                            CounterpartyUserId = tutorUserId
+                        });
+                    }
 
                     // Generate Class from Request
                     var newClass = new Class
@@ -555,7 +645,8 @@ public class ClassRequestService : IClassRequestService
                     {
                         ClassId = newClass.Id, // Dùng trực tiếp, không cần createdClassId
                         PaymentRequired = !isOffline,
-                        Message = isOffline ? "Nhận lớp thành công (Offline)." : "Đã chấp nhận, chờ HS thanh toán."
+                        Message = isOffline ? "Nhận lớp thành công (Offline)." : "Đã chấp nhận, chờ HS thanh toán.",
+                        StudentAddress = isOffline ? request.Location : null // Địa chỉ học sinh (chỉ có khi offline)
                     };
                 }
 
@@ -628,7 +719,7 @@ public class ClassRequestService : IClassRequestService
             .Take(pageSize)
             .ToListAsync();
 
-        return (pagedData.Select(MapToResponseDto), totalCount);
+        return (pagedData.Select(cr => MapToResponseDto(cr)), totalCount);
     }
 
     public async Task<(IEnumerable<ClassRequestResponseDto> Data, int TotalCount)> GetMarketplaceForTutorAsync(
@@ -803,7 +894,7 @@ public class ClassRequestService : IClassRequestService
                 .ToList();
 
             Console.WriteLine($"[GetMarketplaceForTutor] Returning {pagedData.Count} requests (page: {page}, pageSize: {pageSize})");
-            return (pagedData.Select(MapToResponseDto), totalCount);
+            return (pagedData.Select(cr => MapToResponseDto(cr)), totalCount);
         }
         catch (Exception ex)
         {
@@ -892,13 +983,16 @@ public class ClassRequestService : IClassRequestService
     #endregion
 
     // Helper
-    private static ClassRequestResponseDto MapToResponseDto(ClassRequest classRequest)
+    private static ClassRequestResponseDto MapToResponseDto(ClassRequest classRequest, bool hideLocationForTutor = false)
     {
+        // Nếu là tutor xem và status là Pending (chưa thanh toán), ẩn địa chỉ học sinh
+        bool shouldHideLocation = hideLocationForTutor && classRequest.Status == ClassRequestStatus.Pending;
+        
         return new ClassRequestResponseDto
         {
             Id = classRequest.Id,
             Description = classRequest.Description,
-            Location = classRequest.Location,
+            Location = shouldHideLocation ? null : classRequest.Location, // Ẩn địa chỉ nếu chưa thanh toán
             SpecialRequirements = classRequest.SpecialRequirements,
             Budget = classRequest.Budget ?? 0,
             OnlineStudyLink = classRequest.OnlineStudyLink,

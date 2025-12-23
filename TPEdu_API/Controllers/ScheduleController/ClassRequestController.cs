@@ -3,6 +3,7 @@ using BusinessLayer.DTOs.Schedule.ClassRequest;
 using BusinessLayer.DTOs.Schedule.TutorApplication;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
+using DataLayer.Enum;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -186,27 +187,48 @@ namespace TPEdu_API.Controllers
             [FromQuery] bool accept,
             [FromBody] UpdateStatusDto? dto = null)
         {
-            var tutorUserId = User.GetUserId();
-            if (tutorUserId == null)
-                return Unauthorized(new { message = "Token không hợp lệ." });
-
-            var result = await _classRequestService.RespondToDirectRequestAsync(
-                tutorUserId,
-                id,
-                accept,
-                dto?.MeetingLink);
-
-            if (accept && result != null)
+            try
             {
-                // 3. Trả về Full DTO cho Frontend (FE cần PaymentRequired để redirect)
-                return Ok(ApiResponse<AcceptRequestResponseDto>.Ok(result, result.Message));
-            }
-            else
-            {
-                // Logic Reject
-                return Ok(ApiResponse<object>.Ok(null, "Đã từ chối yêu cầu."));
-            }
+                var tutorUserId = User.GetUserId();
+                if (tutorUserId == null)
+                    return Unauthorized(ApiResponse<object>.Fail("Token không hợp lệ."));
 
+                // Xử lý meetingLink: nếu là empty string thì chuyển thành null
+                string? meetingLink = string.IsNullOrWhiteSpace(dto?.MeetingLink) ? null : dto.MeetingLink;
+
+                var result = await _classRequestService.RespondToDirectRequestAsync(
+                    tutorUserId,
+                    id,
+                    accept,
+                    meetingLink);
+
+                if (accept && result != null)
+                {
+                    // 3. Trả về Full DTO cho Frontend (FE cần PaymentRequired để redirect)
+                    return Ok(ApiResponse<AcceptRequestResponseDto>.Ok(result, result.Message));
+                }
+                else
+                {
+                    // Logic Reject
+                    return Ok(ApiResponse<object>.Ok(null, "Đã từ chối yêu cầu."));
+                }
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
         }
         #endregion
 
@@ -270,6 +292,18 @@ namespace TPEdu_API.Controllers
             var result = await _classRequestService.GetClassRequestByIdAsync(id);
             if (result == null)
                 return NotFound(new { message = "Không tìm thấy yêu cầu." });
+            
+            // Logic hiển thị địa chỉ:
+            // - Nếu request chưa có tutor (marketplace) → hiển thị địa chỉ cho tutor để họ biết trước khi apply
+            // - Nếu request đã có tutor (direct request) và status là Pending → ẩn địa chỉ cho tutor đó (chưa thanh toán phí kết nối)
+            var role = User.FindFirst(ClaimTypes.Role)?.Value;
+            if (role == "Tutor" && result.Status == ClassRequestStatus.Pending && result.TutorId != null)
+            {
+                // Chỉ ẩn địa chỉ nếu request đã có tutor (direct request) và chưa thanh toán
+                result.Location = null; // Ẩn địa chỉ học sinh
+            }
+            // Nếu request chưa có tutor (marketplace), địa chỉ sẽ được hiển thị để tutor biết trước khi apply
+            
             return Ok(result);
         }
         #endregion

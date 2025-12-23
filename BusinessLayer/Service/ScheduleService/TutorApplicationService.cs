@@ -1,5 +1,6 @@
 ﻿using BusinessLayer.DTOs.Schedule.TutorApplication;
 using BusinessLayer.Helper;
+using BusinessLayer.Options;
 using BusinessLayer.Service.Interface;
 using BusinessLayer.Service.Interface.IScheduleService;
 using DataLayer.Entities;
@@ -7,6 +8,7 @@ using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
 using DataLayer.Repositories.Abstraction.Schedule;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -25,6 +27,7 @@ namespace BusinessLayer.Service.ScheduleService
         private readonly IScheduleGenerationService _scheduleGenerationService;
         private readonly INotificationService _notificationService;
         private readonly IParentProfileRepository _parentRepo;
+        private readonly SystemWalletOptions _systemWalletOptions;
 
         public TutorApplicationService(
             IScheduleUnitOfWork uow,
@@ -34,7 +37,8 @@ namespace BusinessLayer.Service.ScheduleService
             IStudentProfileService studentProfileService,
             IScheduleGenerationService scheduleGenerationService,
             INotificationService notificationService,
-            IParentProfileRepository parentRepo)
+            IParentProfileRepository parentRepo,
+            IOptions<SystemWalletOptions> systemWalletOptions)
         {
             _uow = uow;
             _mainUow = mainUow;
@@ -44,6 +48,7 @@ namespace BusinessLayer.Service.ScheduleService
             _scheduleGenerationService = scheduleGenerationService;
             _notificationService = notificationService;
             _parentRepo = parentRepo;
+            _systemWalletOptions = systemWalletOptions.Value;
         }
 
         #region Tutor's Actions
@@ -206,6 +211,86 @@ namespace BusinessLayer.Service.ScheduleService
 
                     // --- START CREATE NEW CLASS ---
                     bool isOffline = request.Mode == ClassMode.Offline;
+
+                    // Nếu là offline, thu phí kết nối từ tutor
+                    if (isOffline)
+                    {
+                        const decimal CONNECTION_FEE = 50000m; // Phí kết nối: 50,000 VND
+                        
+                        // Lấy tutorUserId từ application
+                        var tutorProfileForFee = await _mainUow.TutorProfiles.GetByIdAsync(application.TutorId);
+                        if (tutorProfileForFee == null || string.IsNullOrEmpty(tutorProfileForFee.UserId))
+                            throw new KeyNotFoundException("Không tìm thấy thông tin gia sư.");
+                        var tutorUserId = tutorProfileForFee.UserId;
+                        
+                        // Đảm bảo wallets đã tồn tại
+                        var tutorWallet = await _mainUow.Wallets.GetByUserIdAsync(tutorUserId);
+                        if (tutorWallet == null)
+                        {
+                            tutorWallet = new Wallet
+                            {
+                                UserId = tutorUserId,
+                                Balance = 0,
+                                Currency = "VND",
+                                IsFrozen = false
+                            };
+                            await _mainUow.Wallets.AddAsync(tutorWallet);
+                            await _mainUow.SaveChangesAsync();
+                        }
+
+                        var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
+                        if (adminWallet == null)
+                        {
+                            adminWallet = new Wallet
+                            {
+                                UserId = _systemWalletOptions.SystemWalletUserId,
+                                Balance = 0,
+                                Currency = "VND",
+                                IsFrozen = false
+                            };
+                            await _mainUow.Wallets.AddAsync(adminWallet);
+                            await _mainUow.SaveChangesAsync();
+                        }
+
+                        // Kiểm tra số dư ví tutor
+                        if (tutorWallet.IsFrozen)
+                        {
+                            throw new InvalidOperationException("Ví bị khóa, không thể chấp nhận đơn ứng tuyển.");
+                        }
+                        if (tutorWallet.Balance < CONNECTION_FEE)
+                        {
+                            throw new InvalidOperationException($"Số dư không đủ để chấp nhận đơn ứng tuyển. Cần {CONNECTION_FEE:N0} VND phí kết nối, hiện có {tutorWallet.Balance:N0} VND.");
+                        }
+
+                        // Thu phí kết nối: Trừ từ ví tutor, cộng vào ví admin
+                        tutorWallet.Balance -= CONNECTION_FEE;
+                        adminWallet.Balance += CONNECTION_FEE;
+
+                        await _mainUow.Wallets.Update(tutorWallet);
+                        await _mainUow.Wallets.Update(adminWallet);
+
+                        // Ghi transaction cho tutor (trừ phí)
+                        await _mainUow.Transactions.AddAsync(new Transaction
+                        {
+                            WalletId = tutorWallet.Id,
+                            Type = TransactionType.PayoutOut, // Phí kết nối
+                            Status = TransactionStatus.Succeeded,
+                            Amount = -CONNECTION_FEE,
+                            Note = $"Phí kết nối cho đơn ứng tuyển {application.Id}",
+                            CounterpartyUserId = _systemWalletOptions.SystemWalletUserId
+                        });
+
+                        // Ghi transaction cho admin (nhận phí - doanh thu hệ thống)
+                        await _mainUow.Transactions.AddAsync(new Transaction
+                        {
+                            WalletId = adminWallet.Id,
+                            Type = TransactionType.PayoutIn, // Doanh thu từ phí kết nối
+                            Status = TransactionStatus.Succeeded,
+                            Amount = CONNECTION_FEE,
+                            Note = $"Phí kết nối từ gia sư {tutorUserId} - Application {application.Id}",
+                            CounterpartyUserId = tutorUserId
+                        });
+                    }
 
                     // CREATE CLASS
                     var newClass = new Class
@@ -390,7 +475,8 @@ namespace BusinessLayer.Service.ScheduleService
                     {
                         ClassId = newClass.Id,
                         PaymentRequired = !isOffline, // Online = true, Offline = false
-                        Message = isOffline ? "Lớp học đã sẵn sàng (Offline)." : "Vui lòng thanh toán để kích hoạt lớp."
+                        Message = isOffline ? "Lớp học đã sẵn sàng (Offline)." : "Vui lòng thanh toán để kích hoạt lớp.",
+                        StudentAddress = isOffline ? request.Location : null // Địa chỉ học sinh (chỉ có khi offline)
                     };
                 }
                 catch (Exception)

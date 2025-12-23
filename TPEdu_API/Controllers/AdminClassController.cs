@@ -46,6 +46,24 @@ namespace TPEdu_API.Controllers
         }
 
         /// <summary>
+        /// Admin đồng bộ lại CurrentStudentCount cho một lớp
+        /// Dùng để sửa các lớp đã bị lệch CurrentStudentCount
+        /// </summary>
+        [HttpPost("{classId}/sync-student-count")]
+        public async Task<IActionResult> SyncStudentCount(string classId)
+        {
+            try
+            {
+                var result = await _classService.SyncCurrentStudentCountAsync(classId);
+                return Ok(ApiResponse<bool>.Ok(result, "Đồng bộ số học sinh thành công."));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail($"Lỗi hệ thống: {ex.Message}"));
+            }
+        }
+
+        /// <summary>
         /// Admin lấy chi tiết lớp học
         /// </summary>
         [HttpGet("{classId}/detail")]
