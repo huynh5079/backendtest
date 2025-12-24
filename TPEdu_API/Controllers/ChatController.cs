@@ -203,6 +203,22 @@ namespace TPEdu_API.Controllers
         }
 
         /// <summary>
+        /// User xóa conversation của mình (remove khỏi conversation)
+        /// </summary>
+        [HttpDelete("conversations/{conversationId}")]
+        [Authorize]
+        public async Task<IActionResult> DeleteConversation(string conversationId)
+        {
+            var userId = User.RequireUserId();
+            var deleted = await _conversationService.RemoveUserFromConversationAsync(conversationId, userId);
+            
+            if (!deleted)
+                return NotFound(ApiResponse<object>.Fail("Không tìm thấy conversation hoặc bạn không có quyền xóa"));
+            
+            return Ok(ApiResponse<object>.Ok(new { deleted }, "Xóa cuộc trò chuyện thành công"));
+        }
+
+        /// <summary>
         /// Lấy danh sách users online
         /// </summary>
         [HttpGet("online-users")]
