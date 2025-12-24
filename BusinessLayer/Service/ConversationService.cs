@@ -72,7 +72,10 @@ namespace BusinessLayer.Service
         public async Task<ConversationDto> GetOrCreateClassConversationAsync(string classId, string userId)
         {
             // Kiểm tra quyền: user phải là tutor hoặc student của lớp
-            var cls = await _uow.Classes.GetByIdAsync(classId);
+            var cls = await _scheduleUow.Classes.GetAsync(
+                filter: c => c.Id == classId,
+                includes: q => q.Include(c => c.Tutor).ThenInclude(t => t.User)
+            );
             if (cls == null)
                 throw new ArgumentException("Lớp học không tồn tại");
 
@@ -95,10 +98,15 @@ namespace BusinessLayer.Service
                 return MapToDto(existing, userId);
             }
 
+            // Lấy tên tutor và tên lớp để tạo title
+            var tutorName = cls.Tutor?.User?.UserName ?? "Gia sư";
+            var className = cls.Title ?? $"Lớp {classId}";
+            var conversationTitle = $"{tutorName} and {className}";
+
             // Tạo mới conversation cho lớp
             var conversation = new Conversation
             {
-                Title = cls.Title ?? $"Lớp {classId}",
+                Title = conversationTitle,
                 Type = ConversationType.Class,
                 ClassId = classId,
                 LastMessageAt = DateTime.Now

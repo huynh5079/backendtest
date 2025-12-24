@@ -40,6 +40,11 @@ namespace BusinessLayer.Service.Interface
         /// Xóa participant khỏi conversation (khi học sinh rút khỏi lớp group)
         /// </summary>
         Task<bool> RemoveParticipantFromClassConversationAsync(string classId, string userId);
+
+        /// <summary>
+        /// User xóa conversation của mình (remove participant khỏi conversation)
+        /// </summary>
+        Task<bool> RemoveUserFromConversationAsync(string conversationId, string userId);
     }
 }
 
