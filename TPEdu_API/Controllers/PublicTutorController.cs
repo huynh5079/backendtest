@@ -84,7 +84,8 @@ namespace TPEdu_API.Controllers
                     createDate = x.CreateDate,
                     avatarUrl = x.AvatarUrl,
                     rating = x.Rating,
-                    feedbackCount = x.FeedbackCount
+                    feedbackCount = x.FeedbackCount,
+                    address = x.Address
                 });
 
                 return Ok(ApiResponse<object>.Ok(new { items = data, page = rs.PageNumber, size = rs.PageSize, total = rs.TotalCount }, "lấy danh sách thành công"));
@@ -106,7 +107,8 @@ namespace TPEdu_API.Controllers
                     createDate = x.CreateDate,
                     avatarUrl = x.AvatarUrl,
                     rating = x.Rating,
-                    feedbackCount = x.FeedbackCount
+                    feedbackCount = x.FeedbackCount,
+                    address = x.Address
                 });
 
                 return Ok(ApiResponse<object>.Ok(new { items = data, page = rs.PageNumber, size = rs.PageSize, total = rs.TotalCount }, "lấy danh sách thành công"));
@@ -148,7 +150,8 @@ namespace TPEdu_API.Controllers
                 teachingLevel = x.TeachingLevel,
                 rating = x.Rating,
                 feedbackCount = x.FeedbackCount,
-                avatarUrl = x.AvatarUrl
+                avatarUrl = x.AvatarUrl,
+                address = x.Address
             });
 
             return Ok(ApiResponse<object>.Ok(data, "lấy danh sách top tutors thành công"));

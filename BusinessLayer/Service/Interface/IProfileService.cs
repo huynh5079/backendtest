@@ -1,4 +1,5 @@
-﻿using BusinessLayer.DTOs.Profile;
+﻿using BusinessLayer.DTOs.Media;
+using BusinessLayer.DTOs.Profile;
 using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
@@ -17,5 +18,13 @@ namespace BusinessLayer.Service.Interface
         Task UpdateParentAsync(string userId, UpdateParentProfileRequest dto, CancellationToken ct = default);
         Task UpdateTutorAsync(string userId, UpdateTutorProfileRequest dto, CancellationToken ct = default);
         Task<string> UpdateAvatarAsync(string userId, IFormFile avatarFile, CancellationToken ct = default);
+
+        // Certificate management
+        Task<List<MediaItemDto>> UploadTutorCertificatesAsync(string userId, List<IFormFile> certificates, CancellationToken ct = default);
+        Task DeleteTutorCertificateAsync(string userId, string mediaId, CancellationToken ct = default);
+
+        // Identity Document management
+        Task<List<MediaItemDto>> UploadTutorIdentityDocumentsAsync(string userId, List<IFormFile> documents, CancellationToken ct = default);
+        Task DeleteTutorIdentityDocumentAsync(string userId, string mediaId, CancellationToken ct = default);
     }
 }
