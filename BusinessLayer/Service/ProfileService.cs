@@ -277,5 +277,111 @@ namespace BusinessLayer.Service
 
             return newAvatarUrl;
         }
+
+        // ========== CERTIFICATE MANAGEMENT ==========
+
+        public async Task<List<MediaItemDto>> UploadTutorCertificatesAsync(
+            string userId, List<IFormFile> certificates, CancellationToken ct = default)
+        {
+            // 1. Validate user is Tutor
+            var tutor = await _uow.TutorProfiles.GetByUserIdAsync(userId)
+                ?? throw new UnauthorizedAccessException("Chỉ gia sư mới có thể upload chứng chỉ");
+
+            // 2. Upload files
+            var uploads = await _storage.UploadManyAsync(certificates, UploadContext.Certificate, userId, ct);
+
+            // 3. Save to database
+            var mediaList = await _media.SaveTutorCertificatesAsync(userId, tutor.Id!, uploads);
+
+            // 5. Map to DTO
+            return mediaList.Select(m => new MediaItemDto
+            {
+                Id = m.Id,
+                Url = m.FileUrl,
+                FileName = m.FileName,
+                ContentType = m.MediaType,
+                FileSize = m.FileSize
+            }).ToList();
+        }
+
+        public async Task DeleteTutorCertificateAsync(string userId, string mediaId, CancellationToken ct = default)
+        {
+            // 1. Get media record
+            var media = await _uow.Media.GetByIdAsync(mediaId)
+                ?? throw new KeyNotFoundException("Không tìm thấy chứng chỉ");
+
+            // 2. Validate ownership
+            if (media.OwnerUserId != userId)
+                throw new UnauthorizedAccessException("Bạn không có quyền xóa chứng chỉ này");
+
+            // 3. Validate context
+            if (media.Context != UploadContext.Certificate)
+                throw new InvalidOperationException("File này không phải là chứng chỉ");
+
+            // 4. Delete from cloud storage
+            if (!string.IsNullOrEmpty(media.ProviderPublicId))
+            {
+                await _storage.DeleteAsync(media.ProviderPublicId, media.MediaType, ct);
+            }
+
+            // 5. Delete from database
+            await _uow.Media.RemoveAsync(media);
+            await _uow.SaveChangesAsync();
+        }
+
+        // ========== IDENTITY DOCUMENT MANAGEMENT ==========
+
+        public async Task<List<MediaItemDto>> UploadTutorIdentityDocumentsAsync(
+            string userId, List<IFormFile> documents, CancellationToken ct = default)
+        {
+            // 1. Validate user exists
+            var user = await _uow.Users.GetByIdAsync(userId)
+                ?? throw new KeyNotFoundException("Không tìm thấy người dùng");
+
+            // 2. Validate role (Tutor only)
+            if (user.RoleName != "Tutor")
+                throw new UnauthorizedAccessException("Chỉ gia sư mới có thể upload giấy tờ tùy thân");
+
+            // 3. Upload files
+            var uploads = await _storage.UploadManyAsync(documents, UploadContext.IdentityDocument, userId, ct);
+
+            // 4. Save to database
+            var mediaList = await _media.SaveTutorIdentityDocsAsync(userId, uploads);
+
+            // 6. Map to DTO
+            return mediaList.Select(m => new MediaItemDto
+            {
+                Id = m.Id,
+                Url = m.FileUrl,
+                FileName = m.FileName,
+                ContentType = m.MediaType,
+                FileSize = m.FileSize
+            }).ToList();
+        }
+
+        public async Task DeleteTutorIdentityDocumentAsync(string userId, string mediaId, CancellationToken ct = default)
+        {
+            // 1. Get media record
+            var media = await _uow.Media.GetByIdAsync(mediaId)
+                ?? throw new KeyNotFoundException("Không tìm thấy giấy tờ");
+
+            // 2. Validate ownership
+            if (media.OwnerUserId != userId)
+                throw new UnauthorizedAccessException("Bạn không có quyền xóa giấy tờ này");
+
+            // 3. Validate context
+            if (media.Context != UploadContext.IdentityDocument)
+                throw new InvalidOperationException("File này không phải là giấy tờ tùy thân");
+
+            // 4. Delete from cloud storage
+            if (!string.IsNullOrEmpty(media.ProviderPublicId))
+            {
+                await _storage.DeleteAsync(media.ProviderPublicId, media.MediaType, ct);
+            }
+
+            // 5. Delete from database
+            await _uow.Media.RemoveAsync(media);
+            await _uow.SaveChangesAsync();
+        }
     }
 }

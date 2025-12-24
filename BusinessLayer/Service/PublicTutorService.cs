@@ -35,7 +35,8 @@ namespace BusinessLayer.Service
                     CreateDate = tp.User!.CreatedAt,
                     AvatarUrl = tp.User!.AvatarUrl,
                     Rating = calculatedRating > 0 ? calculatedRating : null, // Dùng rating tính được, null nếu chưa có feedback
-                    FeedbackCount = feedbackCount
+                    FeedbackCount = feedbackCount,
+                    Address = tp.User?.Address
                 });
             }
             return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
@@ -72,7 +73,8 @@ namespace BusinessLayer.Service
                     CreateDate = tp.User!.CreatedAt,
                     AvatarUrl = tp.User!.AvatarUrl,
                     Rating = calculatedRating > 0 ? calculatedRating : null, // Dùng rating tính được
-                    FeedbackCount = feedbackCount
+                    FeedbackCount = feedbackCount,
+                    Address = tp.User?.Address
                 });
             }
             return new PaginationResult<PublicTutorListItemDto>(mapped, rs.TotalCount, rs.PageNumber, rs.PageSize);
@@ -134,7 +136,8 @@ namespace BusinessLayer.Service
                     CreateDate = tp.User!.CreatedAt,
                     AvatarUrl = tp.User!.AvatarUrl,
                     Rating = calculatedRating > 0 ? calculatedRating : null,
-                    FeedbackCount = feedbackCount
+                    FeedbackCount = feedbackCount,
+                    Address = tp.User?.Address
                 });
             }
             
