@@ -303,7 +303,10 @@ namespace BusinessLayer.Service.ScheduleService
                                       $"----------------\n" +
                                       $"[RefReqId:{request.Id}]",
                         Price = request.Budget,
-                        Status = isOffline ? ClassStatus.Ongoing : ClassStatus.Pending,
+                        // Chỉ set Ongoing nếu offline VÀ đã đến ngày bắt đầu, nếu không thì Pending
+                        Status = (isOffline && (request.ClassStartDate == null || request.ClassStartDate <= DateTimeHelper.VietnamNow)) 
+                            ? ClassStatus.Ongoing 
+                            : ClassStatus.Pending,
                         Location = request.Location,
                         Mode = request.Mode,
                         Subject = request.Subject,

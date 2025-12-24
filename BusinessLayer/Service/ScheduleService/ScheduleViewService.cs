@@ -6,6 +6,7 @@ using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction.Schedule;
 using DataLayer.Repositories.GenericType.Abstraction;
+using DataLayer.Helper;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -60,6 +61,7 @@ namespace BusinessLayer.Service.ScheduleService
             {
                 targetClassStatus = status;
             }
+            // Parse ClassMode
             ClassMode? targetClassMode = null;
             if (!string.IsNullOrEmpty(classMode) && Enum.TryParse<ClassMode>(classMode, true, out var mode))
             {
@@ -81,12 +83,13 @@ namespace BusinessLayer.Service.ScheduleService
                 (targetClassStatus == null || (se.Lesson != null && se.Lesson.Class.Status == targetClassStatus)) &&
                 (targetClassMode == null || (se.Lesson != null && se.Lesson.Class.Mode == targetClassMode));
 
-            // define includes
+            // define includes - Tối ưu query để tránh timeout
             Func<IQueryable<ScheduleEntry>, IQueryable<ScheduleEntry>> includes = query =>
                 query.Include(se => se.Lesson)
                         .ThenInclude(l => l.Class)
                             .ThenInclude(c => c.ClassAssigns) // Include to check if belong to this class
                      .Include(se => se.Block)
+                     .AsNoTracking() // Tối ưu: không track entities để tăng performance
                      .OrderBy(se => se.StartTime);
 
             // Query
@@ -95,13 +98,18 @@ namespace BusinessLayer.Service.ScheduleService
                 includes: includes
             );
 
-            // Map DTO
+            // Map DTO - Convert UTC to Vietnam time for frontend display
             return scheduleEntries.Select(se => new ScheduleEntryDto
             {
                 Id = se.Id,
                 TutorId = se.TutorId,
-                StartTime = se.StartTime, // Return to UTC
-                EndTime = se.EndTime,     // Return to UTC
+                // Convert UTC to Vietnam time (assume UTC if Kind is Unspecified, as stored in DB)
+                StartTime = se.StartTime.Kind == DateTimeKind.Utc || se.StartTime.Kind == DateTimeKind.Unspecified
+                    ? DateTimeHelper.ToVietnamTime(DateTime.SpecifyKind(se.StartTime, DateTimeKind.Utc))
+                    : se.StartTime,
+                EndTime = se.EndTime.Kind == DateTimeKind.Utc || se.EndTime.Kind == DateTimeKind.Unspecified
+                    ? DateTimeHelper.ToVietnamTime(DateTime.SpecifyKind(se.EndTime, DateTimeKind.Utc))
+                    : se.EndTime,
                 EntryType = se.EntryType,
                 LessonId = se.LessonId,
                 ClassId = se.Lesson?.ClassId,
@@ -116,7 +124,8 @@ namespace BusinessLayer.Service.ScheduleService
             DateTime startDate, 
             DateTime endDate,
             string? filterByTutorId = null, 
-            string? classStatus = null, string? classMode = null)
+            string? classStatus = null,
+            string? classMode = null)
         {
             var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
             if (string.IsNullOrEmpty(studentProfileId))
@@ -132,7 +141,7 @@ namespace BusinessLayer.Service.ScheduleService
             DateTime startDate,
             DateTime endDate,
             string? filterByTutorId = null,
-            string? classStatus = null, 
+            string? classStatus = null,
             string? classMode = null)
         {
             // validate parent-child relationship
@@ -157,7 +166,7 @@ namespace BusinessLayer.Service.ScheduleService
             DateTime startDate,
             DateTime endDate,
             string? filterByTutorId = null,
-            string? classStatus = null, 
+            string? classStatus = null,
             string? classMode = null)
         {
             // take all children IDs of this parent
@@ -218,33 +227,97 @@ namespace BusinessLayer.Service.ScheduleService
                 targetClassStatus = status;
             }
 
+            // Parse ClassMode
             ClassMode? targetClassMode = null;
             if (!string.IsNullOrEmpty(classMode) && Enum.TryParse<ClassMode>(classMode, true, out var mode))
             {
                 targetClassMode = mode;
             }
 
+            // 2. Lấy danh sách ClassIds mà học sinh đã thanh toán (PaymentStatus = Paid)
+            // Tránh vấn đề với Any() trên navigation property bằng cách query trực tiếp
+            var paidClassIds = await _uow.ClassAssigns.GetAllAsync(
+                filter: ca => ca.StudentId == studentProfileId &&
+                             ca.PaymentStatus == PaymentStatus.Paid &&
+                             ca.DeletedAt == null
+            );
+            var paidClassIdList = paidClassIds.Select(ca => ca.ClassId).Where(id => id != null).ToList();
+            
+            Console.WriteLine($"[GetScheduleByStudentProfileIdInternal] Học sinh {studentProfileId} đã thanh toán {paidClassIdList.Count} lớp:");
+            foreach (var classId in paidClassIdList)
+            {
+                Console.WriteLine($"  - ClassId: {classId}");
+            }
+
+            // 3. Nếu không có lớp nào đã thanh toán, trả về empty
+            if (!paidClassIdList.Any())
+            {
+                Console.WriteLine($"[GetScheduleByStudentProfileIdInternal] Học sinh {studentProfileId} chưa thanh toán lớp nào, trả về empty list");
+                return new List<ScheduleEntryDto>();
+            }
+
+            // 4. Filter ScheduleEntries theo ClassIds đã thanh toán
             var scheduleEntries = await _uow.ScheduleEntries.GetAllAsync(
                 filter: se =>
                     se.DeletedAt == null &&
                     se.EntryType == EntryType.LESSON &&
                     se.StartTime < endUtc &&
                     se.EndTime > startUtc &&
-                    se.Lesson.Class.ClassAssigns.Any(ca => ca.StudentId == studentProfileId) &&
+                    // Chỉ lấy lịch học của các lớp mà học sinh đã thanh toán
+                    se.Lesson != null &&
+                    se.Lesson.ClassId != null &&
+                    paidClassIdList.Contains(se.Lesson.ClassId) &&
                     // filter by TutorId if provided
                     (string.IsNullOrEmpty(filterByTutorId) || se.TutorId == filterByTutorId) &&
                     // Check Class Status
-                    (targetClassStatus == null || se.Lesson.Class.Status == targetClassStatus) &&
-                    (targetClassMode == null || se.Lesson.Class.Mode == targetClassMode),
+                    (targetClassStatus == null || (se.Lesson.Class != null && se.Lesson.Class.Status == targetClassStatus)) &&
+                    // Check Class Mode
+                    (targetClassMode == null || (se.Lesson.Class != null && se.Lesson.Class.Mode == targetClassMode)),
 
                 includes: query => query
                     .Include(se => se.Lesson)
                         .ThenInclude(l => l.Class)
-                            .ThenInclude(c => c.ClassAssigns)
                     .Include(se => se.Lesson)
                         .ThenInclude(l => l.Attendances)
+                    .AsNoTracking() // Tối ưu: không track entities để tăng performance
                     .OrderBy(se => se.StartTime)
             );
+
+            // Debug: Log để kiểm tra - SAU KHI FILTER
+            Console.WriteLine($"[GetScheduleByStudentProfileIdInternal] Tìm thấy {scheduleEntries.Count()} schedule entries cho học sinh {studentProfileId}");
+            Console.WriteLine($"  - Date range: {startDate:yyyy-MM-dd} đến {endDate:yyyy-MM-dd}");
+            Console.WriteLine($"  - Filter by ClassStatus: {(targetClassStatus?.ToString() ?? "null (lấy cả Pending và Ongoing)")}");
+            Console.WriteLine($"  - Filter by ClassMode: {(targetClassMode?.ToString() ?? "null (lấy tất cả)")}");
+            
+            // Debug: Kiểm tra ClassStatus của các lớp được trả về
+            if (scheduleEntries.Any())
+            {
+                var firstEntry = scheduleEntries.First();
+                var lastEntry = scheduleEntries.Last();
+                Console.WriteLine($"  - First entry: {firstEntry.StartTime:yyyy-MM-dd HH:mm:ss}, ClassId: {firstEntry.Lesson?.ClassId}, ClassStatus: {firstEntry.Lesson?.Class?.Status}");
+                Console.WriteLine($"  - Last entry: {lastEntry.StartTime:yyyy-MM-dd HH:mm:ss}, ClassId: {lastEntry.Lesson?.ClassId}, ClassStatus: {lastEntry.Lesson?.Class?.Status}");
+                
+                // Đếm số lượng entries theo ClassStatus
+                var entriesByStatus = scheduleEntries
+                    .GroupBy(se => se.Lesson?.Class?.Status?.ToString() ?? "Unknown")
+                    .Select(g => new { Status = g.Key, Count = g.Count() })
+                    .ToList();
+                
+                Console.WriteLine($"  - Phân bố theo ClassStatus:");
+                foreach (var group in entriesByStatus)
+                {
+                    Console.WriteLine($"    - {group.Status}: {group.Count} entries");
+                }
+            }
+            else
+            {
+                Console.WriteLine($"  - ⚠️ KHÔNG tìm thấy schedule entries nào!");
+                Console.WriteLine($"  - Có thể do:");
+                Console.WriteLine($"    1. Học sinh chưa thanh toán (PaymentStatus != Paid) - Đã kiểm tra: {paidClassIdList.Count} lớp đã thanh toán");
+                Console.WriteLine($"    2. Không có lessons/schedule entries trong date range cho các lớp đã thanh toán");
+                Console.WriteLine($"    3. ClassStatus filter (nếu có)");
+                Console.WriteLine($"    4. ClassMode filter (nếu có)");
+            }
 
             return scheduleEntries.Select(se =>
             {
@@ -254,8 +327,13 @@ namespace BusinessLayer.Service.ScheduleService
                 {
                     Id = se.Id,
                     TutorId = se.TutorId,
-                    StartTime = se.StartTime,
-                    EndTime = se.EndTime,
+                    // Convert UTC to Vietnam time (assume UTC if Kind is Unspecified, as stored in DB)
+                    StartTime = se.StartTime.Kind == DateTimeKind.Utc || se.StartTime.Kind == DateTimeKind.Unspecified
+                        ? DateTimeHelper.ToVietnamTime(DateTime.SpecifyKind(se.StartTime, DateTimeKind.Utc))
+                        : se.StartTime,
+                    EndTime = se.EndTime.Kind == DateTimeKind.Utc || se.EndTime.Kind == DateTimeKind.Unspecified
+                        ? DateTimeHelper.ToVietnamTime(DateTime.SpecifyKind(se.EndTime, DateTimeKind.Utc))
+                        : se.EndTime,
                     EntryType = se.EntryType,
                     LessonId = se.LessonId,
                     ClassId = se.Lesson?.ClassId,

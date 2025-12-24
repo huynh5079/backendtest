@@ -1,6 +1,7 @@
 ﻿using BusinessLayer.DTOs.Schedule.Lesson;
 using BusinessLayer.Service.Interface.IScheduleService;
 using DataLayer.Enum;
+using DataLayer.Helper;
 using DataLayer.Repositories.Abstraction;
 using DataLayer.Repositories.Abstraction.Schedule;
 using Microsoft.EntityFrameworkCore;
@@ -59,15 +60,28 @@ namespace BusinessLayer.Service.ScheduleService
                 filter: s => s.LessonId == lessonId && s.DeletedAt == null
             );
 
+                // Convert UTC to Vietnam time for frontend display
+            var startTime = scheduleEntry?.StartTime ?? DateTime.MinValue;
+            var endTime = scheduleEntry?.EndTime ?? DateTime.MinValue;
+            
+            if (startTime != DateTime.MinValue && (startTime.Kind == DateTimeKind.Utc || startTime.Kind == DateTimeKind.Unspecified))
+            {
+                startTime = DateTimeHelper.ToVietnamTime(DateTime.SpecifyKind(startTime, DateTimeKind.Utc));
+            }
+            if (endTime != DateTime.MinValue && (endTime.Kind == DateTimeKind.Utc || endTime.Kind == DateTimeKind.Unspecified))
+            {
+                endTime = DateTimeHelper.ToVietnamTime(DateTime.SpecifyKind(endTime, DateTimeKind.Utc));
+            }
+
             return new LessonDetailDto
             {
                 Id = lesson.Id,
                 LessonTitle = lesson.Title ?? "Buổi học không tên",
                 Status = lesson.Status,
 
-                // Time from ScheduleEntry
-                StartTime = scheduleEntry?.StartTime ?? DateTime.MinValue,
-                EndTime = scheduleEntry?.EndTime ?? DateTime.MinValue,
+                // Time from ScheduleEntry (converted to Vietnam time)
+                StartTime = startTime,
+                EndTime = endTime,
 
                 // Class info
                 ClassId = lesson.ClassId ?? "",
@@ -144,13 +158,26 @@ namespace BusinessLayer.Service.ScheduleService
                 };
             }).ToList();
 
+            // Convert UTC to Vietnam time for frontend display
+            var startTime = scheduleEntry?.StartTime ?? DateTime.MinValue;
+            var endTime = scheduleEntry?.EndTime ?? DateTime.MinValue;
+            
+            if (startTime != DateTime.MinValue && (startTime.Kind == DateTimeKind.Utc || startTime.Kind == DateTimeKind.Unspecified))
+            {
+                startTime = DateTimeHelper.ToVietnamTime(DateTime.SpecifyKind(startTime, DateTimeKind.Utc));
+            }
+            if (endTime != DateTime.MinValue && (endTime.Kind == DateTimeKind.Utc || endTime.Kind == DateTimeKind.Unspecified))
+            {
+                endTime = DateTimeHelper.ToVietnamTime(DateTime.SpecifyKind(endTime, DateTimeKind.Utc));
+            }
+
             return new TutorLessonDetailDto
             {
                 Id = lesson.Id,
                 Title = lesson.Title ?? "Buổi học",
                 Status = lesson.Status,
-                StartTime = scheduleEntry?.StartTime ?? DateTime.MinValue,
-                EndTime = scheduleEntry?.EndTime ?? DateTime.MinValue,
+                StartTime = startTime,
+                EndTime = endTime,
                 ClassId = lesson.ClassId!,
                 ClassTitle = classEntity.Title ?? "",
                 Mode = classEntity.Mode,

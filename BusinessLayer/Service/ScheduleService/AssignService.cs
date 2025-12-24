@@ -87,7 +87,7 @@ namespace BusinessLayer.Service.ScheduleService
             if (classEntity.CurrentStudentCount >= classEntity.StudentLimit)
                 throw new InvalidOperationException("Lớp học đã đủ số lượng học viên.");
 
-            // Check enrollment
+            // Check enrollment (bao gồm cả những ClassAssign đã bị soft delete hoặc có PaymentStatus = Refunded)
             var existingAssign = await _uow.ClassAssigns.GetAsync(ca => ca.ClassId == dto.ClassId && ca.StudentId == targetStudentId);
             
             ClassAssign newAssign;
@@ -105,6 +105,8 @@ namespace BusinessLayer.Service.ScheduleService
                     existingAssign.PaymentStatus = PaymentStatus.Pending;
                     existingAssign.ApprovalStatus = ApprovalStatus.Approved;
                     existingAssign.EnrolledAt = DateTimeHelper.VietnamNow;
+                    existingAssign.DeletedAt = null; // Reset DeletedAt để cho phép đăng ký lại
+                    existingAssign.UpdatedAt = DateTimeHelper.VietnamNow;
                     await _uow.ClassAssigns.UpdateAsync(existingAssign);
                     await _uow.SaveChangesAsync();
                     newAssign = existingAssign;
@@ -121,6 +123,8 @@ namespace BusinessLayer.Service.ScheduleService
                     existingAssign.PaymentStatus = PaymentStatus.Pending;
                     existingAssign.ApprovalStatus = ApprovalStatus.Approved;
                     existingAssign.EnrolledAt = DateTimeHelper.VietnamNow;
+                    existingAssign.DeletedAt = null; // Reset DeletedAt để cho phép đăng ký lại
+                    existingAssign.UpdatedAt = DateTimeHelper.VietnamNow;
                     await _uow.ClassAssigns.UpdateAsync(existingAssign);
                     await _uow.SaveChangesAsync();
                     newAssign = existingAssign;
@@ -205,19 +209,40 @@ namespace BusinessLayer.Service.ScheduleService
                     // (offline được set Paid ngay, online set Paid sau escrow)
                     var actualPaidCount = await _context.ClassAssigns
                         .CountAsync(ca => ca.ClassId == dto.ClassId && ca.PaymentStatus == PaymentStatus.Paid);
+                    var oldCount = classEntity.CurrentStudentCount;
                     classEntity.CurrentStudentCount = actualPaidCount;
+                    Console.WriteLine($"[AssignRecurringClassAsync] Cập nhật CurrentStudentCount cho lớp {dto.ClassId}: {oldCount} → {actualPaidCount} (sau khi đăng ký, chưa thanh toán nên có thể chưa tăng)");
 
-                    // if class is now full or 1-on-1, set to Ongoing
-                    if (classEntity.CurrentStudentCount >= classEntity.StudentLimit || classEntity.StudentLimit == 1)
+                    // Chỉ chuyển sang Ongoing khi ĐÃ ĐẾN NGÀY BẮT ĐẦU VÀ (đủ số lượng HOẶC là lớp 1-1 HOẶC có ít nhất 1 học sinh đã thanh toán)
+                    // Nếu đủ số lượng nhưng CHƯA đến ngày bắt đầu → vẫn ở Pending
+                    var now = DateTimeHelper.VietnamNow;
+                    // So sánh ngày (không so sánh giờ) để đảm bảo chính xác
+                    var hasReachedStartDate = classEntity.ClassStartDate == null || 
+                                             classEntity.ClassStartDate.Value.Date <= now.Date;
+                    
+                    if (hasReachedStartDate && 
+                        (classEntity.CurrentStudentCount >= classEntity.StudentLimit || 
+                         classEntity.StudentLimit == 1 ||
+                         classEntity.CurrentStudentCount > 0))
                     {
                         classEntity.Status = ClassStatus.Ongoing;
                     }
-                    // not full -> Pending wait Background Job to start when class start date reached
+                    else
+                    {
+                        // Chưa đến ngày bắt đầu hoặc chưa đủ điều kiện → giữ nguyên Pending
+                        // Không set status ở đây để tránh ghi đè status hiện tại
+                        if (classEntity.Status != ClassStatus.Pending)
+                        {
+                            classEntity.Status = ClassStatus.Pending;
+                        }
+                    }
+                    // Chưa đến ngày bắt đầu hoặc chưa đủ điều kiện → Pending wait Background Job to start when class start date reached
 
                     await _uow.Classes.UpdateAsync(classEntity);
 
-                    // Generate lessons nếu cần sau khi lớp chuyển sang Ongoing
-                    await GenerateLessonsIfNeededAsync(classEntity);
+                    // Sinh lịch ngay khi thanh toán thành công (không cần đợi đến ngày bắt đầu)
+                    // Lịch sẽ được sinh dựa trên ClassStartDate hoặc ngày hiện tại
+                    await GenerateLessonsOnPaymentAsync(classEntity);
 
                     // Commit Transaction
                     await _uow.SaveChangesAsync();
@@ -356,6 +381,91 @@ namespace BusinessLayer.Service.ScheduleService
         }
 
         /// <summary>
+        /// Sinh lịch ngay khi thanh toán thành công (không cần đợi đến ngày bắt đầu)
+        /// </summary>
+        private async Task GenerateLessonsOnPaymentAsync(Class classEntity)
+        {
+            // Only generate if no lessons exist yet
+            var hasLessons = await _context.Lessons.AnyAsync(l => l.ClassId == classEntity.Id && l.DeletedAt == null);
+            if (hasLessons)
+            {
+                Console.WriteLine($"[GenerateLessonsOnPaymentAsync] Lớp {classEntity.Id} đã có lessons, bỏ qua việc sinh lịch.");
+                return;
+            }
+
+            Console.WriteLine($"[GenerateLessonsOnPaymentAsync] Bắt đầu sinh lịch cho lớp {classEntity.Id}...");
+
+            if (classEntity.ClassSchedules == null || !classEntity.ClassSchedules.Any())
+            {
+                // Fallback: Nếu không load được schedule, thử load lại từ DB
+                var schedules = await _context.ClassSchedules
+                    .Where(cs => cs.ClassId == classEntity.Id)
+                    .ToListAsync();
+                classEntity.ClassSchedules = schedules;
+                Console.WriteLine($"[GenerateLessonsOnPaymentAsync] Đã load {schedules.Count} ClassSchedules từ DB.");
+            }
+
+            if (classEntity.ClassSchedules != null && classEntity.ClassSchedules.Any())
+            {
+                try
+                {
+                    // Sinh lịch dựa trên ClassStartDate hoặc ngày hiện tại (nếu ClassStartDate là null)
+                    var startDate = classEntity.ClassStartDate ?? DateTimeHelper.VietnamNow;
+                    
+                    Console.WriteLine($"[GenerateLessonsOnPaymentAsync] Sinh lịch cho lớp {classEntity.Id} với:");
+                    Console.WriteLine($"  - TutorId: {classEntity.TutorId}");
+                    Console.WriteLine($"  - StartDate: {startDate:dd/MM/yyyy HH:mm:ss}");
+                    Console.WriteLine($"  - Số ClassSchedules: {classEntity.ClassSchedules.Count()}");
+                    
+                    // Gọi service sinh lịch
+                    // Lưu ý: Hàm này dùng _context.AddRangeAsync nhưng chưa SaveChanges
+                    // Việc SaveChanges sẽ được thực hiện ở caller
+                    await _scheduleGenerationService.GenerateScheduleFromClassAsync(
+                        classEntity.Id,
+                        classEntity.TutorId,
+                        startDate,
+                        classEntity.ClassSchedules
+                    );
+                    
+                    // Kiểm tra lại xem đã sinh được lessons chưa
+                    var lessonsCount = await _context.Lessons.CountAsync(l => l.ClassId == classEntity.Id && l.DeletedAt == null);
+                    var scheduleEntriesCount = await _context.ScheduleEntries.CountAsync(se => 
+                        se.Lesson != null && 
+                        se.Lesson.ClassId == classEntity.Id && 
+                        se.DeletedAt == null);
+                    
+                    if (lessonsCount == 0 || scheduleEntriesCount == 0)
+                    {
+                        Console.WriteLine($"[GenerateLessonsOnPaymentAsync] CẢNH BÁO: Không sinh được lịch cho lớp {classEntity.Id}!");
+                        Console.WriteLine($"  - Số lessons: {lessonsCount}");
+                        Console.WriteLine($"  - Số schedule entries: {scheduleEntriesCount}");
+                        Console.WriteLine($"  - Có thể do gia sư chưa có lịch rảnh hoặc lịch rảnh bị conflict với ClassSchedules.");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"[GenerateLessonsOnPaymentAsync] Đã sinh lịch cho lớp {classEntity.Id}:");
+                        Console.WriteLine($"  - Số lessons: {lessonsCount}");
+                        Console.WriteLine($"  - Số schedule entries: {scheduleEntriesCount}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Log lỗi chi tiết nhưng không throw để không rollback transaction
+                    // Lịch sẽ được sinh sau khi có slot trống
+                    Console.WriteLine($"[GenerateLessonsOnPaymentAsync] LỖI khi sinh lịch cho lớp {classEntity.Id}:");
+                    Console.WriteLine($"  - Message: {ex.Message}");
+                    Console.WriteLine($"  - InnerException: {ex.InnerException?.Message}");
+                    Console.WriteLine($"  - Stack trace: {ex.StackTrace}");
+                    // Không throw exception để không rollback transaction cập nhật Class status
+                }
+            }
+            else
+            {
+                Console.WriteLine($"[GenerateLessonsOnPaymentAsync] Lớp {classEntity.Id} không có ClassSchedules để sinh lịch.");
+            }
+        }
+
+        /// <summary>
         /// Sinh lesson và schedule cho class nếu:
         /// - Class đang ở trạng thái Ongoing
         /// - Chưa có lesson nào trong DB
@@ -385,15 +495,30 @@ namespace BusinessLayer.Service.ScheduleService
 
             if (classEntity.ClassSchedules != null && classEntity.ClassSchedules.Any())
             {
-                // Gọi service sinh lịch
-                // Lưu ý: Hàm này dùng _context.AddRangeAsync nhưng chưa SaveChanges
-                // Việc SaveChanges sẽ được thực hiện ở caller
-                await _scheduleGenerationService.GenerateScheduleFromClassAsync(
-                    classEntity.Id,
-                    classEntity.TutorId,
-                    classEntity.ClassStartDate ?? DateTimeHelper.VietnamNow,
-                    classEntity.ClassSchedules
-                );
+                try
+                {
+                    // Gọi service sinh lịch
+                    // Lưu ý: Hàm này dùng _context.AddRangeAsync nhưng chưa SaveChanges
+                    // Việc SaveChanges sẽ được thực hiện ở caller
+                    await _scheduleGenerationService.GenerateScheduleFromClassAsync(
+                        classEntity.Id,
+                        classEntity.TutorId,
+                        classEntity.ClassStartDate ?? DateTimeHelper.VietnamNow,
+                        classEntity.ClassSchedules
+                    );
+                }
+                catch (Exception ex)
+                {
+                    // Log lỗi nhưng không throw để không rollback transaction
+                    // Lịch sẽ được sinh sau khi có slot trống
+                    Console.WriteLine($"[GenerateLessonsIfNeededAsync] Lỗi khi sinh lịch cho lớp {classEntity.Id}: {ex.Message}");
+                    Console.WriteLine($"[GenerateLessonsIfNeededAsync] Stack trace: {ex.StackTrace}");
+                    // Không throw exception để không rollback transaction cập nhật Class status
+                }
+            }
+            else
+            {
+                Console.WriteLine($"[GenerateLessonsIfNeededAsync] Lớp {classEntity.Id} không có ClassSchedules để sinh lịch.");
             }
         }
 
@@ -562,29 +687,55 @@ namespace BusinessLayer.Service.ScheduleService
                 {
                     // Lớp đã bắt đầu → KHÔNG REFUND
                     // Học sinh vẫn có thể rút nhưng không được hoàn tiền
-                    // Chỉ update PaymentStatus, không refund
-                    if (assignment.PaymentStatus == PaymentStatus.Paid)
-                    {
-                        // Giữ nguyên PaymentStatus = Paid (không đổi thành Refunded)
-                        // Vì không có refund
-                    }
+                    // Tuy nhiên, vẫn phải update PaymentStatus = Refunded để lịch học biến mất
+                    // (Dù không có refund, nhưng học sinh đã rút nên không còn tham gia lớp nữa)
                 }
 
                 // Update ClassAssign status - KHÔNG XÓA vì Escrow có foreign key restrict đến ClassAssign
                 // ClassAssign sẽ được giữ lại để audit, chỉ update status
-                // Chỉ update PaymentStatus = Refunded nếu đã refund, nếu không thì giữ nguyên
-                if (refundedEscrows.Any())
+                // Khi học sinh rút, luôn set PaymentStatus = Refunded để lịch học biến mất
+                // (Dù có refund hay không, học sinh đã rút nên lịch học phải biến mất)
+                if (assignment.PaymentStatus == PaymentStatus.Paid)
                 {
                     assignment.PaymentStatus = PaymentStatus.Refunded;
                 }
-                // Nếu không refund (lớp đã bắt đầu), giữ nguyên PaymentStatus
                 await _uow.ClassAssigns.UpdateAsync(assignment);
+
+                // Xóa Attendance records của học sinh này (vì học sinh đã rút)
+                var studentAttendances = await _mainUow.Attendances.GetAllAsync(
+                    filter: a => a.StudentId == targetStudentId && 
+                               a.Lesson != null && 
+                               a.Lesson.ClassId == classId &&
+                               a.DeletedAt == null
+                );
+                
+                if (studentAttendances.Any())
+                {
+                    var now = DateTimeHelper.VietnamNow;
+                    foreach (var attendance in studentAttendances)
+                    {
+                        attendance.DeletedAt = now;
+                        attendance.UpdatedAt = now;
+                    }
+                    Console.WriteLine($"[WithdrawFromClassAsync] Đã xóa {studentAttendances.Count()} attendance records của học sinh {targetStudentId}");
+                }
 
                 // Tính lại CurrentStudentCount dựa trên số ClassAssign thực tế có PaymentStatus = Paid
                 // Đảm bảo tính chính xác, tránh lỗi khi có học sinh rút hoặc có vấn đề với transaction
                 var actualPaidCount = await _context.ClassAssigns
                     .CountAsync(ca => ca.ClassId == classId && ca.PaymentStatus == PaymentStatus.Paid);
+                var oldCount = targetClass.CurrentStudentCount;
                 targetClass.CurrentStudentCount = actualPaidCount;
+                Console.WriteLine($"[WithdrawFromClassAsync] Cập nhật CurrentStudentCount cho lớp {classId}: {oldCount} → {actualPaidCount}");
+                
+                // KHÔNG xóa lessons và schedule entries khi học sinh rút
+                // Vì:
+                // 1. Lịch dạy của gia sư vẫn cần giữ nguyên (có thể còn học sinh khác)
+                // 2. Lịch học của học sinh sẽ tự động biến mất vì ClassAssign.PaymentStatus = Refunded
+                // 3. Chỉ xóa lessons/schedule khi hủy lớp (không phải khi học sinh rút)
+                
+                // Chỉ xóa lessons và schedule entries khi HỦY LỚP, không phải khi học sinh rút
+                // Logic xóa lessons/schedule khi hủy lớp đã được xử lý trong CancelClassByTutorAsync và CancelClassByAdminAsync
                 
                 // KHÔNG set Status = Cancelled khi học sinh rút
                 // Lớp vẫn ở trạng thái Pending để các học sinh khác có thể đăng ký
@@ -842,11 +993,54 @@ namespace BusinessLayer.Service.ScheduleService
                     if (classEntity == null)
                         throw new KeyNotFoundException("Lớp học không tồn tại.");
 
-                    classEntity.Status = ClassStatus.Ongoing;
-                    await _uow.Classes.UpdateAsync(classEntity);
+                    // Tính lại CurrentStudentCount dựa trên số ClassAssign thực tế có PaymentStatus = Paid
+                    // (sau khi thanh toán, PaymentStatus đã được set thành Paid)
+                    // Reload ClassAssigns để đảm bảo có dữ liệu mới nhất từ PayEscrowAsync
+                    var actualPaidCount = await _context.ClassAssigns
+                        .CountAsync(ca => ca.ClassId == classId && 
+                                         ca.PaymentStatus == PaymentStatus.Paid && 
+                                         ca.DeletedAt == null);
+                    var oldCount = classEntity.CurrentStudentCount;
+                    classEntity.CurrentStudentCount = actualPaidCount;
+                    Console.WriteLine($"[PayEscrowForExistingClassAsync] Cập nhật CurrentStudentCount cho lớp {classId}: {oldCount} → {actualPaidCount} (sau khi thanh toán)");
+                    
+                    // Debug: Log tất cả ClassAssigns của lớp này để kiểm tra
+                    var allClassAssigns = await _context.ClassAssigns
+                        .Where(ca => ca.ClassId == classId)
+                        .Select(ca => new { ca.StudentId, ca.PaymentStatus, ca.DeletedAt })
+                        .ToListAsync();
+                    Console.WriteLine($"[PayEscrowForExistingClassAsync] Tất cả ClassAssigns của lớp {classId}:");
+                    foreach (var ca in allClassAssigns)
+                    {
+                        Console.WriteLine($"  - StudentId: {ca.StudentId}, PaymentStatus: {ca.PaymentStatus}, DeletedAt: {ca.DeletedAt}");
+                    }
 
-                    // Sinh lesson cho flow 1-1 sau khi lớp chuyển sang Ongoing
-                    await GenerateLessonsIfNeededAsync(classEntity);
+                    // Chỉ chuyển sang Ongoing khi ĐÃ ĐẾN NGÀY BẮT ĐẦU
+                    var now = DateTimeHelper.VietnamNow;
+                    // So sánh ngày (không so sánh giờ) để đảm bảo chính xác
+                    var hasReachedStartDate = classEntity.ClassStartDate == null || 
+                                             classEntity.ClassStartDate.Value.Date <= now.Date;
+                    
+                    if (hasReachedStartDate)
+                    {
+                        classEntity.Status = ClassStatus.Ongoing;
+                        await _uow.Classes.UpdateAsync(classEntity);
+                        
+                        // Sinh lesson cho flow 1-1 sau khi lớp chuyển sang Ongoing
+                        await GenerateLessonsIfNeededAsync(classEntity);
+                    }
+                    else
+                    {
+                        // Chưa đến ngày bắt đầu → đảm bảo vẫn ở Pending
+                        if (classEntity.Status != ClassStatus.Pending)
+                        {
+                            classEntity.Status = ClassStatus.Pending;
+                        }
+                        await _uow.Classes.UpdateAsync(classEntity);
+                        
+                        // Vẫn sinh lịch ngay (không cần đợi đến ngày bắt đầu)
+                        await GenerateLessonsOnPaymentAsync(classEntity);
+                    }
 
                     await _uow.SaveChangesAsync();
                     await _mainUow.SaveChangesAsync();
