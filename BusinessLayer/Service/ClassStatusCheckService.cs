@@ -1,5 +1,6 @@
 using BusinessLayer.Helper;
 using BusinessLayer.Service.Interface;
+using BusinessLayer.Service.Interface.IScheduleService;
 using DataLayer.Entities;
 using DataLayer.Enum;
 using DataLayer.Repositories.Abstraction;
@@ -18,15 +19,21 @@ namespace BusinessLayer.Service
     {
         private readonly IScheduleUnitOfWork _uow;
         private readonly ILogger<ClassStatusCheckService> _logger;
+        private readonly IScheduleGenerationService _scheduleGenerationService;
+        private readonly TpeduContext _context;
 
         private const int PENDING_CLASS_TIMEOUT_HOURS = 24;
 
         public ClassStatusCheckService(
             IScheduleUnitOfWork uow,
-            ILogger<ClassStatusCheckService> logger)
+            ILogger<ClassStatusCheckService> logger,
+            IScheduleGenerationService scheduleGenerationService,
+            TpeduContext context)
         {
             _uow = uow;
             _logger = logger;
+            _scheduleGenerationService = scheduleGenerationService;
+            _context = context;
         }
 
         public async Task<int> CheckAndUpdateClassStatusAsync(CancellationToken ct = default)
@@ -74,6 +81,18 @@ namespace BusinessLayer.Service
                     cls.Status = ClassStatus.Ongoing;
                     await _uow.Classes.UpdateAsync(cls);
                     _logger.LogInformation($"[AUTO-ACTIVATE] Lớp {cls.Id} ({cls.Title}) đã được chuyển sang Ongoing vì đến ngày khai giảng.");
+                    
+                    // Sinh lịch học nếu chưa có
+                    try
+                    {
+                        await GenerateLessonsIfNeededAsync(cls, ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, $"[AUTO-ACTIVATE] Lỗi khi sinh lịch cho lớp {cls.Id}: {ex.Message}");
+                        // Không throw để không rollback việc cập nhật status
+                    }
+                    
                     count++;
                 }
             }
@@ -156,6 +175,51 @@ namespace BusinessLayer.Service
                 }
             }
             return count;
+        }
+
+        /// <summary>
+        /// Sinh lesson và schedule cho class nếu:
+        /// - Class đang ở trạng thái Ongoing
+        /// - Chưa có lesson nào trong DB
+        /// </summary>
+        private async Task GenerateLessonsIfNeededAsync(Class classEntity, CancellationToken ct)
+        {
+            if (classEntity.Status != ClassStatus.Ongoing)
+            {
+                return;
+            }
+
+            // Only generate if no lessons exist yet
+            var hasLessons = await _context.Lessons.AnyAsync(l => l.ClassId == classEntity.Id, ct);
+            if (hasLessons)
+            {
+                return;
+            }
+
+            // Load ClassSchedules nếu chưa có
+            if (classEntity.ClassSchedules == null || !classEntity.ClassSchedules.Any())
+            {
+                var schedules = await _context.ClassSchedules
+                    .Where(cs => cs.ClassId == classEntity.Id)
+                    .ToListAsync(ct);
+                classEntity.ClassSchedules = schedules;
+            }
+
+            if (classEntity.ClassSchedules != null && classEntity.ClassSchedules.Any())
+            {
+                // Gọi service sinh lịch
+                await _scheduleGenerationService.GenerateScheduleFromClassAsync(
+                    classEntity.Id,
+                    classEntity.TutorId,
+                    classEntity.ClassStartDate ?? DateTimeHelper.VietnamNow,
+                    classEntity.ClassSchedules
+                );
+                _logger.LogInformation($"[AUTO-ACTIVATE] Đã sinh lịch học cho lớp {classEntity.Id}.");
+            }
+            else
+            {
+                _logger.LogWarning($"[AUTO-ACTIVATE] Lớp {classEntity.Id} không có ClassSchedules để sinh lịch.");
+            }
         }
     }
 }

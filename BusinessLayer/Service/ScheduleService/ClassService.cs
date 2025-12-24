@@ -28,6 +28,7 @@ namespace BusinessLayer.Service.ScheduleService
         private readonly IEscrowService _escrowService;
         private readonly INotificationService _notificationService;
         private readonly IConversationService _conversationService;
+        private readonly IScheduleGenerationService _scheduleGenerationService;
         private readonly SystemWalletOptions _systemWalletOptions;
 
         public ClassService(
@@ -38,6 +39,7 @@ namespace BusinessLayer.Service.ScheduleService
             IEscrowService escrowService,
             INotificationService notificationService,
             IConversationService conversationService,
+            IScheduleGenerationService scheduleGenerationService,
             IOptions<SystemWalletOptions> systemWalletOptions)
         {
             _uow = uow;
@@ -47,6 +49,7 @@ namespace BusinessLayer.Service.ScheduleService
             _escrowService = escrowService;
             _notificationService = notificationService;
             _conversationService = conversationService;
+            _scheduleGenerationService = scheduleGenerationService;
             _systemWalletOptions = systemWalletOptions.Value;
         }
 
@@ -222,6 +225,50 @@ namespace BusinessLayer.Service.ScheduleService
                 // use _context to add range
                 await _context.ClassSchedules.AddRangeAsync(newSchedules);
 
+                // Sinh lịch ngay khi gia sư tạo lớp (dựa trên ClassStartDate hoặc ngày hiện tại)
+                try
+                {
+                    var startDate = newClass.ClassStartDate ?? DateTimeHelper.VietnamNow;
+                    Console.WriteLine($"[ClassService.CreateClassAsync] Sinh lịch cho lớp {newClass.Id} khi tạo lớp:");
+                    Console.WriteLine($"  - TutorId: {newClass.TutorId}");
+                    Console.WriteLine($"  - StartDate: {startDate:dd/MM/yyyy HH:mm:ss}");
+                    Console.WriteLine($"  - Số ClassSchedules: {newSchedules.Count}");
+                    
+                    await _scheduleGenerationService.GenerateScheduleFromClassAsync(
+                        newClass.Id,
+                        newClass.TutorId,
+                        startDate,
+                        newSchedules
+                    );
+                    
+                    // Kiểm tra số lượng lessons và schedule entries đã được thêm vào context (chưa SaveChanges)
+                    var lessonsInContext = _context.ChangeTracker.Entries<Lesson>()
+                        .Where(e => e.Entity.ClassId == newClass.Id && e.State == EntityState.Added)
+                        .Count();
+                    var scheduleEntriesInContext = _context.ChangeTracker.Entries<ScheduleEntry>()
+                        .Where(e => e.Entity.LessonId != null && 
+                                   _context.ChangeTracker.Entries<Lesson>()
+                                       .Any(le => le.Entity.Id == e.Entity.LessonId && 
+                                                  le.Entity.ClassId == newClass.Id && 
+                                                  le.State == EntityState.Added) &&
+                                   e.State == EntityState.Added)
+                        .Count();
+                    
+                    Console.WriteLine($"[ClassService.CreateClassAsync] Đã thêm vào context (chưa SaveChanges):");
+                    Console.WriteLine($"  - Số lessons: {lessonsInContext}");
+                    Console.WriteLine($"  - Số schedule entries: {scheduleEntriesInContext}");
+                }
+                catch (Exception ex)
+                {
+                    // Log lỗi chi tiết nhưng không throw để không rollback transaction
+                    // Lịch sẽ được sinh sau khi có slot trống hoặc khi học sinh thanh toán
+                    Console.WriteLine($"[ClassService.CreateClassAsync] LỖI khi sinh lịch cho lớp {newClass.Id} khi tạo lớp:");
+                    Console.WriteLine($"  - Message: {ex.Message}");
+                    Console.WriteLine($"  - InnerException: {ex.InnerException?.Message}");
+                    Console.WriteLine($"  - Stack trace: {ex.StackTrace}");
+                    // Không throw exception để không rollback transaction tạo lớp
+                }
+
                 // Thu phí tạo lớp: Trừ từ ví tutor, cộng vào ví admin
                 tutorWallet.Balance -= CLASS_CREATION_FEE;
                 adminWallet.Balance += CLASS_CREATION_FEE;
@@ -254,6 +301,28 @@ namespace BusinessLayer.Service.ScheduleService
                 // save all
                 await _uow.SaveChangesAsync();
                 await _mainUow.SaveChangesAsync();
+                
+                // Kiểm tra lại sau khi SaveChanges để xác nhận đã lưu vào database
+                var lessonsCount = await _context.Lessons.CountAsync(l => l.ClassId == newClass.Id && l.DeletedAt == null);
+                var scheduleEntriesCount = await _context.ScheduleEntries.CountAsync(se => 
+                    se.Lesson != null && 
+                    se.Lesson.ClassId == newClass.Id && 
+                    se.DeletedAt == null);
+                
+                if (lessonsCount == 0 || scheduleEntriesCount == 0)
+                {
+                    Console.WriteLine($"[ClassService.CreateClassAsync] CẢNH BÁO: Sau khi SaveChanges, không tìm thấy lịch cho lớp {newClass.Id}!");
+                    Console.WriteLine($"  - Số lessons trong DB: {lessonsCount}");
+                    Console.WriteLine($"  - Số schedule entries trong DB: {scheduleEntriesCount}");
+                    Console.WriteLine($"  - Có thể do gia sư chưa có lịch rảnh hoặc lịch rảnh bị conflict với ClassSchedules.");
+                }
+                else
+                {
+                    Console.WriteLine($"[ClassService.CreateClassAsync] ✅ Đã lưu lịch vào database cho lớp {newClass.Id}:");
+                    Console.WriteLine($"  - Số lessons trong DB: {lessonsCount}");
+                    Console.WriteLine($"  - Số schedule entries trong DB: {scheduleEntriesCount}");
+                }
+                
                 await transaction.CommitAsync();
             }
             catch
@@ -427,33 +496,26 @@ namespace BusinessLayer.Service.ScheduleService
                         _context.ClassSchedules.RemoveRange(targetClass.ClassSchedules);
                     }
 
-                    // Soft delete Lessons 
-                    List<string> lessonIds = new List<string>(); // Lưu lại ID để tìm ScheduleEntry
-                    if (targetClass.Lessons != null)
-                    {
-                        foreach (var lesson in targetClass.Lessons)
-                        {
-                            if (lesson.DeletedAt == null)
-                            {
-                                lesson.DeletedAt = now;
-                                lesson.UpdatedAt = now;
-                                lessonIds.Add(lesson.Id); // Thu thập ID
-                            }
-                        }
-                    }
+                    // Hard delete Lessons và ScheduleEntries để tránh trùng lịch
+                    var allLessons = targetClass.Lessons?.Where(l => l.DeletedAt == null).ToList() 
+                                     ?? await _context.Lessons
+                                         .Where(l => l.ClassId == classId && l.DeletedAt == null)
+                                         .ToListAsync();
 
-                    // Soft delete ScheduleEntries of lessons
-                    if (lessonIds.Any())
+                    if (allLessons.Any())
                     {
-                        var relatedScheduleEntries = await _context.ScheduleEntries
+                        var lessonIds = allLessons.Select(l => l.Id).ToList();
+                        var allScheduleEntries = await _context.ScheduleEntries
                             .Where(se => lessonIds.Contains(se.LessonId) && se.DeletedAt == null)
                             .ToListAsync();
 
-                        foreach (var entry in relatedScheduleEntries)
-                        {
-                            entry.DeletedAt = now;
-                            entry.UpdatedAt = now;
-                        }
+                        // Hard delete tất cả schedule entries trước (vì có foreign key)
+                        _context.ScheduleEntries.RemoveRange(allScheduleEntries);
+                        
+                        // Hard delete tất cả lessons
+                        _context.Lessons.RemoveRange(allLessons);
+                        
+                        Console.WriteLine($"[DeleteClassAsync] Đã xóa vĩnh viễn {allLessons.Count} lessons và {allScheduleEntries.Count} schedule entries của lớp {classId}");
                     }
 
                     // 3. Save
@@ -827,20 +889,25 @@ namespace BusinessLayer.Service.ScheduleService
                 classEntity.Status = ClassStatus.Cancelled;
                 await _uow.Classes.UpdateAsync(classEntity);
 
-                // Xóa future lessons
-                var futureLessons = await _context.Lessons
-                    .Where(l => l.ClassId == classId && l.Status == LessonStatus.SCHEDULED)
+                // Xóa TẤT CẢ lessons và schedule entries (hard delete để tránh trùng lịch)
+                var allLessons = await _context.Lessons
+                    .Where(l => l.ClassId == classId && l.DeletedAt == null)
                     .ToListAsync();
 
-                if (futureLessons.Any())
+                if (allLessons.Any())
                 {
-                    var futureLessonIds = futureLessons.Select(l => l.Id).ToList();
-                    var futureEntries = await _context.ScheduleEntries
-                        .Where(se => futureLessonIds.Contains(se.LessonId))
+                    var lessonIds = allLessons.Select(l => l.Id).ToList();
+                    var allScheduleEntries = await _context.ScheduleEntries
+                        .Where(se => lessonIds.Contains(se.LessonId) && se.DeletedAt == null)
                         .ToListAsync();
 
-                    _context.ScheduleEntries.RemoveRange(futureEntries);
-                    _context.Lessons.RemoveRange(futureLessons);
+                    // Hard delete tất cả schedule entries trước (vì có foreign key)
+                    _context.ScheduleEntries.RemoveRange(allScheduleEntries);
+                    
+                    // Hard delete tất cả lessons
+                    _context.Lessons.RemoveRange(allLessons);
+                    
+                    Console.WriteLine($"[CancelClassByTutorAsync] Đã xóa vĩnh viễn {allLessons.Count} lessons và {allScheduleEntries.Count} schedule entries của lớp {classId}");
                 }
 
                 await _uow.SaveChangesAsync();
@@ -1389,20 +1456,25 @@ namespace BusinessLayer.Service.ScheduleService
             classEntity.Status = ClassStatus.Cancelled;
             await _uow.Classes.UpdateAsync(classEntity);
 
-            // Xóa future lessons
-            var futureLessons = await _context.Lessons
-                .Where(l => l.ClassId == request.ClassId && l.Status == LessonStatus.SCHEDULED)
+            // Xóa TẤT CẢ lessons và schedule entries (hard delete để tránh trùng lịch)
+            var allLessons = await _context.Lessons
+                .Where(l => l.ClassId == request.ClassId && l.DeletedAt == null)
                 .ToListAsync();
 
-            if (futureLessons.Any())
+            if (allLessons.Any())
             {
-                var futureLessonIds = futureLessons.Select(l => l.Id).ToList();
-                var futureEntries = await _context.ScheduleEntries
-                    .Where(se => futureLessonIds.Contains(se.LessonId))
+                var lessonIds = allLessons.Select(l => l.Id).ToList();
+                var allScheduleEntries = await _context.ScheduleEntries
+                    .Where(se => lessonIds.Contains(se.LessonId) && se.DeletedAt == null)
                     .ToListAsync();
 
-                _context.ScheduleEntries.RemoveRange(futureEntries);
-                _context.Lessons.RemoveRange(futureLessons);
+                // Hard delete tất cả schedule entries trước (vì có foreign key)
+                _context.ScheduleEntries.RemoveRange(allScheduleEntries);
+                
+                // Hard delete tất cả lessons
+                _context.Lessons.RemoveRange(allLessons);
+                
+                Console.WriteLine($"[CancelClassByAdminAsync] Đã xóa vĩnh viễn {allLessons.Count} lessons và {allScheduleEntries.Count} schedule entries của lớp {request.ClassId}");
             }
 
             // Cập nhật ClassAssign status

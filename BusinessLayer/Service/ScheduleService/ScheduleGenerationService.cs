@@ -102,6 +102,13 @@ namespace BusinessLayer.Service.ScheduleService
             await _context.Lessons.AddRangeAsync(newLessons);
             await _context.ScheduleEntries.AddRangeAsync(newScheduleEntries);
 
+            // Nếu không tìm được slot nào, return null
+            if (!foundSlots.Any())
+            {
+                Console.WriteLine($"[ScheduleGenerationService] CẢNH BÁO: Không tìm được slot nào để tạo lịch cho lớp {classId}.");
+                return null;
+            }
+
             var maxEndDateUtc = foundSlots.Max(s => s.EndTimeUtc);
 
             return maxEndDateUtc;
@@ -124,6 +131,13 @@ namespace BusinessLayer.Service.ScheduleService
             var rulesDict = rules.GroupBy(r => r.DayOfWeek)
                                  .ToDictionary(g => g.Key, g => g.Select(r => (r.StartTime, r.EndTime)).ToList());
 
+            Console.WriteLine($"[FindAvailableSlotsAsync] Tìm slot cho gia sư {tutorId}:");
+            Console.WriteLine($"  - StartDate: {searchStartDate:dd/MM/yyyy HH:mm:ss}");
+            Console.WriteLine($"  - EndDateLimit: {endDateLimit:dd/MM/yyyy HH:mm:ss}");
+            Console.WriteLine($"  - TotalSlotsToFind: {totalSlotsToFind}");
+            Console.WriteLine($"  - Số rules: {rules.Count()}");
+            Console.WriteLine($"  - Rules: {string.Join(", ", rules.Select(r => $"{r.DayOfWeek} {r.StartTime}-{r.EndTime}"))}");
+
             var existingEntries = await _context.ScheduleEntries
                 .Where(se => se.TutorId == tutorId &&
                              se.DeletedAt == null &&
@@ -131,6 +145,8 @@ namespace BusinessLayer.Service.ScheduleService
                              se.EndTime > searchStartDate)
                 .Select(se => new { se.StartTime, se.EndTime })
                 .ToListAsync();
+
+            Console.WriteLine($"[FindAvailableSlotsAsync] Tìm thấy {existingEntries.Count} ScheduleEntry đã có của gia sư {tutorId}");
 
             while (foundSlots.Count < totalSlotsToFind && currentDate < endDateLimit)
             {
@@ -164,9 +180,15 @@ namespace BusinessLayer.Service.ScheduleService
                 currentDate = currentDate.AddDays(1);
             }
 
+            // Không throw exception nữa, chỉ log warning nếu không tìm đủ slot
+            // Vẫn tạo những slot tìm được để đảm bảo lịch được sinh ra
             if (foundSlots.Count < totalSlotsToFind)
             {
-                throw new InvalidOperationException($"Không thể tìm đủ {totalSlotsToFind} buổi học trống cho gia sư trong vòng {searchDayLimit} ngày tới. Chỉ tìm thấy {foundSlots.Count} buổi.");
+                Console.WriteLine($"[FindAvailableSlotsAsync] CẢNH BÁO: Không thể tìm đủ {totalSlotsToFind} buổi học trống cho gia sư {tutorId} trong vòng {searchDayLimit} ngày tới. Chỉ tìm thấy {foundSlots.Count} buổi. Vẫn sẽ tạo {foundSlots.Count} buổi học.");
+            }
+            else
+            {
+                Console.WriteLine($"[FindAvailableSlotsAsync] Đã tìm đủ {foundSlots.Count} slot cho gia sư {tutorId}");
             }
 
             return foundSlots;
