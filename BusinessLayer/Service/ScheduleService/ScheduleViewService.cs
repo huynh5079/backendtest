@@ -40,7 +40,8 @@ namespace BusinessLayer.Service.ScheduleService
             string? entryType,
             string? classId = null,
             string? filterByStudentId = null, 
-            string? classStatus = null)
+            string? classStatus = null,
+            string? classMode = null)
         {
             //  startDate, endDate to UTC, endDate is full day
             var startUtc = startDate.Date.ToUniversalTime();
@@ -59,6 +60,11 @@ namespace BusinessLayer.Service.ScheduleService
             {
                 targetClassStatus = status;
             }
+            ClassMode? targetClassMode = null;
+            if (!string.IsNullOrEmpty(classMode) && Enum.TryParse<ClassMode>(classMode, true, out var mode))
+            {
+                targetClassMode = mode;
+            }
             // Apply classId filter if provided
             // Only applies to LESSON entries, BLOCK entries don't have Lesson/Class
             Expression<Func<ScheduleEntry, bool>> filter = se =>
@@ -72,7 +78,8 @@ namespace BusinessLayer.Service.ScheduleService
                 (targetEntryType == null || se.EntryType == targetEntryType) &&
                 // Filter Student
                 (string.IsNullOrEmpty(filterByStudentId) || (se.Lesson != null && se.Lesson.Class.ClassAssigns.Any(ca => ca.StudentId == filterByStudentId))) &&
-                (targetClassStatus == null || (se.Lesson != null && se.Lesson.Class.Status == targetClassStatus));
+                (targetClassStatus == null || (se.Lesson != null && se.Lesson.Class.Status == targetClassStatus)) &&
+                (targetClassMode == null || (se.Lesson != null && se.Lesson.Class.Mode == targetClassMode));
 
             // define includes
             Func<IQueryable<ScheduleEntry>, IQueryable<ScheduleEntry>> includes = query =>
@@ -99,7 +106,8 @@ namespace BusinessLayer.Service.ScheduleService
                 LessonId = se.LessonId,
                 ClassId = se.Lesson?.ClassId,
                 Title = se.EntryType == EntryType.LESSON ? se.Lesson?.Title : "Lịch rảnh",
-                AttendanceStatus = null
+                AttendanceStatus = null,
+                ClassMode = se.Lesson?.Class?.Mode.ToString(),
             });
         }
 
@@ -108,14 +116,14 @@ namespace BusinessLayer.Service.ScheduleService
             DateTime startDate, 
             DateTime endDate,
             string? filterByTutorId = null, 
-            string? classStatus = null)
+            string? classStatus = null, string? classMode = null)
         {
             var studentProfileId = await _studentProfileService.GetStudentProfileIdByUserIdAsync(studentUserId);
             if (string.IsNullOrEmpty(studentProfileId))
                 throw new UnauthorizedAccessException("Tài khoản học sinh không hợp lệ.");
 
             // Reuse logic nội bộ để tránh lặp code và đảm bảo ClassStatus được xử lý
-            return await GetScheduleByStudentProfileIdInternal(studentProfileId, startDate, endDate, filterByTutorId, classStatus);
+            return await GetScheduleByStudentProfileIdInternal(studentProfileId, startDate, endDate, filterByTutorId, classStatus, classMode);
         }
 
         public async Task<IEnumerable<ScheduleEntryDto>> GetChildScheduleAsync(
@@ -124,7 +132,8 @@ namespace BusinessLayer.Service.ScheduleService
             DateTime startDate,
             DateTime endDate,
             string? filterByTutorId = null,
-            string? classStatus = null)
+            string? classStatus = null, 
+            string? classMode = null)
         {
             // validate parent-child relationship
             var isChild = await _parentChildrenService.IsChildOfParentAsync(parentUserId, childProfileId);
@@ -140,7 +149,7 @@ namespace BusinessLayer.Service.ScheduleService
             // Cách nhanh nhất hiện tại: Reuse logic query của GetStudentScheduleAsync nhưng viết lại đoạn đầu
             // Để tránh phụ thuộc UserId, mình sẽ tách logic query ra private method (Refactoring).
 
-            return await GetScheduleByStudentProfileIdInternal(childProfileId, startDate, endDate, filterByTutorId, classStatus);
+            return await GetScheduleByStudentProfileIdInternal(childProfileId, startDate, endDate, filterByTutorId, classStatus, classMode);
         }
 
         public async Task<IEnumerable<ScheduleEntryDto>> GetAllChildrenScheduleAsync(
@@ -148,7 +157,8 @@ namespace BusinessLayer.Service.ScheduleService
             DateTime startDate,
             DateTime endDate,
             string? filterByTutorId = null,
-            string? classStatus = null)
+            string? classStatus = null, 
+            string? classMode = null)
         {
             // take all children IDs of this parent
             var childrenIds = await _parentChildrenService.GetChildrenInfoByParentUserIdAsync(parentUserId);
@@ -161,7 +171,7 @@ namespace BusinessLayer.Service.ScheduleService
             // can be optimized with when parallel tasks if needed
             foreach (var child in childrenIds)
             {
-                var childSchedule = await GetScheduleByStudentProfileIdInternal(child.StudentId, startDate, endDate, filterByTutorId, classStatus);
+                var childSchedule = await GetScheduleByStudentProfileIdInternal(child.StudentId, startDate, endDate, filterByTutorId, classStatus, classMode);
 
                 // create new list to avoid modifying reference
                 var labeledSchedule = childSchedule.Select(s =>
@@ -177,7 +187,8 @@ namespace BusinessLayer.Service.ScheduleService
                         LessonId = s.LessonId,
                         ClassId = s.ClassId,
                         AttendanceStatus = s.AttendanceStatus,
-                        Title = $"[{child.FullName}] {s.Title}"
+                        Title = $"[{child.FullName}] {s.Title}",
+                        ClassMode = s.ClassMode
                     };
                 });
 
@@ -194,16 +205,23 @@ namespace BusinessLayer.Service.ScheduleService
             DateTime startDate,
             DateTime endDate,
             string? filterByTutorId = null, 
-            string? classStatus = null)
+            string? classStatus = null,
+            string? classMode = null)
         {
             var startUtc = startDate.Date.ToUniversalTime();
             var endUtc = endDate.Date.AddDays(1).ToUniversalTime();
 
-            // 1. Parse ClassStatus (CẦN BỔ SUNG ĐOẠN NÀY)
+            // Parse ClassStatus
             ClassStatus? targetClassStatus = null;
             if (!string.IsNullOrEmpty(classStatus) && Enum.TryParse<ClassStatus>(classStatus, true, out var status))
             {
                 targetClassStatus = status;
+            }
+
+            ClassMode? targetClassMode = null;
+            if (!string.IsNullOrEmpty(classMode) && Enum.TryParse<ClassMode>(classMode, true, out var mode))
+            {
+                targetClassMode = mode;
             }
 
             var scheduleEntries = await _uow.ScheduleEntries.GetAllAsync(
@@ -216,7 +234,8 @@ namespace BusinessLayer.Service.ScheduleService
                     // filter by TutorId if provided
                     (string.IsNullOrEmpty(filterByTutorId) || se.TutorId == filterByTutorId) &&
                     // Check Class Status
-                    (targetClassStatus == null || se.Lesson.Class.Status == targetClassStatus),
+                    (targetClassStatus == null || se.Lesson.Class.Status == targetClassStatus) &&
+                    (targetClassMode == null || se.Lesson.Class.Mode == targetClassMode),
 
                 includes: query => query
                     .Include(se => se.Lesson)
@@ -242,6 +261,7 @@ namespace BusinessLayer.Service.ScheduleService
                     ClassId = se.Lesson?.ClassId,
                     Title = se.Lesson?.Title,
                     AttendanceStatus = myAttendance?.Status.ToString(),
+                    ClassMode = se.Lesson?.Class?.Mode.ToString()
                 };
             });
         }
