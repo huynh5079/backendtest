@@ -343,6 +343,26 @@ namespace BusinessLayer.Service
                 return false;
             }
         }
+
+        public async Task<bool> RemoveUserFromConversationAsync(string conversationId, string userId)
+        {
+            try
+            {
+                // Kiểm tra user có trong conversation không
+                var participant = await _uow.Conversations.GetParticipantAsync(conversationId, userId);
+                if (participant == null)
+                    return false; // User không có trong conversation
+
+                // Xóa participant
+                await _uow.Conversations.RemoveParticipantAsync(conversationId, userId);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"RemoveUserFromConversationAsync error: {ex.Message}");
+                return false;
+            }
+        }
     }
 }
 
