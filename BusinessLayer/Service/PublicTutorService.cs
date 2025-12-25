@@ -86,6 +86,10 @@ namespace BusinessLayer.Service
             if (tp == null) return null;
 
             var u = tp.User!;
+            
+            // Tính rating động từ Feedback table
+            var (calculatedRating, feedbackCount) = await _uow.Feedbacks.CalcTutorRatingAsync(userId);
+            
             return new PublicTutorDetailDto
             {
                 TutorId = u.Id,
@@ -106,14 +110,14 @@ namespace BusinessLayer.Service
                 TeachingSubjects = tp.TeachingSubjects,
                 TeachingLevel = tp.TeachingLevel,
                 Bio = tp.Bio,
-                Rating = tp.Rating,
+                Rating = calculatedRating > 0 ? calculatedRating : null, // Tính từ Feedback, null nếu chưa có
 
                 CreateDate = u.CreatedAt
             };
         }
 
         /// <summary>
-        /// Lấy top N tutors có rating cao nhất
+        /// Lấy top N tutors có rating cao nhất (tính từ Feedback table)
         /// </summary>
         public async Task<IReadOnlyList<PublicTutorListItemDto>> GetTopRatedTutorsAsync(int count = 3)
         {
@@ -126,22 +130,31 @@ namespace BusinessLayer.Service
                 // Tính rating và feedbackCount động cho mỗi tutor
                 var (calculatedRating, feedbackCount) = await _uow.Feedbacks.CalcTutorRatingAsync(tp.UserId!);
                 
-                result.Add(new PublicTutorListItemDto
+                // Chỉ thêm tutors có rating > 0
+                if (calculatedRating > 0)
                 {
-                    TutorId = tp.UserId!,
-                    Username = tp.User?.UserName,
-                    Email = tp.User?.Email ?? "",
-                    TeachingSubjects = tp.TeachingSubjects,
-                    TeachingLevel = tp.TeachingLevel,
-                    CreateDate = tp.User!.CreatedAt,
-                    AvatarUrl = tp.User!.AvatarUrl,
-                    Rating = calculatedRating > 0 ? calculatedRating : null,
-                    FeedbackCount = feedbackCount,
-                    Address = tp.User?.Address
-                });
+                    result.Add(new PublicTutorListItemDto
+                    {
+                        TutorId = tp.UserId!,
+                        Username = tp.User?.UserName,
+                        Email = tp.User?.Email ?? "",
+                        TeachingSubjects = tp.TeachingSubjects,
+                        TeachingLevel = tp.TeachingLevel,
+                        CreateDate = tp.User!.CreatedAt,
+                        AvatarUrl = tp.User!.AvatarUrl,
+                        Rating = calculatedRating,
+                        FeedbackCount = feedbackCount,
+                        Address = tp.User?.Address
+                    });
+                }
             }
             
-            return result;
+            // Sort by rating descending và lấy top N
+            return result
+                .OrderByDescending(x => x.Rating)
+                .ThenByDescending(x => x.CreateDate)
+                .Take(count)
+                .ToList();
         }
     }
 }
