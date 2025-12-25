@@ -164,20 +164,20 @@ namespace DataLayer.Repositories
                        .FirstOrDefaultAsync();
 
         /// <summary>
-        /// Lấy top N tutors có rating cao nhất (đã approved và active)
+        /// Lấy tất cả approved & active tutors để service layer tính rating và sort
         /// </summary>
         public async Task<IReadOnlyList<TutorProfile>> GetTopRatedAsync(int count)
         {
+            // Lấy nhiều hơn count để có đủ tutors sau khi filter những người có rating
+            // Service layer sẽ tính rating từ Feedback và sort
             return await _dbSet
                 .Include(t => t.User)
                 .Where(t => t.ReviewStatus == ReviewStatus.Approved
                             && t.User != null
                             && t.User.Status == AccountStatus.Active
-                            && !t.User.IsBanned
-                            && t.Rating != null)
-                .OrderByDescending(t => t.Rating)
-                .ThenByDescending(t => t.User!.CreatedAt)
-                .Take(count)
+                            && !t.User.IsBanned)
+                .OrderByDescending(t => t.User!.CreatedAt)
+                .Take(count * 10) // Lấy nhiều hơn để đảm bảo có đủ sau khi filter
                 .ToListAsync();
         }
     }
