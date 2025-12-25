@@ -154,11 +154,78 @@ namespace BusinessLayer.Service.ScheduleService
 
             var studentUserId = studentProfile.UserId;
 
-            // Offline class: không thu học phí/escrow, đánh dấu Paid ngay
+            // Offline class: thu phí kết nối 50,000 VND, đánh dấu Paid ngay
             if (classEntity.Mode == ClassMode.Offline)
             {
+                const decimal CONNECTION_FEE = 50000m; // Phí kết nối: 50,000 VND
+                
+                // Đảm bảo wallets đã tồn tại
+                var studentWallet = await _mainUow.Wallets.GetByUserIdAsync(studentUserId);
+                if (studentWallet == null)
+                {
+                    studentWallet = new Wallet
+                    {
+                        UserId = studentUserId,
+                        Balance = 0,
+                        Currency = "VND",
+                        IsFrozen = false
+                    };
+                    await _mainUow.Wallets.AddAsync(studentWallet);
+                    await _mainUow.SaveChangesAsync();
+                }
+
+                var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
+                if (adminWallet == null)
+                {
+                    adminWallet = new Wallet
+                    {
+                        UserId = _systemWalletOptions.SystemWalletUserId,
+                        Balance = 0,
+                        Currency = "VND",
+                        IsFrozen = false
+                    };
+                    await _mainUow.Wallets.AddAsync(adminWallet);
+                    await _mainUow.SaveChangesAsync();
+                }
+
+                // Kiểm tra số dư ví học sinh
+                if (studentWallet.IsFrozen)
+                    throw new InvalidOperationException("Ví của bạn đã bị khóa. Vui lòng liên hệ admin.");
+
+                if (studentWallet.Balance < CONNECTION_FEE)
+                    throw new InvalidOperationException($"Số dư không đủ. Cần {CONNECTION_FEE:N0} VND (phí kết nối), hiện có {studentWallet.Balance:N0} VND.");
+
+                // Trừ phí kết nối từ ví học sinh và cộng vào ví admin
+                studentWallet.Balance -= CONNECTION_FEE;
+                adminWallet.Balance += CONNECTION_FEE;
+
+                await _mainUow.Wallets.Update(studentWallet);
+                await _mainUow.Wallets.Update(adminWallet);
+
+                // Tạo transaction records
+                await _mainUow.Transactions.AddAsync(new Transaction
+                {
+                    WalletId = studentWallet.Id,
+                    Type = TransactionType.PayEscrow, // Dùng PayEscrow type cho phí kết nối
+                    Status = TransactionStatus.Succeeded,
+                    Amount = -CONNECTION_FEE,
+                    Note = $"Phí kết nối lớp học offline {dto.ClassId}",
+                    CounterpartyUserId = _systemWalletOptions.SystemWalletUserId
+                });
+
+                await _mainUow.Transactions.AddAsync(new Transaction
+                {
+                    WalletId = adminWallet.Id,
+                    Type = TransactionType.EscrowIn, // Dùng EscrowIn type
+                    Status = TransactionStatus.Succeeded,
+                    Amount = CONNECTION_FEE,
+                    Note = $"Nhận phí kết nối lớp học offline {dto.ClassId} từ học sinh",
+                    CounterpartyUserId = studentUserId
+                });
+
                 newAssign.PaymentStatus = PaymentStatus.Paid;
                 await _uow.ClassAssigns.UpdateAsync(newAssign);
+                await _mainUow.SaveChangesAsync();
                 await _uow.SaveChangesAsync();
             }
             else
@@ -720,10 +787,17 @@ namespace BusinessLayer.Service.ScheduleService
                     Console.WriteLine($"[WithdrawFromClassAsync] Đã xóa {studentAttendances.Count()} attendance records của học sinh {targetStudentId}");
                 }
 
+                // Save changes để PaymentStatus = Refunded được commit vào database
+                // TRƯỚC KHI đếm lại CurrentStudentCount
+                await _uow.SaveChangesAsync();
+                await _mainUow.SaveChangesAsync();
+
                 // Tính lại CurrentStudentCount dựa trên số ClassAssign thực tế có PaymentStatus = Paid
                 // Đảm bảo tính chính xác, tránh lỗi khi có học sinh rút hoặc có vấn đề với transaction
-                var actualPaidCount = await _context.ClassAssigns
-                    .CountAsync(ca => ca.ClassId == classId && ca.PaymentStatus == PaymentStatus.Paid);
+                // LƯU Ý: Phải SaveChanges TRƯỚC để PaymentStatus = Refunded được commit, nếu không CountAsync sẽ vẫn đếm được assignment cũ
+                // Sử dụng _uow.ClassAssigns.GetByClassIdAsync thay vì _context.ClassAssigns.CountAsync để đảm bảo query từ cùng DbContext với assignment đã được update
+                var allClassAssigns = await _uow.ClassAssigns.GetByClassIdAsync(classId, includeStudent: false);
+                var actualPaidCount = allClassAssigns.Count(ca => ca.PaymentStatus == PaymentStatus.Paid && ca.DeletedAt == null);
                 var oldCount = targetClass.CurrentStudentCount;
                 targetClass.CurrentStudentCount = actualPaidCount;
                 Console.WriteLine($"[WithdrawFromClassAsync] Cập nhật CurrentStudentCount cho lớp {classId}: {oldCount} → {actualPaidCount}");
@@ -959,11 +1033,78 @@ namespace BusinessLayer.Service.ScheduleService
             // Gọi PayEscrowAsync để tạo escrow record, chuyển tiền vào ví admin và cập nhật PaymentStatus = Paid
             // PayEscrowAsync sẽ tự quản lý transaction riêng của nó
             // Truyền ClassAssignId để tránh query lại và tracking conflict
-            // Offline class: không thu học phí/escrow, đánh dấu Paid ngay
+            // Offline class: thu phí kết nối 50,000 VND, đánh dấu Paid ngay
             if (classEntity.Mode == ClassMode.Offline)
             {
+                const decimal CONNECTION_FEE = 50000m; // Phí kết nối: 50,000 VND
+                
+                // Đảm bảo wallets đã tồn tại
+                var studentWallet = await _mainUow.Wallets.GetByUserIdAsync(studentUserId);
+                if (studentWallet == null)
+                {
+                    studentWallet = new Wallet
+                    {
+                        UserId = studentUserId,
+                        Balance = 0,
+                        Currency = "VND",
+                        IsFrozen = false
+                    };
+                    await _mainUow.Wallets.AddAsync(studentWallet);
+                    await _mainUow.SaveChangesAsync();
+                }
+
+                var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
+                if (adminWallet == null)
+                {
+                    adminWallet = new Wallet
+                    {
+                        UserId = _systemWalletOptions.SystemWalletUserId,
+                        Balance = 0,
+                        Currency = "VND",
+                        IsFrozen = false
+                    };
+                    await _mainUow.Wallets.AddAsync(adminWallet);
+                    await _mainUow.SaveChangesAsync();
+                }
+
+                // Kiểm tra số dư ví học sinh
+                if (studentWallet.IsFrozen)
+                    throw new InvalidOperationException("Ví của bạn đã bị khóa. Vui lòng liên hệ admin.");
+
+                if (studentWallet.Balance < CONNECTION_FEE)
+                    throw new InvalidOperationException($"Số dư không đủ. Cần {CONNECTION_FEE:N0} VND (phí kết nối), hiện có {studentWallet.Balance:N0} VND.");
+
+                // Trừ phí kết nối từ ví học sinh và cộng vào ví admin
+                studentWallet.Balance -= CONNECTION_FEE;
+                adminWallet.Balance += CONNECTION_FEE;
+
+                await _mainUow.Wallets.Update(studentWallet);
+                await _mainUow.Wallets.Update(adminWallet);
+
+                // Tạo transaction records
+                await _mainUow.Transactions.AddAsync(new Transaction
+                {
+                    WalletId = studentWallet.Id,
+                    Type = TransactionType.PayEscrow, // Dùng PayEscrow type cho phí kết nối
+                    Status = TransactionStatus.Succeeded,
+                    Amount = -CONNECTION_FEE,
+                    Note = $"Phí kết nối lớp học offline {classId}",
+                    CounterpartyUserId = _systemWalletOptions.SystemWalletUserId
+                });
+
+                await _mainUow.Transactions.AddAsync(new Transaction
+                {
+                    WalletId = adminWallet.Id,
+                    Type = TransactionType.EscrowIn, // Dùng EscrowIn type
+                    Status = TransactionStatus.Succeeded,
+                    Amount = CONNECTION_FEE,
+                    Note = $"Nhận phí kết nối lớp học offline {classId} từ học sinh",
+                    CounterpartyUserId = studentUserId
+                });
+
                 targetAssign.PaymentStatus = PaymentStatus.Paid;
                 await _uow.ClassAssigns.UpdateAsync(targetAssign);
+                await _mainUow.SaveChangesAsync();
                 await _uow.SaveChangesAsync();
             }
             else
