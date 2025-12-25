@@ -65,18 +65,18 @@ public class WithdrawalService : IWithdrawalService
         using var tx = await _context.Database.BeginTransactionAsync(ct);
         try
         {
-            // Create withdrawal request for history
+            // Create withdrawal request - Tự động hoàn thành ngay, không cần admin phê duyệt
             var request = new WithdrawalRequest
             {
                 Id = Guid.NewGuid().ToString(),
                 UserId = userId,
                 Amount = dto.Amount,
                 Method = dto.Method,
-                Status = WithdrawalStatus.Completed, // Immediately completed
+                Status = WithdrawalStatus.Completed, // Tự động hoàn thành ngay, không cần admin phê duyệt
                 RecipientInfo = dto.RecipientInfo.Trim(),
                 RecipientName = dto.RecipientName?.Trim(),
                 Note = dto.Note?.Trim(),
-                ProcessedAt = DateTimeHelper.VietnamNow, // Processed immediately
+                ProcessedAt = DateTimeHelper.VietnamNow, // Xử lý ngay lập tức
                 CreatedAt = DateTimeHelper.VietnamNow,
                 UpdatedAt = DateTimeHelper.VietnamNow
             };
