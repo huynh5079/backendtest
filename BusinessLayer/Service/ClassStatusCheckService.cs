@@ -69,8 +69,10 @@ namespace BusinessLayer.Service
             var dueClasses = await _uow.Classes.GetAllAsync(
                 filter: c => c.DeletedAt == null &&
                              c.Status == ClassStatus.Pending &&
-                             c.ClassStartDate != null &&
-                             c.ClassStartDate <= now
+                             c.CurrentStudentCount > 0
+                             // c.Status == ClassStatus.Pending &&
+                             // c.ClassStartDate != null &&
+                             //c.ClassStartDate <= now
             );
 
             int count = 0;
