@@ -58,10 +58,10 @@ public class ClassRequestService : IClassRequestService
         var targetStudentProfileId = await ResolveTargetStudentProfileIdAsync(actorUserId, userRole, dto.StudentUserId);
 
         // Phí tạo request: 30,000 VND
-        const decimal REQUEST_CREATION_FEE = 30000m;
+        const decimal REQUEST_CREATION_FEE = 50000m;
         
         // Phí kết nối khi tutor chấp nhận offline request: 30,000 VND (giống phí tạo request)
-        const decimal CONNECTION_FEE = 30000m;
+        const decimal CONNECTION_FEE = 50000m;
 
         // Lấy studentUserId từ targetStudentProfileId
         var studentProfile = await _mainUow.StudentProfiles.GetAsync(

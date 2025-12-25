@@ -368,12 +368,62 @@ namespace BusinessLayer.Service.ScheduleService
                     }
 
                     // create schedule for class based on request schedule
-                    var scheduleEndDate = await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
-                        newClass.Id,
-                        application.TutorId,
-                        request.ClassStartDate ?? DateTimeHelper.VietnamNow,
-                        request.ClassRequestSchedules //Use request scheduler
-                    );
+                    Console.WriteLine($"[AcceptApplicationAsync] Bắt đầu sinh lịch cho lớp 1-1 {newClass.Id}:");
+                    Console.WriteLine($"  - TutorId: {application.TutorId}");
+                    Console.WriteLine($"  - ClassStartDate: {request.ClassStartDate?.ToString("dd/MM/yyyy HH:mm:ss") ?? "null"}");
+                    Console.WriteLine($"  - StartDate (dùng để sinh lịch): {(request.ClassStartDate ?? DateTimeHelper.VietnamNow):dd/MM/yyyy HH:mm:ss}");
+                    Console.WriteLine($"  - Số ClassRequestSchedules: {request.ClassRequestSchedules?.Count() ?? 0}");
+                    if (request.ClassRequestSchedules != null && request.ClassRequestSchedules.Any())
+                    {
+                        Console.WriteLine($"  - ClassRequestSchedules: {string.Join(", ", request.ClassRequestSchedules.Select(r => $"DayOfWeek={r.DayOfWeek}, StartTime={r.StartTime}, EndTime={r.EndTime}"))}");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"  - ⚠️ CẢNH BÁO: Không có ClassRequestSchedules để sinh lịch!");
+                    }
+                    
+                    DateTime? scheduleEndDate = null;
+                    try
+                    {
+                        scheduleEndDate = await _scheduleGenerationService.GenerateScheduleFromRequestAsync(
+                            newClass.Id,
+                            application.TutorId,
+                            request.ClassStartDate ?? DateTimeHelper.VietnamNow,
+                            request.ClassRequestSchedules //Use request scheduler
+                        );
+                        
+                        Console.WriteLine($"[AcceptApplicationAsync] Kết quả sinh lịch cho lớp {newClass.Id}:");
+                        Console.WriteLine($"  - ScheduleEndDate: {scheduleEndDate?.ToString("dd/MM/yyyy HH:mm:ss") ?? "null"}");
+                        
+                        // Kiểm tra số lessons và schedule entries đã được thêm vào context (chưa SaveChanges)
+                        var lessonsInContext = _context.ChangeTracker.Entries<Lesson>()
+                            .Where(e => e.Entity.ClassId == newClass.Id && e.State == EntityState.Added)
+                            .Count();
+                        var scheduleEntriesInContext = _context.ChangeTracker.Entries<ScheduleEntry>()
+                            .Where(e => e.Entity.LessonId != null && 
+                                       _context.ChangeTracker.Entries<Lesson>()
+                                           .Any(le => le.Entity.Id == e.Entity.LessonId && 
+                                                      le.Entity.ClassId == newClass.Id && 
+                                                      le.State == EntityState.Added) &&
+                                       e.State == EntityState.Added)
+                            .Count();
+                        
+                        Console.WriteLine($"[AcceptApplicationAsync] Đã thêm vào context (chưa SaveChanges):");
+                        Console.WriteLine($"  - Số lessons: {lessonsInContext}");
+                        Console.WriteLine($"  - Số schedule entries: {scheduleEntriesInContext}");
+                        
+                        if (lessonsInContext == 0 || scheduleEntriesInContext == 0)
+                        {
+                            Console.WriteLine($"  - ⚠️ CẢNH BÁO: Không có lessons hoặc schedule entries nào được tạo!");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[AcceptApplicationAsync] ❌ LỖI khi sinh lịch cho lớp {newClass.Id}: {ex.Message}");
+                        Console.WriteLine($"  - StackTrace: {ex.StackTrace}");
+                        // Không throw exception, vẫn tiếp tục lưu class và các thông tin khác
+                        // Lịch có thể được sinh sau khi học sinh thanh toán
+                    }
 
                     // SAVE ALL
                     await _uow.SaveChangesAsync();

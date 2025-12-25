@@ -917,9 +917,17 @@ namespace BusinessLayer.Service.ScheduleService
         {
             string targetStudentId = await ResolveTargetStudentProfileIdAsync(actorUserId, userRole, studentId);
 
-            var classAssigns = await _uow.ClassAssigns.GetByStudentIdAsync(targetStudentId, includeClass: true);
+            var allClassAssigns = await _uow.ClassAssigns.GetByStudentIdAsync(targetStudentId, includeClass: true);
 
-            return classAssigns.Select(ca => new MyEnrolledClassesDto
+            // Chỉ lấy lớp học chưa bị rút: PaymentStatus != Refunded và DeletedAt == null
+            // Lọc để chỉ hiển thị lớp học đang active (chưa rút đăng ký)
+            var activeClassAssigns = allClassAssigns
+                .Where(ca => ca.PaymentStatus != PaymentStatus.Refunded 
+                          && ca.DeletedAt == null
+                          && ca.Class != null) // Đảm bảo Class không bị null
+                .ToList();
+
+            return activeClassAssigns.Select(ca => new MyEnrolledClassesDto
             {
                 ClassId = ca.ClassId ?? string.Empty,
                 ClassTitle = ca.Class?.Title ?? "N/A",
@@ -1441,10 +1449,18 @@ namespace BusinessLayer.Service.ScheduleService
             if (targetClass == null)
                 throw new KeyNotFoundException($"Không tìm thấy lớp học với ID '{classId}'.");
 
-            // Get all enrollments for this class
-            var classAssigns = await _uow.ClassAssigns.GetByClassIdAsync(classId, includeStudent: true);
+            // Get all enrollments for this class - chỉ lấy học sinh đã thanh toán và đã được phê duyệt
+            var allClassAssigns = await _uow.ClassAssigns.GetByClassIdAsync(classId, includeStudent: true);
+            
+            // Filter: chỉ lấy học sinh đã thanh toán (PaymentStatus = Paid) và đã được phê duyệt (ApprovalStatus = Approved)
+            // Loại bỏ học sinh đã bị hủy (PaymentStatus = Refunded)
+            var activeClassAssigns = allClassAssigns
+                .Where(ca => ca.PaymentStatus == PaymentStatus.Paid 
+                          && ca.ApprovalStatus == ApprovalStatus.Approved
+                          && ca.DeletedAt == null) // Chỉ lấy học sinh chưa bị xóa
+                .ToList();
 
-            return classAssigns.Select(ca => new StudentEnrollmentDto
+            return activeClassAssigns.Select(ca => new StudentEnrollmentDto
             {
                 StudentId = ca.StudentId ?? string.Empty,
                 StudentUserId = ca.Student?.UserId,

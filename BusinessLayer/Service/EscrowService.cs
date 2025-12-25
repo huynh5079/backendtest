@@ -620,7 +620,8 @@ namespace BusinessLayer.Service
         }
 
         /// <summary>
-        /// Hoàn thành khóa học: Hoàn cọc + Giải ngân học phí + Commission
+        /// Hoàn thành khóa học: Giải ngân học phí (bao gồm tiền cọc) + Commission
+        /// Tiền cọc sẽ được cộng vào phí dạy học thay vì hoàn lại riêng
         /// </summary>
         public async Task<OperationResult> ReleaseAsync(string adminUserId, ReleaseEscrowRequest req, CancellationToken ct = default)
         {
@@ -644,20 +645,34 @@ namespace BusinessLayer.Service
             var commission = Math.Round(esc.GrossAmount * esc.CommissionRateSnapshot, 2, MidpointRounding.AwayFromZero);
             var net = esc.GrossAmount - commission;
 
-            // Bước 2: Giải ngân học phí (net) cho tutor
-            if (adminWallet.Balance < net)
-                return new OperationResult { Status = "Fail", Message = "Số dư admin không đủ để giải ngân" };
+            // Bước 2: Tính tổng số tiền giải ngân (net + tiền cọc nếu có)
+            // Tiền cọc được cộng vào phí dạy học thay vì hoàn lại riêng
+            decimal totalPayout = net;
+            decimal depositAmount = 0;
+            
+            if (hasDeposit && tutorDeposit != null)
+            {
+                depositAmount = tutorDeposit.DepositAmount;
+                totalPayout = net + depositAmount; // Cộng tiền cọc vào phí dạy học
+            }
 
-            adminWallet.Balance -= net;
-            tutorWallet.Balance += net;
+            // Bước 3: Kiểm tra số dư admin
+            if (adminWallet.Balance < totalPayout)
+                return new OperationResult { Status = "Fail", Message = $"Số dư admin không đủ để giải ngân. Cần {totalPayout:N0} VND, hiện có {adminWallet.Balance:N0} VND." };
+
+            // Bước 4: Giải ngân tổng số tiền (net + tiền cọc) cho tutor trong 1 giao dịch
+            adminWallet.Balance -= totalPayout;
+            tutorWallet.Balance += totalPayout;
 
             await _uow.Transactions.AddAsync(new Transaction
             {
                 WalletId = adminWallet.Id,
                 Type = TransactionType.PayoutOut,
                 Status = TransactionStatus.Succeeded,
-                Amount = -net,
-                Note = $"Release payout for escrow {esc.Id}",
+                Amount = -totalPayout,
+                Note = hasDeposit && tutorDeposit != null
+                    ? $"Release payout for escrow {esc.Id} (học phí {net:N0} VND + tiền cọc {depositAmount:N0} VND)"
+                    : $"Release payout for escrow {esc.Id}",
                 CounterpartyUserId = esc.TutorUserId
             }, ct);
 
@@ -666,50 +681,22 @@ namespace BusinessLayer.Service
                 WalletId = tutorWallet.Id,
                 Type = TransactionType.PayoutIn,
                 Status = TransactionStatus.Succeeded,
-                Amount = net,
-                Note = $"Payout received for escrow {esc.Id}",
+                Amount = totalPayout,
+                Note = hasDeposit && tutorDeposit != null
+                    ? $"Payout received for escrow {esc.Id} (học phí {net:N0} VND + tiền cọc {depositAmount:N0} VND)"
+                    : $"Payout received for escrow {esc.Id}",
                 CounterpartyUserId = adminUserId
             }, ct);
 
-            // Bước 3: Hoàn cọc cho tutor (chỉ 1 lần cho cả lớp, không phải từng escrow)
-            // Chỉ hoàn cọc nếu có deposit và deposit status = Held
+            // Bước 5: Cập nhật trạng thái deposit (đã được cộng vào phí dạy học)
             if (hasDeposit && tutorDeposit != null)
             {
-                var depositAmount = tutorDeposit.DepositAmount;
-                
-                if (adminWallet.Balance < depositAmount)
-                    return new OperationResult { Status = "Fail", Message = "Số dư admin không đủ để hoàn cọc" };
-
-                adminWallet.Balance -= depositAmount;
-                tutorWallet.Balance += depositAmount;
-
-                await _uow.Transactions.AddAsync(new Transaction
-                {
-                    WalletId = adminWallet.Id,
-                    Type = TransactionType.DepositRefundOut,
-                    Status = TransactionStatus.Succeeded,
-                    Amount = -depositAmount,
-                    Note = $"Hoàn cọc cho tutor từ lớp {esc.ClassId}",
-                    CounterpartyUserId = esc.TutorUserId
-                }, ct);
-
-                await _uow.Transactions.AddAsync(new Transaction
-                {
-                    WalletId = tutorWallet.Id,
-                    Type = TransactionType.DepositRefundIn,
-                    Status = TransactionStatus.Succeeded,
-                    Amount = depositAmount,
-                    Note = $"Nhận hoàn cọc từ lớp {esc.ClassId}",
-                    CounterpartyUserId = adminUserId
-                }, ct);
-
-                // Cập nhật trạng thái deposit (chỉ 1 lần)
-                tutorDeposit.Status = TutorDepositStatus.Refunded;
+                tutorDeposit.Status = TutorDepositStatus.Refunded; // Refunded = đã áp dụng vào phí dạy học
                 tutorDeposit.RefundedAt = DateTimeHelper.VietnamNow;
                 await _uow.TutorDepositEscrows.UpdateAsync(tutorDeposit);
             }
 
-            // Bước 4: Ghi sổ commission (không đổi số dư)
+            // Bước 6: Ghi sổ commission (không đổi số dư)
             await _uow.Transactions.AddAsync(new Transaction
             {
                 WalletId = adminWallet.Id,
@@ -723,7 +710,7 @@ namespace BusinessLayer.Service
             // Cập nhật trạng thái escrow
             esc.Status = EscrowStatus.Released;
             esc.ReleasedAt = DateTimeHelper.VietnamNow;
-            esc.ReleasedAmount = net; // Track đã release bao nhiêu
+            esc.ReleasedAmount = net; // Track đã release học phí (không bao gồm tiền cọc trong ReleasedAmount)
 
             await _uow.Wallets.Update(adminWallet);
             await _uow.Wallets.Update(tutorWallet);
@@ -731,35 +718,18 @@ namespace BusinessLayer.Service
             await _uow.SaveChangesAsync();
 
             // Gửi notification cho tutor
-            if (hasDeposit && tutorDeposit != null)
-            {
-                var totalReceived = net + tutorDeposit.DepositAmount;
-                var notification = await _notificationService.CreateEscrowNotificationAsync(
-                    esc.TutorUserId,
-                    NotificationType.PayoutReceived,
-                    totalReceived,
-                    esc.ClassId,
-                    esc.Id,
-                    ct);
-                await _uow.SaveChangesAsync();
-                await _notificationService.SendRealTimeNotificationAsync(esc.TutorUserId, notification, ct);
-            }
-            else
-            {
-                // Chỉ gửi notification cho payout (không có deposit)
-                var notification = await _notificationService.CreateEscrowNotificationAsync(
-                    esc.TutorUserId,
-                    NotificationType.PayoutReceived,
-                    net,
-                    esc.ClassId,
-                    esc.Id,
-                    ct);
-                await _uow.SaveChangesAsync();
-                await _notificationService.SendRealTimeNotificationAsync(esc.TutorUserId, notification, ct);
-            }
+            var notification = await _notificationService.CreateEscrowNotificationAsync(
+                esc.TutorUserId,
+                NotificationType.PayoutReceived,
+                totalPayout,
+                esc.ClassId,
+                esc.Id,
+                ct);
+            await _uow.SaveChangesAsync();
+            await _notificationService.SendRealTimeNotificationAsync(esc.TutorUserId, notification, ct);
 
             var message = hasDeposit && tutorDeposit != null
-                ? $"Đã giải ngân {net:N0} VND học phí + hoàn {tutorDeposit.DepositAmount:N0} VND cọc. Commission: {commission:N0} VND."
+                ? $"Đã giải ngân {totalPayout:N0} VND (học phí {net:N0} VND + tiền cọc {depositAmount:N0} VND đã cộng vào). Commission: {commission:N0} VND."
                 : $"Đã giải ngân {net:N0} VND học phí. Commission: {commission:N0} VND.";
             return new OperationResult { Status = "Ok", Message = message };
         }
