@@ -280,30 +280,60 @@ namespace BusinessLayer.Service.ScheduleService
                     classEntity.CurrentStudentCount = actualPaidCount;
                     Console.WriteLine($"[AssignRecurringClassAsync] Cập nhật CurrentStudentCount cho lớp {dto.ClassId}: {oldCount} → {actualPaidCount} (sau khi đăng ký, chưa thanh toán nên có thể chưa tăng)");
 
-                    // Chỉ chuyển sang Ongoing khi ĐÃ ĐẾN NGÀY BẮT ĐẦU VÀ (đủ số lượng HOẶC là lớp 1-1 HOẶC có ít nhất 1 học sinh đã thanh toán)
-                    // Nếu đủ số lượng nhưng CHƯA đến ngày bắt đầu → vẫn ở Pending
-                    var now = DateTimeHelper.VietnamNow;
-                    // So sánh ngày (không so sánh giờ) để đảm bảo chính xác
-                    var hasReachedStartDate = classEntity.ClassStartDate == null || 
-                                             classEntity.ClassStartDate.Value.Date <= now.Date;
-                    
-                    if (hasReachedStartDate && 
-                        (classEntity.CurrentStudentCount >= classEntity.StudentLimit || 
-                         classEntity.StudentLimit == 1 ||
-                         classEntity.CurrentStudentCount > 0))
+                    // Logic chuyển sang Ongoing:
+                    // - Lớp ONLINE: Cần học sinh thanh toán + gia sư đặt cọc (KHÔNG CẦN đợi ngày bắt đầu)
+                    // - Lớp OFFLINE: Cần đến ngày bắt đầu + có học sinh thanh toán
+                    if (classEntity.Mode == ClassMode.Online)
                     {
-                        classEntity.Status = ClassStatus.Ongoing;
+                        // Lớp ONLINE: Kiểm tra học sinh thanh toán + gia sư đặt cọc
+                        var hasPaidStudents = classEntity.CurrentStudentCount > 0;
+                        var tutorDeposit = await _mainUow.TutorDepositEscrows.GetByClassIdAsync(classEntity.Id);
+                        var hasTutorDeposit = tutorDeposit != null && tutorDeposit.Status == TutorDepositStatus.Held;
+                        
+                        Console.WriteLine($"[AssignRecurringClassAsync] Kiểm tra điều kiện chuyển sang Ongoing cho lớp ONLINE {dto.ClassId}:");
+                        Console.WriteLine($"  - HasPaidStudents: {hasPaidStudents} (CurrentStudentCount: {classEntity.CurrentStudentCount})");
+                        Console.WriteLine($"  - HasTutorDeposit: {hasTutorDeposit} (Deposit Status: {tutorDeposit?.Status})");
+                        
+                        if (hasPaidStudents && hasTutorDeposit)
+                        {
+                            var oldStatus = classEntity.Status;
+                            classEntity.Status = ClassStatus.Ongoing;
+                            Console.WriteLine($"[AssignRecurringClassAsync] ✅ Lớp {dto.ClassId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán + gia sư đã đặt cọc)");
+                        }
+                        else
+                        {
+                            // Chưa đủ điều kiện → giữ nguyên Pending
+                            if (classEntity.Status != ClassStatus.Pending)
+                            {
+                                classEntity.Status = ClassStatus.Pending;
+                            }
+                            Console.WriteLine($"[AssignRecurringClassAsync] ⏳ Lớp {dto.ClassId} vẫn ở Pending (chưa đủ điều kiện: hasPaidStudents={hasPaidStudents}, hasTutorDeposit={hasTutorDeposit})");
+                        }
                     }
                     else
                     {
-                        // Chưa đến ngày bắt đầu hoặc chưa đủ điều kiện → giữ nguyên Pending
-                        // Không set status ở đây để tránh ghi đè status hiện tại
-                        if (classEntity.Status != ClassStatus.Pending)
+                        // Lớp OFFLINE: Chỉ cần có học sinh thanh toán → chuyển sang Ongoing ngay (KHÔNG CẦN đợi ngày bắt đầu)
+                        var hasPaidStudents = classEntity.CurrentStudentCount > 0;
+                        
+                        Console.WriteLine($"[AssignRecurringClassAsync] Kiểm tra điều kiện chuyển sang Ongoing cho lớp OFFLINE {dto.ClassId}:");
+                        Console.WriteLine($"  - HasPaidStudents: {hasPaidStudents} (CurrentStudentCount: {classEntity.CurrentStudentCount})");
+                        
+                        if (hasPaidStudents)
                         {
-                            classEntity.Status = ClassStatus.Pending;
+                            var oldStatus = classEntity.Status;
+                            classEntity.Status = ClassStatus.Ongoing;
+                            Console.WriteLine($"[AssignRecurringClassAsync] ✅ Lớp OFFLINE {dto.ClassId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán)");
+                        }
+                        else
+                        {
+                            // Chưa có học sinh thanh toán → giữ nguyên Pending
+                            if (classEntity.Status != ClassStatus.Pending)
+                            {
+                                classEntity.Status = ClassStatus.Pending;
+                            }
+                            Console.WriteLine($"[AssignRecurringClassAsync] ⏳ Lớp OFFLINE {dto.ClassId} vẫn ở Pending (chưa có học sinh thanh toán)");
                         }
                     }
-                    // Chưa đến ngày bắt đầu hoặc chưa đủ điều kiện → Pending wait Background Job to start when class start date reached
 
                     await _uow.Classes.UpdateAsync(classEntity);
 
@@ -1156,31 +1186,75 @@ namespace BusinessLayer.Service.ScheduleService
                         Console.WriteLine($"  - StudentId: {ca.StudentId}, PaymentStatus: {ca.PaymentStatus}, DeletedAt: {ca.DeletedAt}");
                     }
 
-                    // Chỉ chuyển sang Ongoing khi ĐÃ ĐẾN NGÀY BẮT ĐẦU
-                    var now = DateTimeHelper.VietnamNow;
-                    // So sánh ngày (không so sánh giờ) để đảm bảo chính xác
-                    var hasReachedStartDate = classEntity.ClassStartDate == null || 
-                                             classEntity.ClassStartDate.Value.Date <= now.Date;
-                    
-                    if (hasReachedStartDate)
+                    // Logic chuyển sang Ongoing:
+                    // - Lớp ONLINE: Cần học sinh thanh toán + gia sư đặt cọc (KHÔNG CẦN đợi ngày bắt đầu)
+                    // - Lớp OFFLINE: Cần đến ngày bắt đầu + có học sinh thanh toán
+                    if (classEntity.Mode == ClassMode.Online)
                     {
-                        classEntity.Status = ClassStatus.Ongoing;
-                        await _uow.Classes.UpdateAsync(classEntity);
+                        // Lớp ONLINE: Kiểm tra học sinh thanh toán + gia sư đặt cọc
+                        var hasPaidStudents = classEntity.CurrentStudentCount > 0;
+                        var tutorDeposit = await _mainUow.TutorDepositEscrows.GetByClassIdAsync(classEntity.Id);
+                        var hasTutorDeposit = tutorDeposit != null && tutorDeposit.Status == TutorDepositStatus.Held;
                         
-                        // Sinh lesson cho flow 1-1 sau khi lớp chuyển sang Ongoing
-                        await GenerateLessonsIfNeededAsync(classEntity);
+                        Console.WriteLine($"[ConfirmClassPaymentAsync] Kiểm tra điều kiện chuyển sang Ongoing cho lớp ONLINE {classId}:");
+                        Console.WriteLine($"  - HasPaidStudents: {hasPaidStudents} (CurrentStudentCount: {classEntity.CurrentStudentCount})");
+                        Console.WriteLine($"  - HasTutorDeposit: {hasTutorDeposit} (Deposit Status: {tutorDeposit?.Status})");
+                        
+                        if (hasPaidStudents && hasTutorDeposit)
+                        {
+                            var oldStatus = classEntity.Status;
+                            classEntity.Status = ClassStatus.Ongoing;
+                            await _uow.Classes.UpdateAsync(classEntity);
+                            Console.WriteLine($"[ConfirmClassPaymentAsync] ✅ Lớp {classId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán + gia sư đã đặt cọc)");
+                            
+                            // Sinh lesson cho flow 1-1 sau khi lớp chuyển sang Ongoing
+                            await GenerateLessonsIfNeededAsync(classEntity);
+                        }
+                        else
+                        {
+                            // Chưa đủ điều kiện → đảm bảo vẫn ở Pending
+                            if (classEntity.Status != ClassStatus.Pending)
+                            {
+                                classEntity.Status = ClassStatus.Pending;
+                            }
+                            await _uow.Classes.UpdateAsync(classEntity);
+                            Console.WriteLine($"[ConfirmClassPaymentAsync] ⏳ Lớp {classId} vẫn ở Pending (chưa đủ điều kiện: hasPaidStudents={hasPaidStudents}, hasTutorDeposit={hasTutorDeposit})");
+                            
+                            // Vẫn sinh lịch ngay (không cần đợi đến ngày bắt đầu)
+                            await GenerateLessonsOnPaymentAsync(classEntity);
+                        }
                     }
                     else
                     {
-                        // Chưa đến ngày bắt đầu → đảm bảo vẫn ở Pending
-                        if (classEntity.Status != ClassStatus.Pending)
-                        {
-                            classEntity.Status = ClassStatus.Pending;
-                        }
-                        await _uow.Classes.UpdateAsync(classEntity);
+                        // Lớp OFFLINE: Chỉ cần có học sinh thanh toán → chuyển sang Ongoing ngay (KHÔNG CẦN đợi ngày bắt đầu)
+                        var hasPaidStudents = classEntity.CurrentStudentCount > 0;
                         
-                        // Vẫn sinh lịch ngay (không cần đợi đến ngày bắt đầu)
-                        await GenerateLessonsOnPaymentAsync(classEntity);
+                        Console.WriteLine($"[ConfirmClassPaymentAsync] Kiểm tra điều kiện chuyển sang Ongoing cho lớp OFFLINE {classId}:");
+                        Console.WriteLine($"  - HasPaidStudents: {hasPaidStudents} (CurrentStudentCount: {classEntity.CurrentStudentCount})");
+                        
+                        if (hasPaidStudents)
+                        {
+                            var oldStatus = classEntity.Status;
+                            classEntity.Status = ClassStatus.Ongoing;
+                            await _uow.Classes.UpdateAsync(classEntity);
+                            Console.WriteLine($"[ConfirmClassPaymentAsync] ✅ Lớp OFFLINE {classId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán)");
+                            
+                            // Sinh lesson cho flow 1-1 sau khi lớp chuyển sang Ongoing
+                            await GenerateLessonsIfNeededAsync(classEntity);
+                        }
+                        else
+                        {
+                            // Chưa có học sinh thanh toán → đảm bảo vẫn ở Pending
+                            if (classEntity.Status != ClassStatus.Pending)
+                            {
+                                classEntity.Status = ClassStatus.Pending;
+                            }
+                            await _uow.Classes.UpdateAsync(classEntity);
+                            Console.WriteLine($"[ConfirmClassPaymentAsync] ⏳ Lớp OFFLINE {classId} vẫn ở Pending (chưa có học sinh thanh toán)");
+                            
+                            // Vẫn sinh lịch ngay (không cần đợi đến ngày bắt đầu)
+                            await GenerateLessonsOnPaymentAsync(classEntity);
+                        }
                     }
 
                     await _uow.SaveChangesAsync();

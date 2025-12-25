@@ -48,35 +48,58 @@ namespace BusinessLayer.Service
         /// <summary>
         /// Kiểm tra xem lớp có đủ điều kiện để chuyển sang trạng thái "Ongoing" không
         /// Điều kiện:
-        /// 1. Đến ngày bắt đầu học (ClassStartDate <= DateTime.Now hoặc null)
-        /// 2. Có đủ số học sinh đã đóng tiền (ít nhất 1 học sinh có PaymentStatus = Paid)
-        /// 3. Gia sư đã đặt cọc (có TutorDepositEscrow với Status = Held)
+        /// - Lớp ONLINE: Cần học sinh thanh toán + gia sư đặt cọc (KHÔNG CẦN đợi ngày bắt đầu)
+        /// - Lớp OFFLINE: Cần đến ngày bắt đầu + có học sinh thanh toán
         /// </summary>
         private async Task<bool> CanClassStartAsync(Class classEntity, CancellationToken ct = default)
         {
-            // 1. Kiểm tra ngày bắt đầu học
-            if (classEntity.ClassStartDate.HasValue && classEntity.ClassStartDate.Value > DateTimeHelper.VietnamNow)
-            {
-                return false; // Chưa đến ngày bắt đầu
-            }
-
-            // 2. Kiểm tra có học sinh đã đóng tiền chưa
+            // 1. Kiểm tra có học sinh đã đóng tiền chưa
             var paidStudents = await _uow.ClassAssigns.GetAllAsync(
                 filter: ca => ca.ClassId == classEntity.Id && ca.PaymentStatus == PaymentStatus.Paid);
 
+            Console.WriteLine($"[CanClassStartAsync] Kiểm tra điều kiện cho lớp {classEntity.Id}:");
+            Console.WriteLine($"  - Mode: {classEntity.Mode}");
+            Console.WriteLine($"  - Số học sinh đã thanh toán (PaymentStatus = Paid): {paidStudents.Count()}");
+            Console.WriteLine($"  - CurrentStudentCount trong Class: {classEntity.CurrentStudentCount}");
+            
+            // Debug: Log tất cả ClassAssigns
+            var allClassAssigns = await _uow.ClassAssigns.GetAllAsync(
+                filter: ca => ca.ClassId == classEntity.Id);
+            Console.WriteLine($"[CanClassStartAsync] Tất cả ClassAssigns của lớp {classEntity.Id}:");
+            foreach (var ca in allClassAssigns)
+            {
+                Console.WriteLine($"  - StudentId: {ca.StudentId}, PaymentStatus: {ca.PaymentStatus}, DeletedAt: {ca.DeletedAt}");
+            }
+
             if (!paidStudents.Any())
             {
+                Console.WriteLine($"[CanClassStartAsync] ❌ Chưa có học sinh nào đóng tiền");
                 return false; // Chưa có học sinh nào đóng tiền
             }
 
-            // 3. Kiểm tra gia sư đã đặt cọc chưa
-            var deposit = await _uow.TutorDepositEscrows.GetByClassIdAsync(classEntity.Id, ct);
-            if (deposit == null || deposit.Status != TutorDepositStatus.Held)
+            // 2. Logic khác nhau cho ONLINE và OFFLINE
+            if (classEntity.Mode == ClassMode.Online)
             {
-                return false; // Gia sư chưa đặt cọc
+                // Lớp ONLINE: Chỉ cần học sinh thanh toán + gia sư đặt cọc (KHÔNG CẦN đợi ngày bắt đầu)
+                var deposit = await _uow.TutorDepositEscrows.GetByClassIdAsync(classEntity.Id, ct);
+                Console.WriteLine($"[CanClassStartAsync] Lớp ONLINE - Kiểm tra tutor deposit:");
+                Console.WriteLine($"  - Deposit: {(deposit != null ? "Có" : "Không")}");
+                Console.WriteLine($"  - Deposit Status: {deposit?.Status}");
+                
+                if (deposit == null || deposit.Status != TutorDepositStatus.Held)
+                {
+                    Console.WriteLine($"[CanClassStartAsync] ❌ Gia sư chưa đặt cọc");
+                    return false; // Gia sư chưa đặt cọc
+                }
+                Console.WriteLine($"[CanClassStartAsync] ✅ Đủ điều kiện: học sinh đã thanh toán + gia sư đã đặt cọc");
+                return true; // Đủ điều kiện: học sinh thanh toán + gia sư đặt cọc
             }
-
-            return true; // Đủ tất cả điều kiện
+            else
+            {
+                // Lớp OFFLINE: Chỉ cần có học sinh thanh toán → chuyển sang Ongoing ngay (KHÔNG CẦN đợi ngày bắt đầu)
+                Console.WriteLine($"[CanClassStartAsync] ✅ Lớp OFFLINE - Đủ điều kiện: có học sinh thanh toán");
+                return true; // Đủ điều kiện: có học sinh thanh toán
+            }
         }
 
         private async Task<Wallet> GetOrCreateWalletAsync(string userId, CancellationToken ct)
@@ -521,15 +544,45 @@ namespace BusinessLayer.Service
 
             // 7) TutorUserId đã có sẵn trong Escrow khi tạo, không cần update
 
-            // 8) Kiểm tra và cập nhật trạng thái lớp sang Ongoing (nếu đủ điều kiện)
-            // Điều kiện để chuyển sang Ongoing:
-            // 1. Đến ngày bắt đầu học (ClassStartDate <= DateTime.Now)
-            // 2. Có đủ số học sinh đã đóng tiền (ít nhất 1, hoặc theo MinStudent nếu có)
-            // 3. Gia sư đã đặt cọc (đã tạo TutorDepositEscrow với Status = Held)
-            if (await CanClassStartAsync(classEntity, ct))
+            // 8) Reload classEntity để có dữ liệu mới nhất (CurrentStudentCount có thể đã được cập nhật)
+            classEntity = await _uow.Classes.GetByIdAsync(req.ClassId);
+            if (classEntity == null)
+                return new OperationResult { Status = "Fail", Message = "Không tìm thấy lớp học." };
+
+            // 8.1) Cập nhật CurrentStudentCount dựa trên số ClassAssign thực tế có PaymentStatus = Paid
+            // (đảm bảo CurrentStudentCount luôn đúng với dữ liệu thực tế)
+            var actualPaidCount = await _uow.ClassAssigns.GetAllAsync(
+                filter: ca => ca.ClassId == req.ClassId && 
+                             ca.PaymentStatus == PaymentStatus.Paid && 
+                             ca.DeletedAt == null);
+            var oldCount = classEntity.CurrentStudentCount;
+            classEntity.CurrentStudentCount = actualPaidCount.Count();
+            if (oldCount != classEntity.CurrentStudentCount)
             {
+                Console.WriteLine($"[ProcessTutorDepositAsync] Cập nhật CurrentStudentCount cho lớp {req.ClassId}: {oldCount} → {classEntity.CurrentStudentCount}");
+            }
+
+            // 9) Kiểm tra và cập nhật trạng thái lớp sang Ongoing (nếu đủ điều kiện)
+            // Điều kiện để chuyển sang Ongoing:
+            // - Lớp ONLINE: Cần học sinh thanh toán + gia sư đặt cọc (KHÔNG CẦN đợi ngày bắt đầu)
+            // - Lớp OFFLINE: Cần đến ngày bắt đầu + có học sinh thanh toán
+            var canStart = await CanClassStartAsync(classEntity, ct);
+            Console.WriteLine($"[ProcessTutorDepositAsync] Kiểm tra điều kiện chuyển sang Ongoing cho lớp {req.ClassId}:");
+            Console.WriteLine($"  - CanStart: {canStart}");
+            Console.WriteLine($"  - Current Status: {classEntity.Status}");
+            Console.WriteLine($"  - Mode: {classEntity.Mode}");
+            Console.WriteLine($"  - CurrentStudentCount: {classEntity.CurrentStudentCount}");
+            
+            if (canStart)
+            {
+                var oldStatus = classEntity.Status;
                 classEntity.Status = ClassStatus.Ongoing;
                 await _uow.Classes.UpdateAsync(classEntity);
+                Console.WriteLine($"[ProcessTutorDepositAsync] ✅ Lớp {req.ClassId} chuyển từ {oldStatus} → Ongoing (đủ điều kiện: học sinh đã thanh toán + gia sư đã đặt cọc)");
+            }
+            else
+            {
+                Console.WriteLine($"[ProcessTutorDepositAsync] ⏳ Lớp {req.ClassId} vẫn ở {classEntity.Status} (chưa đủ điều kiện)");
             }
 
             await _uow.SaveChangesAsync(); // Save để có transaction.Id

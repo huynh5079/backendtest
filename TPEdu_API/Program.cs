@@ -62,6 +62,12 @@ builder.Services.AddControllers()
         // Add DateOnly converters for proper JSON serialization
         options.JsonSerializerOptions.Converters.Add(new TPEdu_API.Common.Converters.DateOnlyJsonConverter());
         options.JsonSerializerOptions.Converters.Add(new TPEdu_API.Common.Converters.NullableDateOnlyJsonConverter());
+        
+        // Add DateTime converters để serialize DateTime với Vietnam timezone (UTC+7)
+        // Backend lưu DateTime ở Vietnam time, nên serialize không có timezone info
+        // Frontend sẽ parse như local time và hiển thị đúng
+        options.JsonSerializerOptions.Converters.Add(new TPEdu_API.Common.Converters.DateTimeJsonConverter());
+        options.JsonSerializerOptions.Converters.Add(new TPEdu_API.Common.Converters.NullableDateTimeJsonConverter());
     });
 
 // Configure Form Options for file uploads

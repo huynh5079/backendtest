@@ -99,11 +99,18 @@ namespace BusinessLayer.Service.ScheduleService
             );
 
             // Map DTO - Convert UTC to Vietnam time for frontend display
+            // LƯU Ý: Dữ liệu mới được lưu ở UTC (StartTimeUtc từ ScheduleGenerationService)
+            // Dữ liệu cũ có thể đã được lưu ở UTC hoặc Vietnam time
+            // Logic hiện tại: Assume Unspecified = UTC (đúng cho dữ liệu mới)
+            // Nếu dữ liệu cũ đã lưu ở Vietnam time, có thể bị convert sai (cộng thêm 7 giờ)
+            // Giải pháp: Nếu phát hiện lỗi, cần migration để convert dữ liệu cũ sang UTC
             return scheduleEntries.Select(se => new ScheduleEntryDto
             {
                 Id = se.Id,
                 TutorId = se.TutorId,
                 // Convert UTC to Vietnam time (assume UTC if Kind is Unspecified, as stored in DB)
+                // Dữ liệu mới: StartTime được lưu từ StartTimeUtc (UTC) → convert đúng
+                // Dữ liệu cũ: Nếu đã lưu ở UTC → convert đúng, nếu đã lưu ở Vietnam time → có thể sai
                 StartTime = se.StartTime.Kind == DateTimeKind.Utc || se.StartTime.Kind == DateTimeKind.Unspecified
                     ? DateTimeHelper.ToVietnamTime(DateTime.SpecifyKind(se.StartTime, DateTimeKind.Utc))
                     : se.StartTime,
