@@ -6,7 +6,8 @@ namespace DataLayer.Entities
 {
     public partial class TutorDepositEscrow : BaseEntity
     {
-        public string ClassId { get; set; } = default!;
+        public string? ClassId { get; set; } // Nullable - Có thể gắn với Application trước khi tạo Class
+        public string? ApplicationId { get; set; } // Nullable - Gắn với Application khi apply (chưa có Class)
         public string? EscrowId { get; set; } // Nullable - Deposit gắn với Class, không phải từng Escrow (với lớp group có nhiều escrow)
         public string TutorUserId { get; set; } = default!;
         public decimal DepositAmount { get; set; }
@@ -23,6 +24,7 @@ namespace DataLayer.Entities
         
         // Navigation properties
         public virtual Class? Class { get; set; }
+        public virtual TutorApplication? Application { get; set; }
         public virtual Escrow? Escrow { get; set; }
         public virtual User? TutorUser { get; set; }
     }

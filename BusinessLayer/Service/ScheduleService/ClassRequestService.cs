@@ -464,45 +464,46 @@ public class ClassRequestService : IClassRequestService
 
                     bool isOffline = request.Mode == ClassMode.Offline;
 
+                    // Đảm bảo wallets đã tồn tại
+                    var tutorWallet = await _mainUow.Wallets.GetByUserIdAsync(tutorUserId);
+                    if (tutorWallet == null)
+                    {
+                        tutorWallet = new Wallet
+                        {
+                            UserId = tutorUserId,
+                            Balance = 0,
+                            Currency = "VND",
+                            IsFrozen = false
+                        };
+                        await _mainUow.Wallets.AddAsync(tutorWallet);
+                        await _mainUow.SaveChangesAsync();
+                    }
+
+                    var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
+                    if (adminWallet == null)
+                    {
+                        adminWallet = new Wallet
+                        {
+                            UserId = _systemWalletOptions.SystemWalletUserId,
+                            Balance = 0,
+                            Currency = "VND",
+                            IsFrozen = false
+                        };
+                        await _mainUow.Wallets.AddAsync(adminWallet);
+                        await _mainUow.SaveChangesAsync();
+                    }
+
+                    // Kiểm tra số dư ví tutor
+                    if (tutorWallet.IsFrozen)
+                    {
+                        throw new InvalidOperationException("Ví bị khóa, không thể chấp nhận yêu cầu.");
+                    }
+
                     // Nếu là offline, thu phí kết nối từ tutor
                     if (isOffline)
                     {
                         const decimal CONNECTION_FEE = 50000m; // Phí kết nối: 50,000 VND
                         
-                        // Đảm bảo wallets đã tồn tại
-                        var tutorWallet = await _mainUow.Wallets.GetByUserIdAsync(tutorUserId);
-                        if (tutorWallet == null)
-                        {
-                            tutorWallet = new Wallet
-                            {
-                                UserId = tutorUserId,
-                                Balance = 0,
-                                Currency = "VND",
-                                IsFrozen = false
-                            };
-                            await _mainUow.Wallets.AddAsync(tutorWallet);
-                            await _mainUow.SaveChangesAsync();
-                        }
-
-                        var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
-                        if (adminWallet == null)
-                        {
-                            adminWallet = new Wallet
-                            {
-                                UserId = _systemWalletOptions.SystemWalletUserId,
-                                Balance = 0,
-                                Currency = "VND",
-                                IsFrozen = false
-                            };
-                            await _mainUow.Wallets.AddAsync(adminWallet);
-                            await _mainUow.SaveChangesAsync();
-                        }
-
-                        // Kiểm tra số dư ví tutor
-                        if (tutorWallet.IsFrozen)
-                        {
-                            throw new InvalidOperationException("Ví bị khóa, không thể chấp nhận yêu cầu.");
-                        }
                         if (tutorWallet.Balance < CONNECTION_FEE)
                         {
                             throw new InvalidOperationException($"Số dư không đủ để chấp nhận yêu cầu. Cần {CONNECTION_FEE:N0} VND phí kết nối, hiện có {tutorWallet.Balance:N0} VND.");
@@ -536,6 +537,61 @@ public class ClassRequestService : IClassRequestService
                             Note = $"Phí kết nối từ gia sư {tutorUserId} - Request {request.Id}",
                             CounterpartyUserId = tutorUserId
                         });
+                    }
+                    else // Lớp Online - Cần đặt cọc 20%
+                    {
+                        if (request.Budget.HasValue && request.Budget.Value > 0)
+                        {
+                            var settings = await _mainUow.SystemSettings.GetOrCreateSettingsAsync();
+                            decimal depositRate = settings.DepositRate;
+                            decimal depositAmount = Math.Round(request.Budget.Value * depositRate, 2, MidpointRounding.AwayFromZero);
+
+                            Console.WriteLine($"[RespondToDirectRequestAsync] Xử lý ĐẶT CỌC cho lớp Online khi accept trực tiếp:");
+                            Console.WriteLine($"  - Request Budget: {request.Budget.Value:N0} VND");
+                            Console.WriteLine($"  - DepositRate: {depositRate:P2}");
+                            Console.WriteLine($"  - DepositAmount: {depositAmount:N0} VND");
+                            Console.WriteLine($"  - TutorUserId: {tutorUserId}");
+
+                            if (tutorWallet.Balance < depositAmount)
+                            {
+                                throw new InvalidOperationException($"Số dư không đủ để đặt cọc. Cần {depositAmount:N0} VND, hiện có {tutorWallet.Balance:N0} VND.");
+                            }
+
+                            // Trừ tiền cọc từ ví tutor, cộng vào ví admin
+                            tutorWallet.Balance -= depositAmount;
+                            adminWallet.Balance += depositAmount;
+
+                            await _mainUow.Wallets.Update(tutorWallet);
+                            await _mainUow.Wallets.Update(adminWallet);
+
+                            // Ghi transaction cho tutor (trừ cọc)
+                            await _mainUow.Transactions.AddAsync(new Transaction
+                            {
+                                WalletId = tutorWallet.Id,
+                                Type = TransactionType.DepositOut,
+                                Status = TransactionStatus.Succeeded,
+                                Amount = -depositAmount,
+                                Note = $"Đặt cọc cho lớp (chấp nhận yêu cầu trực tiếp) {request.Id}",
+                                CounterpartyUserId = _systemWalletOptions.SystemWalletUserId
+                            });
+
+                            // Ghi transaction cho admin (nhận cọc)
+                            await _mainUow.Transactions.AddAsync(new Transaction
+                            {
+                                WalletId = adminWallet.Id,
+                                Type = TransactionType.DepositIn,
+                                Status = TransactionStatus.Succeeded,
+                                Amount = depositAmount,
+                                Note = $"Nhận tiền cọc từ gia sư {tutorUserId} cho lớp (chấp nhận yêu cầu trực tiếp) {request.Id}",
+                                CounterpartyUserId = tutorUserId
+                            });
+
+                            Console.WriteLine($"[RespondToDirectRequestAsync] ✅✅✅ ĐÃ TRỪ TIỀN CỌC {depositAmount:N0} VND TỪ VÍ TUTOR ✅✅✅");
+                        }
+                        else
+                        {
+                            Console.WriteLine($"[RespondToDirectRequestAsync] ⚠️ Lớp {request.Id} là ONLINE nhưng không có Budget hoặc Budget <= 0 - KHÔNG XỬ LÝ ĐẶT CỌC");
+                        }
                     }
 
                     // Generate Class from Request
@@ -589,6 +645,27 @@ public class ClassRequestService : IClassRequestService
                         EndTime = reqSchedule.EndTime
                     }).ToList();
                     await _context.ClassSchedules.AddRangeAsync(newClassSchedules);
+
+                    // Tạo TutorDepositEscrow cho lớp Online (nếu đã trừ tiền cọc)
+                    if (!isOffline && request.Budget.HasValue && request.Budget.Value > 0)
+                    {
+                        var settings = await _mainUow.SystemSettings.GetOrCreateSettingsAsync();
+                        decimal depositRate = settings.DepositRate;
+                        decimal depositAmount = Math.Round(request.Budget.Value * depositRate, 2, MidpointRounding.AwayFromZero);
+
+                        var tutorDeposit = new TutorDepositEscrow
+                        {
+                            ClassId = newClass.Id,
+                            ApplicationId = null, // Direct acceptance, no application
+                            EscrowId = null,
+                            TutorUserId = tutorUserId,
+                            DepositAmount = depositAmount,
+                            DepositRateSnapshot = depositRate,
+                            Status = TutorDepositStatus.Held
+                        };
+                        await _mainUow.TutorDepositEscrows.AddAsync(tutorDeposit);
+                        Console.WriteLine($"[RespondToDirectRequestAsync] ✅✅✅ ĐÃ TẠO DEPOSIT RECORD - Deposit ID: {tutorDeposit.Id}, Amount: {depositAmount:N0} VND ✅✅✅");
+                    }
 
                     // update request status
                     request.Status = ClassRequestStatus.Matched; // matched tutor and created class
