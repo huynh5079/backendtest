@@ -76,48 +76,178 @@ namespace BusinessLayer.Service.ScheduleService
             if (existingApplication != null)
                 throw new InvalidOperationException("Bạn đã ứng tuyển vào yêu cầu này rồi.");
 
-            // create Application
-            var newApplication = new TutorApplication
+            // Nếu là lớp Online, yêu cầu đặt cọc 20% học phí khi ứng tuyển
+            if (classRequest.Mode == ClassMode.Online && classRequest.Budget.HasValue && classRequest.Budget.Value > 0)
             {
-                Id = Guid.NewGuid().ToString(),
-                TutorId = tutorProfileId,
-                ClassRequestId = dto.ClassRequestId,
-                Status = ApplicationStatus.Pending,
-                MeetingLink = dto.MeetingLink
-            };
-
-            await _uow.TutorApplications.CreateAsync(newApplication); // Unsave
-            await _uow.SaveChangesAsync(); // Save
-
-            // Gửi notification cho student khi có gia sư mới apply vào request
-            if (classRequest.StudentId != null)
-            {
-                var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(classRequest.StudentId);
-                if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
+                var executionStrategy = _context.Database.CreateExecutionStrategy();
+                return await executionStrategy.ExecuteAsync<TutorApplicationResponseDto?>(async () =>
                 {
+                    await using var transaction = await _context.Database.BeginTransactionAsync();
                     try
                     {
-                        // Lấy thông tin tutor để lấy tên
-                        var tutorProfile = await _mainUow.TutorProfiles.GetAsync(
-                            filter: t => t.Id == tutorProfileId,
-                            includes: q => q.Include(t => t.User));
-                        var tutorName = tutorProfile?.User?.UserName ?? "một gia sư";
-                        var notification = await _notificationService.CreateAccountNotificationAsync(
-                            studentProfile.UserId,
-                            NotificationType.TutorApplicationReceived,
-                            $"{tutorName} đã ứng tuyển vào yêu cầu lớp học của bạn. Vui lòng xem xét và chấp nhận.",
-                            dto.ClassRequestId);
-                        await _uow.SaveChangesAsync();
-                        await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, notification);
+                        // Create Application first
+                        var newApplication = new TutorApplication
+                        {
+                            Id = Guid.NewGuid().ToString(),
+                            TutorId = tutorProfileId,
+                            ClassRequestId = dto.ClassRequestId,
+                            Status = ApplicationStatus.Pending,
+                            MeetingLink = dto.MeetingLink
+                        };
+                        await _uow.TutorApplications.CreateAsync(newApplication); // Unsave
+
+                        var settings = await _mainUow.SystemSettings.GetOrCreateSettingsAsync();
+                        decimal depositRate = settings.DepositRate;
+                        decimal depositAmount = Math.Round(classRequest.Budget.Value * depositRate, 2, MidpointRounding.AwayFromZero);
+
+                        Console.WriteLine($"[CreateApplicationAsync] Xử lý ĐẶT CỌC cho ứng tuyển Online {newApplication.Id}:");
+                        Console.WriteLine($"  - Request Budget: {classRequest.Budget.Value:N0} VND");
+                        Console.WriteLine($"  - DepositRate: {depositRate:P2}");
+                        Console.WriteLine($"  - DepositAmount: {depositAmount:N0} VND");
+                        Console.WriteLine($"  - TutorUserId: {tutorUserId}");
+
+                        var tutorWallet = await _mainUow.Wallets.GetByUserIdAsync(tutorUserId);
+                        var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
+
+                        if (tutorWallet == null || adminWallet == null)
+                        {
+                            tutorWallet = await _mainUow.Wallets.GetOrCreateWalletAsync(tutorUserId);
+                            adminWallet = await _mainUow.Wallets.GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId);
+                            await _mainUow.SaveChangesAsync();
+                        }
+
+                        if (tutorWallet.IsFrozen)
+                            throw new InvalidOperationException("Ví gia sư bị khóa, không thể đặt cọc.");
+                        if (tutorWallet.Balance < depositAmount)
+                            throw new InvalidOperationException($"Số dư không đủ để đặt cọc. Cần {depositAmount:N0} VND, hiện có {tutorWallet.Balance:N0} VND.");
+
+                        tutorWallet.Balance -= depositAmount;
+                        adminWallet.Balance += depositAmount;
+
+                        await _mainUow.Wallets.Update(tutorWallet);
+                        await _mainUow.Wallets.Update(adminWallet);
+
+                        await _mainUow.Transactions.AddAsync(new Transaction
+                        {
+                            WalletId = tutorWallet.Id,
+                            Type = TransactionType.DepositOut,
+                            Status = TransactionStatus.Succeeded,
+                            Amount = -depositAmount,
+                            Note = $"Đặt cọc cho ứng tuyển {newApplication.Id} (lớp Online)",
+                            CounterpartyUserId = _systemWalletOptions.SystemWalletUserId
+                        });
+
+                        await _mainUow.Transactions.AddAsync(new Transaction
+                        {
+                            WalletId = adminWallet.Id,
+                            Type = TransactionType.DepositIn,
+                            Status = TransactionStatus.Succeeded,
+                            Amount = depositAmount,
+                            Note = $"Nhận tiền cọc từ gia sư {tutorUserId} cho ứng tuyển {newApplication.Id}",
+                            CounterpartyUserId = tutorUserId
+                        });
+
+                        var tutorDeposit = new TutorDepositEscrow
+                        {
+                            ApplicationId = newApplication.Id, // Gắn với ApplicationId
+                            ClassId = null, // ClassId sẽ được set khi accept
+                            EscrowId = null,
+                            TutorUserId = tutorUserId,
+                            DepositAmount = depositAmount,
+                            DepositRateSnapshot = depositRate,
+                            Status = TutorDepositStatus.Held
+                        };
+                        await _mainUow.TutorDepositEscrows.AddAsync(tutorDeposit);
+
+                        await _uow.SaveChangesAsync(); // Save application and deposit
+                        await _mainUow.SaveChangesAsync();
+                        await transaction.CommitAsync();
+
+                        // Gửi notification cho student khi có gia sư mới apply vào request
+                        if (classRequest.StudentId != null)
+                        {
+                            var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(classRequest.StudentId);
+                            if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
+                            {
+                                try
+                                {
+                                    // Lấy thông tin tutor để lấy tên
+                                    var tutorProfile = await _mainUow.TutorProfiles.GetAsync(
+                                        filter: t => t.Id == tutorProfileId,
+                                        includes: q => q.Include(t => t.User));
+                                    var tutorName = tutorProfile?.User?.UserName ?? "một gia sư";
+                                    var notification = await _notificationService.CreateAccountNotificationAsync(
+                                        studentProfile.UserId,
+                                        NotificationType.TutorApplicationReceived,
+                                        $"{tutorName} đã ứng tuyển vào yêu cầu lớp học của bạn. Vui lòng xem xét và chấp nhận.",
+                                        dto.ClassRequestId);
+                                    await _uow.SaveChangesAsync();
+                                    await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, notification);
+                                }
+                                catch (Exception notifEx)
+                                {
+                                    System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                                }
+                            }
+                        }
+
+                        return MapToResponseDto(newApplication);
                     }
-                    catch (Exception notifEx)
+                    catch (Exception ex)
                     {
-                        System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                        await transaction.RollbackAsync();
+                        Console.WriteLine($"[CreateApplicationAsync] ❌❌❌ LỖI KHI ỨNG TUYỂN VÀ ĐẶT CỌC ❌❌❌");
+                        Console.WriteLine($"[CreateApplicationAsync] Exception: {ex.Message}");
+                        throw;
+                    }
+                });
+            }
+            else
+            {
+                // Logic cũ cho offline hoặc online không có budget/price
+                // create Application
+                var newApplication = new TutorApplication
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    TutorId = tutorProfileId,
+                    ClassRequestId = dto.ClassRequestId,
+                    Status = ApplicationStatus.Pending,
+                    MeetingLink = dto.MeetingLink
+                };
+
+                await _uow.TutorApplications.CreateAsync(newApplication); // Unsave
+                await _uow.SaveChangesAsync(); // Save
+
+                // Gửi notification cho student khi có gia sư mới apply vào request
+                if (classRequest.StudentId != null)
+                {
+                    var studentProfile = await _mainUow.StudentProfiles.GetByIdAsync(classRequest.StudentId);
+                    if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
+                    {
+                        try
+                        {
+                            // Lấy thông tin tutor để lấy tên
+                            var tutorProfile = await _mainUow.TutorProfiles.GetAsync(
+                                filter: t => t.Id == tutorProfileId,
+                                includes: q => q.Include(t => t.User));
+                            var tutorName = tutorProfile?.User?.UserName ?? "một gia sư";
+                            var notification = await _notificationService.CreateAccountNotificationAsync(
+                                studentProfile.UserId,
+                                NotificationType.TutorApplicationReceived,
+                                $"{tutorName} đã ứng tuyển vào yêu cầu lớp học của bạn. Vui lòng xem xét và chấp nhận.",
+                                dto.ClassRequestId);
+                            await _uow.SaveChangesAsync();
+                            await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, notification);
+                        }
+                        catch (Exception notifEx)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Failed to send notification: {notifEx.Message}");
+                        }
                     }
                 }
-            }
 
-            return MapToResponseDto(newApplication); // DTO
+                return MapToResponseDto(newApplication); // DTO
+            }
         }
 
         public async Task<bool> WithdrawApplicationAsync(string tutorUserId, string applicationId)
@@ -135,7 +265,83 @@ namespace BusinessLayer.Service.ScheduleService
             if (application.Status != ApplicationStatus.Pending)
                 throw new InvalidOperationException("Không thể rút đơn khi đã được xử lý.");
 
+            // Kiểm tra và hoàn lại deposit nếu có (khi apply đã đặt cọc cho lớp Online)
+            // GetByApplicationIdAsync đã filter Status = Held, nên existingDeposit sẽ luôn có Status = Held nếu không null
+            var existingDeposit = await _mainUow.TutorDepositEscrows.GetByApplicationIdAsync(applicationId);
+            if (existingDeposit != null)
+            {
+                try
+                {
+                    Console.WriteLine($"[WithdrawApplicationAsync] Tìm thấy deposit khi withdraw application {applicationId}: ID={existingDeposit.Id}, Amount={existingDeposit.DepositAmount:N0} VND");
+                    
+                    var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
+                    var tutorWallet = await _mainUow.Wallets.GetByUserIdAsync(tutorUserId);
+                    
+                    if (adminWallet == null || tutorWallet == null)
+                    {
+                        Console.WriteLine($"[WithdrawApplicationAsync] ⚠️ Wallet không tồn tại, không thể hoàn cọc");
+                        throw new InvalidOperationException("Wallet không tồn tại, không thể hoàn cọc.");
+                    }
+                    else
+                    {
+                        decimal depositAmount = existingDeposit.DepositAmount;
+                        
+                        if (adminWallet.Balance >= depositAmount)
+                        {
+                            // Transfer money
+                            adminWallet.Balance -= depositAmount;
+                            tutorWallet.Balance += depositAmount;
+
+                            await _mainUow.Wallets.Update(adminWallet);
+                            await _mainUow.Wallets.Update(tutorWallet);
+
+                            // Create transactions
+                            await _mainUow.Transactions.AddAsync(new Transaction
+                            {
+                                WalletId = adminWallet.Id,
+                                Type = TransactionType.DepositRefundOut,
+                                Status = TransactionStatus.Succeeded,
+                                Amount = -depositAmount,
+                                Note = $"Hoàn cọc khi rút đơn ứng tuyển {applicationId}",
+                                CounterpartyUserId = tutorUserId
+                            });
+
+                            await _mainUow.Transactions.AddAsync(new Transaction
+                            {
+                                WalletId = tutorWallet.Id,
+                                Type = TransactionType.DepositRefundIn,
+                                Status = TransactionStatus.Succeeded,
+                                Amount = depositAmount,
+                                Note = $"Nhận hoàn cọc khi rút đơn ứng tuyển",
+                                CounterpartyUserId = _systemWalletOptions.SystemWalletUserId
+                            });
+
+                            // Update deposit status
+                            existingDeposit.Status = TutorDepositStatus.Refunded;
+                            existingDeposit.RefundedAt = DateTimeHelper.VietnamNow;
+                            await _mainUow.TutorDepositEscrows.UpdateAsync(existingDeposit);
+                            
+                            await _mainUow.SaveChangesAsync();
+                            Console.WriteLine($"[WithdrawApplicationAsync] ✅✅✅ ĐÃ HOÀN LẠI CỌC {depositAmount:N0} VND CHO TUTOR ✅✅✅");
+                        }
+                        else
+                        {
+                            Console.WriteLine($"[WithdrawApplicationAsync] ❌❌❌ Số dư admin không đủ để hoàn cọc: {adminWallet.Balance:N0} < {depositAmount:N0}");
+                            throw new InvalidOperationException($"Số dư admin không đủ để hoàn cọc. Số dư: {adminWallet.Balance:N0} VND, Cần: {depositAmount:N0} VND. Không thể rút đơn ứng tuyển.");
+                        }
+                    }
+                }
+                catch (Exception refundEx)
+                {
+                    Console.WriteLine($"[WithdrawApplicationAsync] ❌❌❌ LỖI KHI HOÀN CỌC: {refundEx.Message}");
+                    Console.WriteLine($"[WithdrawApplicationAsync] Stack trace: {refundEx.StackTrace}");
+                    // Throw để không xóa application - không được rút đơn nếu không hoàn được cọc
+                    throw new InvalidOperationException($"Không thể hoàn cọc khi rút đơn ứng tuyển: {refundEx.Message}", refundEx);
+                }
+            }
+
             // Use context to delete (because UoW repository doesn't have Remove function)
+            // Chỉ xóa application nếu đã hoàn cọc thành công (hoặc không có deposit)
             _context.TutorApplications.Remove(application);
             await _uow.SaveChangesAsync();
             return true;
