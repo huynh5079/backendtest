@@ -10,6 +10,7 @@ namespace DataLayer.Repositories.Abstraction
         Task<TutorDepositEscrow?> GetByIdAsync(string id, CancellationToken ct = default);
         Task<TutorDepositEscrow?> GetByClassIdAsync(string classId, CancellationToken ct = default);
         Task<TutorDepositEscrow?> GetByEscrowIdAsync(string escrowId, CancellationToken ct = default);
+        Task<TutorDepositEscrow?> GetByApplicationIdAsync(string applicationId, CancellationToken ct = default);
         Task AddAsync(TutorDepositEscrow entity, CancellationToken ct = default);
     }
 }

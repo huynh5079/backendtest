@@ -28,6 +28,12 @@ namespace DataLayer.Repositories
         public Task<TutorDepositEscrow?> GetByEscrowIdAsync(string escrowId, CancellationToken ct = default)
             => _ctx.TutorDepositEscrows.SingleOrDefaultAsync(e => e.EscrowId == escrowId, ct);
 
+        public Task<TutorDepositEscrow?> GetByApplicationIdAsync(string applicationId, CancellationToken ct = default)
+            => _ctx.TutorDepositEscrows
+                .Where(e => e.ApplicationId == applicationId && e.Status == DataLayer.Enum.TutorDepositStatus.Held)
+                .OrderByDescending(e => e.CreatedAt)
+                .FirstOrDefaultAsync(ct);
+
         public Task AddAsync(TutorDepositEscrow entity, CancellationToken ct = default)
             => _ctx.TutorDepositEscrows.AddAsync(entity, ct).AsTask();
     }

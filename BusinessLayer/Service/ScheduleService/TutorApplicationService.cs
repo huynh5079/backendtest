@@ -109,10 +109,29 @@ namespace BusinessLayer.Service.ScheduleService
                         var tutorWallet = await _mainUow.Wallets.GetByUserIdAsync(tutorUserId);
                         var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
 
-                        if (tutorWallet == null || adminWallet == null)
+                        if (tutorWallet == null)
                         {
-                            tutorWallet = await _mainUow.Wallets.GetOrCreateWalletAsync(tutorUserId);
-                            adminWallet = await _mainUow.Wallets.GetOrCreateWalletAsync(_systemWalletOptions.SystemWalletUserId);
+                            tutorWallet = new Wallet
+                            {
+                                UserId = tutorUserId,
+                                Balance = 0,
+                                Currency = "VND",
+                                IsFrozen = false
+                            };
+                            await _mainUow.Wallets.AddAsync(tutorWallet);
+                            await _mainUow.SaveChangesAsync();
+                        }
+
+                        if (adminWallet == null)
+                        {
+                            adminWallet = new Wallet
+                            {
+                                UserId = _systemWalletOptions.SystemWalletUserId,
+                                Balance = 0,
+                                Currency = "VND",
+                                IsFrozen = false
+                            };
+                            await _mainUow.Wallets.AddAsync(adminWallet);
                             await _mainUow.SaveChangesAsync();
                         }
 
