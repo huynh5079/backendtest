@@ -280,12 +280,14 @@ namespace BusinessLayer.Service.ScheduleService
                     classEntity.CurrentStudentCount = actualPaidCount;
                     Console.WriteLine($"[AssignRecurringClassAsync] Cập nhật CurrentStudentCount cho lớp {dto.ClassId}: {oldCount} → {actualPaidCount} (sau khi đăng ký, chưa thanh toán nên có thể chưa tăng)");
 
-                    // Logic chuyển sang Ongoing:
-                    // - Lớp ONLINE: Cần học sinh thanh toán + gia sư đặt cọc (KHÔNG CẦN đợi ngày bắt đầu)
-                    // - Lớp OFFLINE: Cần đến ngày bắt đầu + có học sinh thanh toán
+                    // Logic chuyển sang Ongoing: CHỈ KHI ĐẾN NGÀY BẮT ĐẦU (ClassStartDate)
+                    // Điều kiện: Có học sinh thanh toán + gia sư đặt cọc (online) + đã đến ClassStartDate
+                    var now = DateTimeHelper.VietnamNow;
+                    var hasReachedStartDate = !classEntity.ClassStartDate.HasValue || classEntity.ClassStartDate.Value <= now;
+                    
                     if (classEntity.Mode == ClassMode.Online)
                     {
-                        // Lớp ONLINE: Kiểm tra học sinh thanh toán + gia sư đặt cọc
+                        // Lớp ONLINE: Kiểm tra học sinh thanh toán + gia sư đặt cọc + đã đến ngày bắt đầu
                         var hasPaidStudents = classEntity.CurrentStudentCount > 0;
                         var tutorDeposit = await _mainUow.TutorDepositEscrows.GetByClassIdAsync(classEntity.Id);
                         var hasTutorDeposit = tutorDeposit != null && tutorDeposit.Status == TutorDepositStatus.Held;
@@ -293,12 +295,13 @@ namespace BusinessLayer.Service.ScheduleService
                         Console.WriteLine($"[AssignRecurringClassAsync] Kiểm tra điều kiện chuyển sang Ongoing cho lớp ONLINE {dto.ClassId}:");
                         Console.WriteLine($"  - HasPaidStudents: {hasPaidStudents} (CurrentStudentCount: {classEntity.CurrentStudentCount})");
                         Console.WriteLine($"  - HasTutorDeposit: {hasTutorDeposit} (Deposit Status: {tutorDeposit?.Status})");
+                        Console.WriteLine($"  - HasReachedStartDate: {hasReachedStartDate} (ClassStartDate: {classEntity.ClassStartDate?.ToString("dd/MM/yyyy HH:mm") ?? "null"}, Now: {now:dd/MM/yyyy HH:mm})");
                         
-                        if (hasPaidStudents && hasTutorDeposit)
+                        if (hasPaidStudents && hasTutorDeposit && hasReachedStartDate)
                         {
                             var oldStatus = classEntity.Status;
                             classEntity.Status = ClassStatus.Ongoing;
-                            Console.WriteLine($"[AssignRecurringClassAsync] ✅ Lớp {dto.ClassId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán + gia sư đã đặt cọc)");
+                            Console.WriteLine($"[AssignRecurringClassAsync] ✅ Lớp {dto.ClassId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán + gia sư đã đặt cọc + đã đến ngày bắt đầu)");
                         }
                         else
                         {
@@ -307,31 +310,39 @@ namespace BusinessLayer.Service.ScheduleService
                             {
                                 classEntity.Status = ClassStatus.Pending;
                             }
-                            Console.WriteLine($"[AssignRecurringClassAsync] ⏳ Lớp {dto.ClassId} vẫn ở Pending (chưa đủ điều kiện: hasPaidStudents={hasPaidStudents}, hasTutorDeposit={hasTutorDeposit})");
+                            string reason = "";
+                            if (!hasPaidStudents) reason += "chưa có học sinh thanh toán. ";
+                            if (!hasTutorDeposit) reason += "chưa có cọc gia sư. ";
+                            if (!hasReachedStartDate) reason += $"chưa đến ngày bắt đầu ({classEntity.ClassStartDate?.ToString("dd/MM/yyyy") ?? "null"}). ";
+                            Console.WriteLine($"[AssignRecurringClassAsync] ⏳ Lớp {dto.ClassId} vẫn ở Pending ({reason.TrimEnd()})");
                         }
                     }
                     else
                     {
-                        // Lớp OFFLINE: Chỉ cần có học sinh thanh toán → chuyển sang Ongoing ngay (KHÔNG CẦN đợi ngày bắt đầu)
+                        // Lớp OFFLINE: Cần có học sinh thanh toán + đã đến ngày bắt đầu
                         var hasPaidStudents = classEntity.CurrentStudentCount > 0;
                         
                         Console.WriteLine($"[AssignRecurringClassAsync] Kiểm tra điều kiện chuyển sang Ongoing cho lớp OFFLINE {dto.ClassId}:");
                         Console.WriteLine($"  - HasPaidStudents: {hasPaidStudents} (CurrentStudentCount: {classEntity.CurrentStudentCount})");
+                        Console.WriteLine($"  - HasReachedStartDate: {hasReachedStartDate} (ClassStartDate: {classEntity.ClassStartDate?.ToString("dd/MM/yyyy HH:mm") ?? "null"}, Now: {now:dd/MM/yyyy HH:mm})");
                         
-                        if (hasPaidStudents)
+                        if (hasPaidStudents && hasReachedStartDate)
                         {
                             var oldStatus = classEntity.Status;
                             classEntity.Status = ClassStatus.Ongoing;
-                            Console.WriteLine($"[AssignRecurringClassAsync] ✅ Lớp OFFLINE {dto.ClassId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán)");
+                            Console.WriteLine($"[AssignRecurringClassAsync] ✅ Lớp OFFLINE {dto.ClassId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán + đã đến ngày bắt đầu)");
                         }
                         else
                         {
-                            // Chưa có học sinh thanh toán → giữ nguyên Pending
+                            // Chưa đủ điều kiện → giữ nguyên Pending
                             if (classEntity.Status != ClassStatus.Pending)
                             {
                                 classEntity.Status = ClassStatus.Pending;
                             }
-                            Console.WriteLine($"[AssignRecurringClassAsync] ⏳ Lớp OFFLINE {dto.ClassId} vẫn ở Pending (chưa có học sinh thanh toán)");
+                            string reason = "";
+                            if (!hasPaidStudents) reason += "chưa có học sinh thanh toán. ";
+                            if (!hasReachedStartDate) reason += $"chưa đến ngày bắt đầu ({classEntity.ClassStartDate?.ToString("dd/MM/yyyy") ?? "null"}). ";
+                            Console.WriteLine($"[AssignRecurringClassAsync] ⏳ Lớp OFFLINE {dto.ClassId} vẫn ở Pending ({reason.TrimEnd()})");
                         }
                     }
 
@@ -1194,12 +1205,14 @@ namespace BusinessLayer.Service.ScheduleService
                         Console.WriteLine($"  - StudentId: {ca.StudentId}, PaymentStatus: {ca.PaymentStatus}, DeletedAt: {ca.DeletedAt}");
                     }
 
-                    // Logic chuyển sang Ongoing:
-                    // - Lớp ONLINE: Cần học sinh thanh toán + gia sư đặt cọc (KHÔNG CẦN đợi ngày bắt đầu)
-                    // - Lớp OFFLINE: Cần đến ngày bắt đầu + có học sinh thanh toán
+                    // Logic chuyển sang Ongoing: CHỈ KHI ĐẾN NGÀY BẮT ĐẦU (ClassStartDate)
+                    // Điều kiện: Có học sinh thanh toán + gia sư đặt cọc (online) + đã đến ClassStartDate
+                    var now = DateTimeHelper.VietnamNow;
+                    var hasReachedStartDate = !classEntity.ClassStartDate.HasValue || classEntity.ClassStartDate.Value <= now;
+                    
                     if (classEntity.Mode == ClassMode.Online)
                     {
-                        // Lớp ONLINE: Kiểm tra học sinh thanh toán + gia sư đặt cọc
+                        // Lớp ONLINE: Kiểm tra học sinh thanh toán + gia sư đặt cọc + đã đến ngày bắt đầu
                         var hasPaidStudents = classEntity.CurrentStudentCount > 0;
                         var tutorDeposit = await _mainUow.TutorDepositEscrows.GetByClassIdAsync(classEntity.Id);
                         var hasTutorDeposit = tutorDeposit != null && tutorDeposit.Status == TutorDepositStatus.Held;
@@ -1207,13 +1220,14 @@ namespace BusinessLayer.Service.ScheduleService
                         Console.WriteLine($"[ConfirmClassPaymentAsync] Kiểm tra điều kiện chuyển sang Ongoing cho lớp ONLINE {classId}:");
                         Console.WriteLine($"  - HasPaidStudents: {hasPaidStudents} (CurrentStudentCount: {classEntity.CurrentStudentCount})");
                         Console.WriteLine($"  - HasTutorDeposit: {hasTutorDeposit} (Deposit Status: {tutorDeposit?.Status})");
+                        Console.WriteLine($"  - HasReachedStartDate: {hasReachedStartDate} (ClassStartDate: {classEntity.ClassStartDate?.ToString("dd/MM/yyyy HH:mm") ?? "null"}, Now: {now:dd/MM/yyyy HH:mm})");
                         
-                        if (hasPaidStudents && hasTutorDeposit)
+                        if (hasPaidStudents && hasTutorDeposit && hasReachedStartDate)
                         {
                             var oldStatus = classEntity.Status;
                             classEntity.Status = ClassStatus.Ongoing;
                             await _uow.Classes.UpdateAsync(classEntity);
-                            Console.WriteLine($"[ConfirmClassPaymentAsync] ✅ Lớp {classId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán + gia sư đã đặt cọc)");
+                            Console.WriteLine($"[ConfirmClassPaymentAsync] ✅ Lớp {classId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán + gia sư đã đặt cọc + đã đến ngày bắt đầu)");
                             
                             // Sinh lesson cho flow 1-1 sau khi lớp chuyển sang Ongoing
                             await GenerateLessonsIfNeededAsync(classEntity);
@@ -1226,7 +1240,11 @@ namespace BusinessLayer.Service.ScheduleService
                                 classEntity.Status = ClassStatus.Pending;
                             }
                             await _uow.Classes.UpdateAsync(classEntity);
-                            Console.WriteLine($"[ConfirmClassPaymentAsync] ⏳ Lớp {classId} vẫn ở Pending (chưa đủ điều kiện: hasPaidStudents={hasPaidStudents}, hasTutorDeposit={hasTutorDeposit})");
+                            string reason = "";
+                            if (!hasPaidStudents) reason += "chưa có học sinh thanh toán. ";
+                            if (!hasTutorDeposit) reason += "chưa có cọc gia sư. ";
+                            if (!hasReachedStartDate) reason += $"chưa đến ngày bắt đầu ({classEntity.ClassStartDate?.ToString("dd/MM/yyyy") ?? "null"}). ";
+                            Console.WriteLine($"[ConfirmClassPaymentAsync] ⏳ Lớp {classId} vẫn ở Pending ({reason.TrimEnd()})");
                             
                             // Vẫn sinh lịch ngay (không cần đợi đến ngày bắt đầu)
                             await GenerateLessonsOnPaymentAsync(classEntity);
@@ -1234,31 +1252,35 @@ namespace BusinessLayer.Service.ScheduleService
                     }
                     else
                     {
-                        // Lớp OFFLINE: Chỉ cần có học sinh thanh toán → chuyển sang Ongoing ngay (KHÔNG CẦN đợi ngày bắt đầu)
+                        // Lớp OFFLINE: Cần có học sinh thanh toán + đã đến ngày bắt đầu
                         var hasPaidStudents = classEntity.CurrentStudentCount > 0;
                         
                         Console.WriteLine($"[ConfirmClassPaymentAsync] Kiểm tra điều kiện chuyển sang Ongoing cho lớp OFFLINE {classId}:");
                         Console.WriteLine($"  - HasPaidStudents: {hasPaidStudents} (CurrentStudentCount: {classEntity.CurrentStudentCount})");
+                        Console.WriteLine($"  - HasReachedStartDate: {hasReachedStartDate} (ClassStartDate: {classEntity.ClassStartDate?.ToString("dd/MM/yyyy HH:mm") ?? "null"}, Now: {now:dd/MM/yyyy HH:mm})");
                         
-                        if (hasPaidStudents)
+                        if (hasPaidStudents && hasReachedStartDate)
                         {
                             var oldStatus = classEntity.Status;
                             classEntity.Status = ClassStatus.Ongoing;
                             await _uow.Classes.UpdateAsync(classEntity);
-                            Console.WriteLine($"[ConfirmClassPaymentAsync] ✅ Lớp OFFLINE {classId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán)");
+                            Console.WriteLine($"[ConfirmClassPaymentAsync] ✅ Lớp OFFLINE {classId} chuyển từ {oldStatus} → Ongoing (học sinh đã thanh toán + đã đến ngày bắt đầu)");
                             
                             // Sinh lesson cho flow 1-1 sau khi lớp chuyển sang Ongoing
                             await GenerateLessonsIfNeededAsync(classEntity);
                         }
                         else
                         {
-                            // Chưa có học sinh thanh toán → đảm bảo vẫn ở Pending
+                            // Chưa đủ điều kiện → đảm bảo vẫn ở Pending
                             if (classEntity.Status != ClassStatus.Pending)
                             {
                                 classEntity.Status = ClassStatus.Pending;
                             }
                             await _uow.Classes.UpdateAsync(classEntity);
-                            Console.WriteLine($"[ConfirmClassPaymentAsync] ⏳ Lớp OFFLINE {classId} vẫn ở Pending (chưa có học sinh thanh toán)");
+                            string reason = "";
+                            if (!hasPaidStudents) reason += "chưa có học sinh thanh toán. ";
+                            if (!hasReachedStartDate) reason += $"chưa đến ngày bắt đầu ({classEntity.ClassStartDate?.ToString("dd/MM/yyyy") ?? "null"}). ";
+                            Console.WriteLine($"[ConfirmClassPaymentAsync] ⏳ Lớp OFFLINE {classId} vẫn ở Pending ({reason.TrimEnd()})");
                             
                             // Vẫn sinh lịch ngay (không cần đợi đến ngày bắt đầu)
                             await GenerateLessonsOnPaymentAsync(classEntity);
