@@ -32,6 +32,11 @@ namespace DataLayer.Repositories.Abstraction
         Task<string?> GetIdByUserIdAsync(string userId);
         
         /// <summary>
+        /// Lấy tất cả tutors đã được phê duyệt (không phân trang)
+        /// </summary>
+        Task<IReadOnlyList<TutorProfile>> GetAllApprovedAsync();
+        
+        /// <summary>
         /// Lấy top N tutors có rating cao nhất (đã approved)
         /// </summary>
         Task<IReadOnlyList<TutorProfile>> GetTopRatedAsync(int count);
