@@ -116,6 +116,35 @@ namespace BusinessLayer.Service
             };
         }
 
+        public async Task<IReadOnlyList<PublicTutorListItemDto>> GetAllApprovedTutorsAsync()
+        {
+            // Lấy tất cả tutors đã approved (không phân trang)
+            var allTutors = await _uow.TutorProfiles.GetAllApprovedAsync();
+            
+            var mapped = new List<PublicTutorListItemDto>();
+            foreach (var tp in allTutors)
+            {
+                // Tính rating và feedbackCount động cho mỗi tutor
+                var (calculatedRating, feedbackCount) = await _uow.Feedbacks.CalcTutorRatingAsync(tp.UserId!);
+                
+                mapped.Add(new PublicTutorListItemDto
+                {
+                    TutorId = tp.UserId!,
+                    Username = tp.User?.UserName,
+                    Email = tp.User?.Email ?? "",
+                    TeachingSubjects = tp.TeachingSubjects,
+                    TeachingLevel = tp.TeachingLevel,
+                    CreateDate = tp.User!.CreatedAt,
+                    AvatarUrl = tp.User!.AvatarUrl,
+                    Rating = calculatedRating > 0 ? calculatedRating : null,
+                    FeedbackCount = feedbackCount,
+                    Address = tp.User?.Address
+                });
+            }
+            return mapped;
+        }
+
+
         /// <summary>
         /// Lấy top N tutors có rating cao nhất (tính từ Feedback table)
         /// </summary>

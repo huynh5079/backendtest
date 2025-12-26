@@ -115,6 +115,36 @@ namespace TPEdu_API.Controllers
             }
         }
 
+        /// <summary>
+        /// Lấy tất cả tutors đã được phê duyệt (không phân trang)
+        /// GET tpedu/v1/tutor/all
+        /// </summary>
+        [HttpGet("all")]
+        public async Task<IActionResult> GetAllApprovedTutors()
+        {
+            var allTutors = await _svc.GetAllApprovedTutorsAsync();
+            
+            if (!allTutors.Any())
+                return NotFound(ApiResponse<object>.Fail("không tìm thấy"));
+
+            var data = allTutors.Select(x => new
+            {
+                tutorId = x.TutorId,
+                username = x.Username,
+                email = x.Email,
+                teachingSubjects = x.TeachingSubjects,
+                teachingLevel = x.TeachingLevel,
+                createDate = x.CreateDate,
+                avatarUrl = x.AvatarUrl,
+                rating = x.Rating,
+                feedbackCount = x.FeedbackCount,
+                address = x.Address
+            });
+
+            return Ok(ApiResponse<object>.Ok(data, "lấy danh sách thành công"));
+        }
+
+
         // GET tpedu/v1/tutor/detail/:id
         [HttpGet("detail/{id}")]
         public async Task<IActionResult> GetTutorDetail(string id)

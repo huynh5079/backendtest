@@ -15,6 +15,11 @@ namespace BusinessLayer.Service.Interface
         Task<PublicTutorDetailDto?> GetApprovedTutorDetailAsync(string userId);
         
         /// <summary>
+        /// Lấy tất cả tutors đã được phê duyệt (không phân trang)
+        /// </summary>
+        Task<IReadOnlyList<PublicTutorListItemDto>> GetAllApprovedTutorsAsync();
+        
+        /// <summary>
         /// Lấy top N tutors có rating cao nhất (dùng cho trang chủ)
         /// </summary>
         Task<IReadOnlyList<PublicTutorListItemDto>> GetTopRatedTutorsAsync(int count = 3);

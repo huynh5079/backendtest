@@ -164,6 +164,22 @@ namespace DataLayer.Repositories
                        .FirstOrDefaultAsync();
 
         /// <summary>
+        /// Lấy tất cả tutors đã được phê duyệt (không phân trang)
+        /// </summary>
+        public async Task<IReadOnlyList<TutorProfile>> GetAllApprovedAsync()
+        {
+            return await _dbSet
+                .Include(t => t.User)
+                .Where(t => t.ReviewStatus == ReviewStatus.Approved
+                            && t.User != null
+                            && t.User.Status == AccountStatus.Active
+                            && !t.User.IsBanned)
+                .OrderByDescending(t => t.User!.CreatedAt)
+                .ToListAsync();
+        }
+
+
+        /// <summary>
         /// Lấy tất cả approved & active tutors để service layer tính rating và sort
         /// </summary>
         public async Task<IReadOnlyList<TutorProfile>> GetTopRatedAsync(int count)
