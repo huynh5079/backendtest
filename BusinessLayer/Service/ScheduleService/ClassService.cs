@@ -1618,13 +1618,18 @@ namespace BusinessLayer.Service.ScheduleService
         /// Admin hủy 1 học sinh khỏi lớp group
         /// </summary>
         /// <summary>
-        /// Admin hủy 1 học sinh khỏi lớp (group class)
+        /// Admin hủy 1 học sinh khỏi lớp (group class hoặc 1-1 Online)
+        /// - Nếu là lớp 1-1 Online: Hủy lớp, refund escrow cho học sinh, refund deposit cho gia sư, xóa lessons và conversation
+        /// - Nếu là lớp group: Chỉ hủy học sinh, giữ nguyên lớp
+        /// - Lớp 1-1 Offline: Không được hỗ trợ, sẽ throw exception
         /// </summary>
         public async Task<CancelClassResponseDto> CancelStudentEnrollmentAsync(string adminUserId, string classId, string studentId, ClassCancelReason reason, string? note)
         {
             using var tx = await _mainUow.BeginTransactionAsync();
             int refundedCount = 0;
             decimal totalRefunded = 0;
+            bool depositRefunded = false;
+            decimal? depositRefundAmount = null;
 
             try
             {
@@ -1632,8 +1637,13 @@ namespace BusinessLayer.Service.ScheduleService
                 if (classEntity == null)
                     throw new KeyNotFoundException("Không tìm thấy lớp học.");
 
-                if (classEntity.StudentLimit == 1)
-                    throw new InvalidOperationException("Không thể hủy học sinh khỏi lớp 1-1. Hãy sử dụng CancelClassByAdminAsync.");
+                bool isOneOnOneClass = classEntity.StudentLimit == 1;
+
+                // Chỉ xử lý lớp 1-1 Online, lớp 1-1 Offline không được hủy qua method này
+                if (isOneOnOneClass && classEntity.Mode != ClassMode.Online)
+                {
+                    throw new InvalidOperationException("Chức năng hủy đăng ký chỉ áp dụng cho lớp 1-1 Online. Lớp 1-1 Offline không được hỗ trợ.");
+                }
 
                 // Lấy ClassAssign
                 var classAssign = await _mainUow.ClassAssigns.GetByClassAndStudentAsync(classId, studentId);
@@ -1646,17 +1656,17 @@ namespace BusinessLayer.Service.ScheduleService
                                  (e.Status == EscrowStatus.Held || e.Status == EscrowStatus.PartiallyReleased));
 
                 // Đảm bảo wallets đã tồn tại trước khi vào transaction
-                var adminWalletForStudent = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
-                if (adminWalletForStudent == null)
+                var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId);
+                if (adminWallet == null)
                 {
-                    adminWalletForStudent = new Wallet
+                    adminWallet = new Wallet
                     {
                         UserId = _systemWalletOptions.SystemWalletUserId,
                         Balance = 0,
                         Currency = "VND",
                         IsFrozen = false
                     };
-                    await _mainUow.Wallets.AddAsync(adminWalletForStudent);
+                    await _mainUow.Wallets.AddAsync(adminWallet);
                     await _mainUow.SaveChangesAsync();
                 }
 
@@ -1674,6 +1684,38 @@ namespace BusinessLayer.Service.ScheduleService
                             IsFrozen = false
                         };
                         await _mainUow.Wallets.AddAsync(studentWallet);
+                    }
+                }
+
+                // Nếu là lớp 1-1 Online, cần đảm bảo tutor wallet tồn tại để hoàn cọc (chỉ lớp Online mới có deposit)
+                string? tutorUserId = null;
+                if (isOneOnOneClass && classEntity.Mode == ClassMode.Online)
+                {
+                    var tutorDeposit = await _mainUow.TutorDepositEscrows.GetByClassIdAsync(classId);
+                    if (tutorDeposit != null && !string.IsNullOrEmpty(tutorDeposit.TutorUserId))
+                    {
+                        tutorUserId = tutorDeposit.TutorUserId;
+                        var tutorWallet = await _mainUow.Wallets.GetByUserIdAsync(tutorUserId);
+                        if (tutorWallet == null)
+                        {
+                            tutorWallet = new Wallet
+                            {
+                                UserId = tutorUserId,
+                                Balance = 0,
+                                Currency = "VND",
+                                IsFrozen = false
+                            };
+                            await _mainUow.Wallets.AddAsync(tutorWallet);
+                        }
+                    }
+                }
+                else if (isOneOnOneClass)
+                {
+                    // Lấy tutorUserId từ class để gửi notification (cho lớp Offline)
+                    var tutorProfile = await _mainUow.TutorProfiles.GetByIdAsync(classEntity.TutorId);
+                    if (tutorProfile != null && !string.IsNullOrEmpty(tutorProfile.UserId))
+                    {
+                        tutorUserId = tutorProfile.UserId;
                     }
                 }
                 await _mainUow.SaveChangesAsync();
@@ -1716,17 +1758,82 @@ namespace BusinessLayer.Service.ScheduleService
                     }
                 }
 
-                // Cập nhật ClassAssign
-                classAssign.PaymentStatus = PaymentStatus.Refunded;
-                classAssign.ApprovalStatus = ApprovalStatus.Pending; // Hoặc có thể thêm Rejected vào enum nếu cần
-                await _mainUow.ClassAssigns.UpdateAsync(classAssign);
+                // Nếu là lớp 1-1 Online: Hoàn cọc cho gia sư
+                // Chỉ lớp Online mới có deposit và được hỗ trợ hủy đăng ký
+                if (isOneOnOneClass && classEntity.Mode == ClassMode.Online)
+                {
+                    var tutorDeposit = await _mainUow.TutorDepositEscrows.GetByClassIdAsync(classId);
+                    if (tutorDeposit != null && tutorDeposit.Status == TutorDepositStatus.Held)
+                    {
+                        // Hoàn cọc cho gia sư vì học sinh tự rút (không phải lỗi của gia sư)
+                        // Sử dụng helper trong transaction (không gọi SaveChanges)
+                        var refundDepositResult = await RefundTutorDepositInTransactionAsync(adminUserId, tutorDeposit, $"Học sinh rút đăng ký khỏi lớp 1-1 Online: {note ?? "Không có lý do"}");
+                        if (refundDepositResult)
+                        {
+                            depositRefunded = true;
+                            depositRefundAmount = tutorDeposit.DepositAmount;
+                            Console.WriteLine($"[CancelStudentEnrollmentAsync] ✅ Đã hoàn cọc {depositRefundAmount.Value:N0} VND cho gia sư khi hủy lớp 1-1 Online do học sinh rút");
+                        }
+                    }
+                }
 
-                // Tính lại CurrentStudentCount dựa trên số ClassAssign thực tế có PaymentStatus = Paid
-                // Đảm bảo tính chính xác, tránh lỗi khi có học sinh bị hủy hoặc có vấn đề với transaction
-                var actualPaidCount = await _context.ClassAssigns
-                    .CountAsync(ca => ca.ClassId == classId && ca.PaymentStatus == PaymentStatus.Paid);
-                classEntity.CurrentStudentCount = actualPaidCount;
-                await _uow.Classes.UpdateAsync(classEntity);
+                // Xử lý lớp 1-1 Online: Hủy lớp, xóa lessons, xóa conversation
+                if (isOneOnOneClass && classEntity.Mode == ClassMode.Online)
+                {
+                    // Cập nhật ClassAssign
+                    classAssign.PaymentStatus = PaymentStatus.Refunded;
+                    classAssign.ApprovalStatus = ApprovalStatus.Pending;
+                    await _mainUow.ClassAssigns.UpdateAsync(classAssign);
+
+                    // Hủy lớp (1-1): Status = Cancelled
+                    classEntity.Status = ClassStatus.Cancelled;
+                    classEntity.CurrentStudentCount = 0;
+                    await _uow.Classes.UpdateAsync(classEntity);
+
+                    // Xóa TẤT CẢ lessons và schedule entries (hard delete để tránh trùng lịch)
+                    var allLessons = await _context.Lessons
+                        .Where(l => l.ClassId == classId && l.DeletedAt == null)
+                        .ToListAsync();
+
+                    if (allLessons.Any())
+                    {
+                        var lessonIds = allLessons.Select(l => l.Id).ToList();
+                        var allScheduleEntries = await _context.ScheduleEntries
+                            .Where(se => lessonIds.Contains(se.LessonId) && se.DeletedAt == null)
+                            .ToListAsync();
+
+                        // Hard delete tất cả schedule entries trước (vì có foreign key)
+                        _context.ScheduleEntries.RemoveRange(allScheduleEntries);
+                        
+                        // Hard delete tất cả lessons
+                        _context.Lessons.RemoveRange(allLessons);
+                        
+                        Console.WriteLine($"[CancelStudentEnrollmentAsync] Đã xóa vĩnh viễn {allLessons.Count} lessons và {allScheduleEntries.Count} schedule entries của lớp 1-1 {classId}");
+                    }
+
+                    // Xóa conversation của lớp 1-1
+                    try
+                    {
+                        await _conversationService.DeleteClassConversationAsync(classId);
+                    }
+                    catch (Exception convEx)
+                    {
+                        Console.WriteLine($"CancelStudentEnrollmentAsync: Lỗi khi xóa conversation: {convEx.Message}");
+                    }
+                }
+                else
+                {
+                    // Lớp group: Chỉ cập nhật ClassAssign và CurrentStudentCount
+                    classAssign.PaymentStatus = PaymentStatus.Refunded;
+                    classAssign.ApprovalStatus = ApprovalStatus.Pending;
+                    await _mainUow.ClassAssigns.UpdateAsync(classAssign);
+
+                    // Tính lại CurrentStudentCount dựa trên số ClassAssign thực tế có PaymentStatus = Paid
+                    var actualPaidCount = await _context.ClassAssigns
+                        .CountAsync(ca => ca.ClassId == classId && ca.PaymentStatus == PaymentStatus.Paid);
+                    classEntity.CurrentStudentCount = actualPaidCount;
+                    await _uow.Classes.UpdateAsync(classEntity);
+                }
 
                 await _uow.SaveChangesAsync();
                 await _mainUow.SaveChangesAsync();
@@ -1737,33 +1844,65 @@ namespace BusinessLayer.Service.ScheduleService
                 if (studentProfile != null && !string.IsNullOrEmpty(studentProfile.UserId))
                 {
                     string reasonMessage = GetCancelReasonMessage(reason, note);
+                    string notificationMessage = isOneOnOneClass 
+                        ? $"Lớp học đã bị hủy do bạn rút đăng ký. {reasonMessage}"
+                        : $"Bạn đã bị hủy khỏi lớp học. {reasonMessage}";
+                    
                     var studentNotification = await _notificationService.CreateAccountNotificationAsync(
                         studentProfile.UserId,
                         NotificationType.ClassCancelled,
-                        $"Bạn đã bị hủy khỏi lớp học. {reasonMessage}",
+                        notificationMessage,
                         classId);
                     await _uow.SaveChangesAsync();
                     await _notificationService.SendRealTimeNotificationAsync(studentProfile.UserId, studentNotification);
 
-                    // Xóa participant khỏi conversation (không xóa conversation vì lớp vẫn còn học sinh khác)
+                    // Xóa participant khỏi conversation (chỉ với lớp group)
+                    if (!isOneOnOneClass)
+                    {
+                        try
+                        {
+                            await _conversationService.RemoveParticipantFromClassConversationAsync(classId, studentProfile.UserId);
+                        }
+                        catch (Exception convEx)
+                        {
+                            Console.WriteLine($"CancelStudentEnrollmentAsync: Lỗi khi xóa participant khỏi conversation: {convEx.Message}");
+                        }
+                    }
+                }
+
+                // Gửi notification cho gia sư (nếu là lớp Online 1-1 và đã hoàn cọc)
+                if (isOneOnOneClass && classEntity.Mode == ClassMode.Online && depositRefunded && depositRefundAmount.HasValue && !string.IsNullOrEmpty(tutorUserId))
+                {
                     try
                     {
-                        await _conversationService.RemoveParticipantFromClassConversationAsync(classId, studentProfile.UserId);
+                        var tutorNotification = await _notificationService.CreateAccountNotificationAsync(
+                            tutorUserId,
+                            NotificationType.TutorDepositRefunded,
+                            $"Lớp học Online đã bị hủy do học sinh rút đăng ký. Bạn đã nhận hoàn tiền cọc {depositRefundAmount.Value:N0} VND.",
+                            classId);
+                        await _uow.SaveChangesAsync();
+                        await _notificationService.SendRealTimeNotificationAsync(tutorUserId, tutorNotification);
                     }
-                    catch (Exception convEx)
+                    catch (Exception notifEx)
                     {
-                        Console.WriteLine($"CancelStudentEnrollmentAsync: Lỗi khi xóa participant khỏi conversation: {convEx.Message}");
+                        Console.WriteLine($"CancelStudentEnrollmentAsync: Lỗi gửi notification cho tutor {tutorUserId}: {notifEx.Message}");
                     }
                 }
 
                 return new CancelClassResponseDto
                 {
                     ClassId = classId,
-                    NewStatus = classEntity.Status ?? ClassStatus.Cancelled,
+                    NewStatus = isOneOnOneClass ? ClassStatus.Cancelled : (classEntity.Status ?? ClassStatus.Pending),
                     Reason = reason,
                     RefundedEscrowsCount = refundedCount,
                     TotalRefundedAmount = totalRefunded,
-                    Message = $"Đã hủy học sinh khỏi lớp. Đã hoàn {refundedCount} escrow, tổng {totalRefunded:N0} VND."
+                    DepositRefunded = depositRefunded,
+                    DepositRefundAmount = depositRefundAmount,
+                    Message = isOneOnOneClass
+                        ? depositRefunded
+                            ? $"Đã hủy lớp Online 1-1. Đã hoàn {refundedCount} escrow, tổng {totalRefunded:N0} VND. Đã hoàn cọc {depositRefundAmount?.ToString("N0") ?? "0"} VND cho gia sư."
+                            : $"Đã hủy lớp Online 1-1. Đã hoàn {refundedCount} escrow, tổng {totalRefunded:N0} VND."
+                        : $"Đã hủy học sinh khỏi lớp. Đã hoàn {refundedCount} escrow, tổng {totalRefunded:N0} VND."
                 };
             }
             catch (Exception ex)
@@ -2226,7 +2365,82 @@ namespace BusinessLayer.Service.ScheduleService
         }
 
         /// <summary>
-        /// Helper: Refund tutor deposit
+        /// Helper: Refund tutor deposit trong transaction (không gọi SaveChanges)
+        /// </summary>
+        private async Task<bool> RefundTutorDepositInTransactionAsync(string adminUserId, TutorDepositEscrow deposit, string reason, CancellationToken ct = default)
+        {
+            if (deposit.Status != TutorDepositStatus.Held)
+            {
+                Console.WriteLine($"RefundTutorDepositInTransactionAsync: Deposit {deposit.Id} có status {deposit.Status}, không thể refund");
+                return false;
+            }
+
+            // Reload deposit trong transaction
+            var depositReloaded = await _mainUow.TutorDepositEscrows.GetByIdAsync(deposit.Id, ct);
+            if (depositReloaded == null)
+            {
+                Console.WriteLine($"RefundTutorDepositInTransactionAsync: Deposit {deposit.Id} không tồn tại trong database");
+                return false;
+            }
+
+            deposit = depositReloaded;
+
+            var adminWallet = await _mainUow.Wallets.GetByUserIdAsync(_systemWalletOptions.SystemWalletUserId, ct);
+            if (adminWallet == null)
+            {
+                Console.WriteLine($"RefundTutorDepositInTransactionAsync: Admin wallet không tồn tại sau khi đã tạo trước transaction");
+                return false;
+            }
+
+            var tutorWallet = await _mainUow.Wallets.GetByUserIdAsync(deposit.TutorUserId, ct);
+            if (tutorWallet == null)
+            {
+                Console.WriteLine($"RefundTutorDepositInTransactionAsync: Tutor wallet {deposit.TutorUserId} không tồn tại sau khi đã tạo trước transaction");
+                return false;
+            }
+
+            if (adminWallet.Balance < deposit.DepositAmount)
+            {
+                Console.WriteLine($"RefundTutorDepositInTransactionAsync: ❌ Số dư admin không đủ. Số dư: {adminWallet.Balance:N0}, Cần: {deposit.DepositAmount:N0}");
+                return false;
+            }
+
+            adminWallet.Balance -= deposit.DepositAmount;
+            tutorWallet.Balance += deposit.DepositAmount;
+
+            await _mainUow.Wallets.Update(adminWallet);
+            await _mainUow.Wallets.Update(tutorWallet);
+
+            await _mainUow.Transactions.AddAsync(new Transaction
+            {
+                WalletId = adminWallet.Id,
+                Type = TransactionType.DepositRefundOut,
+                Status = TransactionStatus.Succeeded,
+                Amount = -deposit.DepositAmount,
+                Note = $"Hoàn cọc cho tutor: {reason}",
+                CounterpartyUserId = deposit.TutorUserId
+            }, ct);
+
+            await _mainUow.Transactions.AddAsync(new Transaction
+            {
+                WalletId = tutorWallet.Id,
+                Type = TransactionType.DepositRefundIn,
+                Status = TransactionStatus.Succeeded,
+                Amount = deposit.DepositAmount,
+                Note = $"Nhận hoàn cọc: {reason}",
+                CounterpartyUserId = adminUserId
+            }, ct);
+
+            deposit.Status = TutorDepositStatus.Refunded;
+            deposit.RefundedAt = DateTimeHelper.VietnamNow;
+            await _mainUow.TutorDepositEscrows.UpdateAsync(deposit);
+
+            // KHÔNG gọi SaveChanges ở đây
+            return true;
+        }
+
+        /// <summary>
+        /// Helper: Refund tutor deposit (standalone - có SaveChanges)
         /// </summary>
         private async Task<bool> RefundTutorDepositAsync(string adminUserId, TutorDepositEscrow deposit, string reason)
         {
