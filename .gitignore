@@ -44,6 +44,9 @@ $RECYCLE.BIN/
 .localhistory/
 MigrationBackup/
 
+# Continue AI
+.continue/
+
 # JetBrains Rider
 .idea/
 # Giữ lại các cài đặt dùng chung cho cả team
